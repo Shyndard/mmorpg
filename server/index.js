@@ -3,25 +3,32 @@ import { createServer } from 'node:http'
 import { WebSocketServer, WebSocket } from 'ws'
 import { Simulation } from './sim.js'
 import { serve } from './http.js'
+import { createAuth } from './auth.js'
 import { server } from './data.js'
 
 const sim = new Simulation()
-const http = createServer(serve)
+const auth = createAuth()
+const http = createServer(async (req, res) => {
+  if (!(await auth.handle(req, res))) await serve(req, res)
+})
 const sockets = new WebSocketServer({
   server: http,
   maxPayload: 2048,
   perMessageDeflate: false,
-  verifyClient: ({ origin, req }) => {
-    if (!origin) return true
+  verifyClient: ({ origin, req }, done) => {
+    if (!origin) return done(!auth.enabled && auth.validSession(auth.sessionToken(req)))
     try {
-      return new URL(origin).host === req.headers.host
+      if (new URL(origin).host !== req.headers.host) return done(false, 403, 'Origine invalide')
     } catch {
-      return false
+      return done(false, 403, 'Origine invalide')
     }
+    if (!auth.validSession(auth.sessionToken(req))) return done(false, 401, 'Authentification requise')
+    done(true)
   },
 })
 
 sockets.on('connection', (ws, req) => {
+  const authToken = auth.sessionToken(req)
   const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
   const localHost = /^(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?$/i.test(req.headers.host)
   const dev =
@@ -30,11 +37,17 @@ sockets.on('connection', (ws, req) => {
     localHost &&
     !req.headers.forwarded &&
     !req.headers['x-forwarded-for']
-  const client = sim.connect((msg) => {
-    if (ws.readyState !== WebSocket.OPEN) return
-    if (ws.bufferedAmount > 1024 * 1024) return ws.terminate()
-    ws.send(JSON.stringify(msg))
-  }, dev)
+  const client = sim.connect(
+    (msg) => {
+      if (ws.readyState !== WebSocket.OPEN) return
+      if (ws.bufferedAmount > 1024 * 1024) return ws.terminate()
+      ws.send(JSON.stringify(msg))
+    },
+    dev,
+    () => ws.close(4000, 'Exclu'),
+    auth.username(authToken),
+  )
+  ws.authToken = authToken
   ws.alive = true
   let count = 0,
     start = Date.now()
@@ -44,6 +57,7 @@ sockets.on('connection', (ws, req) => {
   ws.on('error', () => ws.terminate())
   ws.on('close', () => sim.disconnect(client))
   ws.on('message', (data, binary) => {
+    if (!auth.validSession(authToken)) return ws.close(1008, 'Session expirée')
     const now = Date.now()
     if (now - start >= 1000) {
       count = 0
@@ -62,7 +76,8 @@ sockets.on('connection', (ws, req) => {
 
 setInterval(() => {
   for (const ws of sockets.clients) {
-    if (!ws.alive) ws.terminate()
+    if (!auth.validSession(ws.authToken)) ws.terminate()
+    else if (!ws.alive) ws.terminate()
     else {
       ws.alive = false
       ws.ping()

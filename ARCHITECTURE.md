@@ -1,13 +1,13 @@
 # Architecture de Frostvale
 
-Le navigateur et le serveur utilisent des modules JavaScript ES. Node.js sert les modules et les données sur le même port que WebSocket. Three.js est lu depuis le paquet installé. Aucun outil de compilation intermédiaire, service de compte ni stockage ne participe à la partie.
+Le navigateur et le serveur utilisent des modules JavaScript ES. Node.js sert les modules et les données sur le même port que WebSocket. Three.js est lu depuis le paquet installé. En l’absence de configuration Authentik, aucun service de compte ni stockage ne participe à la partie.
 
 ## Flux de jeu
 
-1. Le client affiche le village, les portraits et le héros personnalisable. Le formulaire ouvre une connexion et envoie `join`. Le serveur contrôle les places disponibles, le nom, les indices de race et de classe et la couleur. Il attribue l’identifiant de la connexion.
+1. Si Authentik est configuré, le client demande une session OIDC avant d’afficher le formulaire. Le serveur vérifie le flux Authorization Code avec PKCE et exige une session valide pour ouvrir ou conserver une connexion WebSocket. Le pseudonyme `preferred_username` vérifié est proposé dans le formulaire, où le joueur peut le modifier. Le formulaire envoie ensuite `join`; le serveur contrôle les places disponibles, le nom, les indices de race et de classe et la couleur. Il attribue l’identifiant de la connexion. Le rôle de maître du jeu est accordé uniquement si le nom d’utilisateur Authentik vérifié de la session est `akadmin`; le pseudonyme choisi dans le formulaire ne suffit pas.
 2. Chaque client envoie une direction, une orientation, un numéro de séquence et les intentions de saut. Il envoie séparément le ciblage automatique, les compétences, les messages et la demande de réapparition. La position et les points de vie ne figurent jamais parmi les commandes de mouvement.
-3. À chaque pas de 40 ms, le serveur applique déplacements, gravité et collisions. Il vérifie portée, visibilité, ressource, temps de recharge et état de vie, simule les monstres puis distribue les gains. Le temps du monde avance à ce même rythme.
-4. Le serveur compare les états publics quantifiés avec le dernier envoi à chaque destinataire. Il transmet les entités modifiées dans un rayon de 130 m, les identifiants sortis du rayon, l’heure et les compteurs. Les événements ponctuels indiquent dégâts, effets et niveaux. Le chat est global.
+3. À chaque pas de 40 ms, le serveur applique déplacements, gravité, nage et collisions. Il vérifie portée, visibilité, ressource, temps de recharge et état de vie, simule les monstres puis distribue les gains. Le temps du monde avance à ce même rythme. Les créatures aquatiques restent dans l’eau.
+4. Le serveur compare les états publics quantifiés avec le dernier envoi à chaque destinataire. Il transmet les entités modifiées dans un rayon de 130 m, les identifiants sortis du rayon, l’heure et les compteurs. Les événements ponctuels indiquent dégâts, effets et niveaux. Le chat est global par défaut. Les préfixes `/p` et `/g` limitent les destinataires au groupe ou à la guilde.
 5. Le client rejoue jusqu’à 200 ms d’entrées non acquittées pour le héros local, corrige sa position vers celle du serveur et lisse les entités distantes. La caméra teste le segment entre son point de visée et sa position souhaitée. Le moteur mesure l’aller-retour par messages ping et pong.
 6. La fermeture d’une connexion supprime le personnage. Le monde continue tant que le processus reste actif. Un redémarrage recrée le terrain avec la même graine et remet les données de partie à zéro.
 
@@ -15,12 +15,19 @@ Le navigateur et le serveur utilisent des modules JavaScript ES. Node.js sert le
 
 | Fichier ou dossier | Rôle |
 | --- | --- |
-| server/index.js, http.js | Connexions, origine, limites, détection des déconnexions, fichiers autorisés |
+| server/index.js, http.js, auth.js | Connexions, origine, sessions OIDC Authentik facultatives, fichiers autorisés |
 | server/sim.js, data.js | Cycle du monde, validation des intentions, création et statistiques |
 | server/actors.js, combat.js | Gravité, mouvement, poursuite, attaque, compétences, attribution d’XP |
-| server/commands.js, replication.js | Commandes de développement et sérialisation des états publics |
+| server/woodcutting.js, client/cutting.js | Réservation des ressources, cadence, validation des gestes et affichage de la jauge |
+| server/progression.js, economy.js, market.js, gear.js | Profils de session, récompenses, transactions, équipement et lots des joueurs |
+| server/social.js, housing.js, shared/social.js | Invitations, droits, contrats, coffre, maison de guilde et états privés |
+| server/familiars.js, raid.js, gm.js | Familiers, soins chez Joël, méga-boss, phases d’attaque et maître du jeu |
+| client/social.js, atlas.js, ui.js, adventure.css, mobile.js | Fiches du groupe, guilde, carte, carnet et commandes tactiles |
+| shared/rules.js, items.js, equipment.js, professions.js, harvest.js, raid.js | Niveau maximal, XP, talents, objets, équipement, métiers, qualité de récolte et zones du méga-boss |
+| client/book.js, book.css, world/resources.js | Carnet, ateliers, équipement, familiers, récoltes et alertes de boss |
+| server/commands.js, gm.js, replication.js | Commandes de développement, actions du maître du jeu, culling des entités lointaines et sérialisation |
 | shared/world.js | Relief, génération déterministe, grille spatiale et collisions partagées |
-| client/world.js, client/world/ | Découpage en secteurs, géométrie, maisons, points de repère et éclairages locaux |
+| client/world.js, client/world/ | Découpage en secteurs, géométrie, maisons, transparence du bâtiment occupé, points de repère et éclairages locaux |
 | client/models.js, entities.js | Modèles articulés, animation, interpolation, sélection et effets |
 | client/control.js, network.js | Entrées, prédiction, caméra et connexion WebSocket |
 | client/creation.js, hud.js, icons.js | Création, portraits, mini-carte, interface et menu |
@@ -32,20 +39,54 @@ Modifiez les JSON dans `config/`, puis redémarrez le serveur et rechargez les c
 
 | Fichier | Principaux paramètres |
 | --- | --- |
-| game.json | Lieu de départ, mouvement, gravité, critiques, poursuite, régénération, horloge |
+| game.json | Lieu de départ, mouvement, nage, gravité, critiques, poursuite, régénération et horloge |
 | server.json | Port, cadence, capacité, portée de réplication et débit des messages |
+| social.json | Tailles des groupes et guildes, portée du partage, expiration des invitations, hall, contrats, rangs et améliorations de maison |
+| zones.json | Seuils radiaux croissants depuis la fontaine, niveaux minimaux, multiplicateurs et couleurs |
 | world.json | Taille, graine, régions, positions des bâtiments, habitants, arbres et feux |
 | races.json, classes.json | Libellés, points de vie, ressources et attaque de base |
-| skills.json | Trois entrées par classe, coût, dégâts, portée, recharge et effets |
+| skills.json | Quatre entrées par classe, coût, dégâts, portée, recharge et effets |
 | monsters.json, spawns.json | Profils des espèces et triplets [espèce, X, Z] |
-| experience.json | Seuils successifs et améliorations par niveau |
+| experience.json | Neuf seuils d’expérience, soit un niveau maximal de 10, plus les gains de PV, de ressource et de dégâts |
+| talents.json | Dix nœuds par classe, prérequis jusqu’au niveau 10 et sept passifs par classe |
+| bosses.json, raid.json | Mini-boss, méga-boss, phases, motifs d’attaque et retours |
+| woodcutting.json | Durée des passages, fenêtre de réussite, précision, portée, bonus jaune et rendement partiel |
+| economy.json, professions.json, equipment.json, familiars.json | Prix, ateliers, arbres de métiers, équipement, recettes de forge et familiers |
+| quests.json | Événements, étapes préalables, objectifs, récompenses et habitants |
 | graphics.json | Trois profils de résolution, profondeur de vue, neige et ombres |
+| auth.json | Durée des sessions et des états OIDC, délai des requêtes Authentik, compte maître du jeu |
 
-Les secteurs du terrain mesurent 64 m. Les secteurs visibles sont générés à la demande puis conservés en cache. Arbres et rochers partagent des géométries instanciées. Le relief et les obstacles restent disponibles au serveur, indépendamment de la caméra. Le client regroupe les surfaces statiques par matériau et les surfaces animées par articulation.
+Le fournisseur OIDC, l’identifiant, le secret et l’URI de retour Authentik sont fournis par variables d’environnement documentées dans README.md. Les secrets ne sont pas enregistrés en configuration.
+
+Les secteurs du terrain mesurent 64 m. Les secteurs visibles sont générés à la demande puis conservés en cache. Arbres et rochers partagent des géométries instanciées. Le relief et les obstacles restent disponibles au serveur, indépendamment de la caméra. Le client regroupe les surfaces statiques par matériau et les surfaces animées par articulation. Chaque maison possède ses propres matériaux. Lorsque le héros entre dans un bâtiment, ce bâtiment reste visible et passe en transparence; les autres maisons restent opaques. À la sortie, le matériau d’origine est rétabli.
+
+Les identifiants `f0` à `f4398` reprennent les indices des sapins générés par la graine actuelle. Le serveur cherche les arbres voisins dans une grille de pas `server.treeRange` et suit séparément les ressources en repousse. À moins de 12 m, le client remplace une instance de forêt et son ombre par un modèle interactif. Les souches sont répliquées même au-delà de cette portée, pour garder la forêt cohérente à distance. Le retour de l’instance se fait à la sortie du rayon ou à la repousse.
+
+## Vie sociale et combats
+
+Le serveur traite `social` pour `party` et `guild`. Une invitation désigne un émetteur et une équipe précise. À l’acceptation, le serveur revérifie les droits, la capacité et le délai. La fondation et la validation des contrats exigent une interaction possible avec Solveig. L’état `social` regroupe le répertoire public et les affiliations et invitations du destinataire. Seuls les partenaires du groupe reçoivent les positions et jauges distantes dans `allies`. Les deux états sont envoyés sur changement.
+
+À la mort du monstre, deux ensembles distincts dédupliquent les bénéficiaires d’XP et les guildes participantes. Les gains individuels et la progression des quêtes personnelles restent liés à la participation directe. Les contrats comptent les événements validés par le serveur. Une valeur de −1 marque un contrat payé. La disparition du dernier membre supprime l’équipe.
+
+La fonction partagée `dangerTier` classe la position d’apparition dans un anneau de difficulté. Le serveur calcule le niveau, la vie et les dégâts, puis réplique le palier pour que le client utilise le même calcul d’XP. La carte et la mini-carte utilisent les mêmes seuils.
+
+Le message `gm` porte une action d’administration. Le serveur l’accepte seulement si le joueur a reçu le rôle de maître du jeu. Les actions couvrent l’annonce, l’heure, les soins collectifs, le passage de tous les héros connectés au niveau maximal, l’invincibilité, le retour au village, l’apparition d’une créature, la téléportation, le rappel d’un joueur et l’exclusion. `levelAll` fixe le niveau à `maxLevel`, remet l’expérience à zéro, restaure les statistiques et prévient chaque héros.
+
+## Progression et transactions
+
+La propriété privée `profile` de `state` est envoyée au propriétaire à la création et après modification. Elle regroupe sac, or, talents, compteurs de quêtes, expérience des métiers, équipement, consommable de la barre et familier. Un compteur à −1 signifie que la récompense a déjà été versée. Les indices de quête et de talent correspondent aux positions dans les fichiers de configuration. Les identifiants n0 à n6 reprennent l’ordre des habitants dans world.json.
+
+Le niveau maximal vaut `experience.thresholds.length + 1`, actuellement 10. Chaque seuil de `experience.json` est l’XP nécessaire pour passer au niveau suivant. Au plafond, `nextXp` vaut 0 et l’XP supplémentaire est ignorée. Un passage de niveau ajoute 26 PV, 5 points de ressource maximale, 25 % de dégâts de base et un point de talent. Les nœuds de `talents.json` se débloquent aux niveaux 2, 3, 5, puis 6 à 10. Un héros de niveau 10 dispose de neuf points pour dix talents.
+
+Le message `auto` cible un ennemi, un habitant ou une parcelle. La distance et les obstacles sont vérifiés dans `shared/world.js`. Les souches gardent une collision au sol pendant la repousse. La simulation contrôle la disponibilité des ressources. Le message `action` demande une opération individuelle. Le serveur vérifie la vie, les prérequis, le contenu du sac et la proximité du spécialiste lorsque nécessaire. Les prix des boutiques et les gains proviennent de la configuration.
+
+La coupe, la moisson, la pêche et l’extraction suivent le même rythme. Le serveur réserve la ressource dans `cutter` et avance le héros à portée de son outil en respectant les collisions partagées. Les arbres dont `max(|x|, |z|) < 32` restent protégés dans le village. Le champ privé `cut` transmet au joueur le passage courant, la cible temporelle et ses résultats. Chaque commande `chop` indique l’identifiant de la récolte et le numéro de passage. Seul le premier essai du passage compte. Le serveur compare le temps simulé à la cible. Le client interpole la jauge entre deux états, en tenant compte du ping. Les joueurs alentour reçoivent la pose (`chop` pour le bois et le minerai, `reap` pour les céréales et la pêche), le mouvement de l’outil (`toolSwing`), les impacts (`woodHit` ou `cropHit`) et la direction de chute. L’arrêt manuel `cancelCut`, les interruptions et la déconnexion libèrent la ressource.
+
+Le champ public `lots` est transmis à la connexion et à chaque changement du marché. Le dépôt retire les objets du sac. L’achat référence uniquement l’identifiant du lot. Vérifications, retrait de l’annonce et écritures dans les deux profils se font dans une même opération synchrone. La déconnexion retire les annonces appartenant à la connexion. Les sessions d’authentification facultatives ne donnent aucun accès à une progression passée.
 
 ## Points d’extension
 
 - Remplacer un héros par un modèle glTF dans `model` et adapter `animate`. Conserver l’origine aux pieds, la face vers +Z et la hauteur dans `userData.height`. Le serveur traite uniquement des données logiques.
 - Pour une classe ou une espèce, fournir les données JSON, les règles particulières du combat ou de l’IA, puis associer visuels et icônes. Les modèles et certaines mécaniques spécifiques utilisent actuellement les indices des tableaux.
 - Pour une région, synchroniser relief et obstacles dans le module partagé, puis intégrer les nouveaux décors dans les secteurs du client. Vérifier les trajets avec des entrées normales.
-- Les futures fonctions de groupe, d’équipement et de progression durable relèveraient du serveur. Filtrer les champs publics dans `replication.js` et tester les nouvelles règles avant de les exposer dans l’interface.
+- Le groupe, la guilde, l’équipement, les familiers et la maison de guilde sont déjà traités par le serveur. Une progression durable demanderait un stockage distinct des sessions en mémoire. Filtrer les champs publics dans `replication.js` et tester les nouvelles règles avant de les exposer dans l’interface.

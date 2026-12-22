@@ -1,4 +1,9 @@
-import { height, move } from '../shared/world.js'
+import {stepRaid} from './raid.js'
+import zones from '../config/zones.json' with { type: 'json' }
+import { dangerTier } from '../shared/rules.js'
+import bosses from '../config/bosses.json' with { type: 'json' }
+import { newProfile } from './progression.js'
+import { height, move, swimming } from '../shared/world.js'
 import {
   server,
   classes,
@@ -17,23 +22,48 @@ import {
 import { hit, combatTick, chargeStep } from './combat.js'
 
 export function player(id, { name, race, job, color }) {
-  const p = { id, kind: 'player', name, race, job, color, seq: 0, xp: 0 }
+  const p = {
+    id,
+    kind: 'player',
+    name,
+    race,
+    job,
+    color,
+    seq: 0,
+    xp: 0,
+    gathering: 0,
+    invites: {},
+    profile: newProfile(),
+    profileDirty: true,
+  }
   setLevel(p, 1)
   resetPlayer(p)
   return p
 }
 
-export function creature(id, type, x, z) {
-  const origin = place(x, z)
+export function creature(id, type, x, z, boss = false) {
+  const aquatic = !!monsters[type].aquatic
+  const origin = place(x, z, aquatic)
   if (!origin) return null
-  const { hp, name, level } = monsters[type]
+  const tier = dangerTier(origin.x, origin.z)
+  const zone = zones[tier]
+  const level = Math.max(monsters[type].level, zone.level)
+  const hp = Math.round(monsters[type].hp * zone.hp * (boss ? bosses.hpMultiplier : 1))
+  const damage = monsters[type].damage * zone.damage
+  const name = boss ? bosses.variants[type].name : monsters[type].name
   return {
     ...origin,
     id,
     type,
     name,
     level,
+    tier,
+    damage,
     origin,
+    boss,
+    aquatic,
+    wave: 0,
+    spent: false,
     hp,
     maxHp: hp,
     kind: 'mob',
@@ -56,9 +86,11 @@ export function creature(id, type, x, z) {
 export function stepPlayer(sim, p) {
   if (!living(p)) return
   const cls = classes[p.job]
-  for (const key of ['action', 'swing', 'recovery', 'gcd', 'sprint']) p[key] = Math.max(0, p[key] - dt)
+  for (const key of ['action', 'swing', 'recovery', 'gcd', 'sprint', 'gathering'])
+    p[key] = Math.max(0, p[key] - dt)
   for (let i = 0; i < p.cd.length; i++) p.cd[i] = Math.max(0, p.cd[i] - dt)
-  if (!p.sprint) p.speed = game.speed
+  p.swim = swimming(p.x, p.z)
+  if (!p.sprint) p.speed = p.swim ? game.swim : game.speed
   p.resource = Math.min(p.maxResource, p.resource + dt * cls.regen)
   if (!p.recovery) p.hp = Math.min(p.maxHp, p.hp + dt * game.recoveryRate * p.maxHp)
 
@@ -66,17 +98,18 @@ export function stepPlayer(sim, p) {
   const input = p.input
   const moving = input && (input.x || input.z)
   const ground = height(p.x, p.z)
-  if (p.jump && p.vy === 0 && p.y <= ground + 0.01) p.vy = game.jump
+  if (p.jump && p.vy === 0 && p.y <= ground + 0.01) p.vy = p.swim ? game.swimJump : game.jump
   p.jump = false
   if (p.charge) chargeStep(sim, p)
   else if (input) {
     p.seq = input.seq
-    if (!p.cast && !p.action) p.yaw = input.yaw
+    if (!p.cut && !p.cast && !p.action && (!p.gathering || moving)) p.yaw = input.yaw
     if (moving) move(p, input.x * p.speed * dt, input.z * p.speed * dt)
   }
-  const floor = height(p.x, p.z)
+  p.swim = swimming(p.x, p.z)
+  const floor = p.swim ? 0.12 : height(p.x, p.z)
   if (!p.vy && p.y <= ground + 0.01 && ground - floor < 0.6) p.y = floor
-  p.vy -= dt * game.gravity
+  p.vy -= dt * (p.swim ? game.gravity * 0.28 : game.gravity)
   p.y += dt * p.vy
   if (p.y <= floor) {
     p.y = floor
@@ -84,8 +117,11 @@ export function stepPlayer(sim, p) {
   }
   combatTick(sim, p)
   if (!p.action && !p.cast) {
-    const anim =
-      p.vy > 0
+    const anim = p.swim
+      ? moving
+        ? 'swim'
+        : 'float'
+      : p.vy > 0
         ? 'jump'
         : p.vy < 0
           ? 'fall'
@@ -121,9 +157,10 @@ function walk(m, dest, speed, anim) {
 }
 
 export function stepMob(sim, m) {
+  if(m.mega)return stepRaid(sim,m)
   if (!living(m)) {
     m.respawn -= dt
-    if (m.respawn <= 0) Object.assign(m, creature(m.id, m.type, m.origin.x, m.origin.z))
+    if (m.respawn <= 0) Object.assign(m, creature(m.id, m.type, m.origin.x, m.origin.z, m.boss))
     return
   }
   const stats = monsters[m.type]
@@ -131,7 +168,7 @@ export function stepMob(sim, m) {
   m.swing = Math.max(0, m.swing - dt)
   m.slowTime = Math.max(0, m.slowTime - dt)
   if (!m.action) act(m, 'idle', 0)
-  let target = sim.players.get(m.aggro)
+  let target = sim.players.get(m.aggro) || sim.pets.get(m.aggro)
   if (m.aggro && (!living(target) || distance(target, m.origin) > game.leash)) {
     // Continue the encounter if another contributor is still fighting.
     target = null
@@ -147,7 +184,8 @@ export function stepMob(sim, m) {
   if (m.aggro && (!target || m.stuck > 3)) {
     m.aggro = null
     m.returning = true
-    m.windup = m.dodge = 0
+    m.windup = m.dodge = m.wave = 0
+    m.spent = false
     m.stuck = 0
     m.participants.clear()
   }
@@ -168,10 +206,32 @@ export function stepMob(sim, m) {
         m.aggro = p.id
       }
     }
+    if (!target)
+      for (const pet of sim.pets.values()) {
+        const d = distance(pet, m)
+        if (living(pet) && d < best && clearLine(m, pet)) {
+          best = d
+          target = pet
+          m.aggro = pet.id
+        }
+      }
   }
   if (target) {
     face(m, target)
     const d = distance(m, target)
+    const wave = bosses.shockwave
+    if (m.boss && !m.spent && m.hp <= m.maxHp * wave.threshold) {
+      if (!m.wave) m.wave = wave.windup
+      act(m, 'cast', m.wave)
+      m.wave = Math.max(0, m.wave - dt)
+      if (!m.wave) {
+        m.spent = true
+        for (const p of sim.players.values())
+          if (living(p) && distance(p, m) <= wave.radius && clearLine(m, p))
+            hit(sim, m, p, m.damage * wave.power)
+      }
+      return
+    }
     const slow = m.slowTime ? 1 - m.slow : 1
     if (m.dodge > 0) {
       // Goblins strafe briefly after a strike.
@@ -195,7 +255,7 @@ export function stepMob(sim, m) {
       m.windup = 0
       m.dodge = stats.dodgeTime || 0
       m.swing = stats.frenzyAt && m.hp / m.maxHp <= stats.frenzyAt ? stats.frenzyPeriod : stats.period
-      hit(sim, m, target, stats.damage)
+      hit(sim, m, target, m.damage * (m.boss ? bosses.damageMultiplier : 1))
     }
     return
   }

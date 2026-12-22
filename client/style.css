@@ -46,6 +46,8 @@ section {
 button,
 input,
 #creator,
+#auth-required,
+#logout,
 #overlay,
 #actions,
 #chat {
@@ -166,7 +168,31 @@ h1 {
   width: 25.5em;
   padding: 2em 2.2em 2.15em;
 }
-#creator > i {
+#auth-required {
+  position: absolute;
+  right: 6.4%;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 25.5em;
+  padding: 2em 2.2em 2.15em;
+  text-align: center;
+}
+#auth-required p {
+  margin: 1.2em 0 1.8em;
+  line-height: 1.5;
+}
+#logout {
+  position: absolute;
+  z-index: 2;
+  top: 1em;
+  right: 1em;
+  padding: 0.6em 1em;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+}
+#creator > i,
+#auth-required > i {
   position: absolute;
   width: 1.6em;
   height: 1.6em;
@@ -174,7 +200,8 @@ h1 {
   border-width: 2px 0 0 2px;
   border-radius: 4px 0;
 }
-#creator > i:before {
+#creator > i:before,
+#auth-required > i:before {
   content: '';
   position: absolute;
   left: 0.27em;
@@ -558,6 +585,8 @@ aside {
   padding: 0.55em 0.62em;
 }
 #slots {
+  min-width: 9em;
+  justify-content: center;
   display: flex;
   gap: 0.55em;
 }
@@ -648,6 +677,93 @@ aside {
   border: 1px solid #10161f;
   background: linear-gradient(90deg, #d54136 var(--hp), #15263d var(--hp));
 }
+#labels small {
+  display: block;
+  font-size: 0.78em;
+  color: #e2c8ff;
+}
+#slots button.far,
+#slots button:disabled {
+  filter: grayscale(0.85);
+  opacity: 0.48;
+}
+#raid {
+  position: absolute;
+  top: 1.5em;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(28em, 70vw);
+  padding: 0.55em 0.8em 0.7em;
+  background: var(--panel);
+  border: 1px solid #e0b15a;
+  border-radius: 0.5em;
+  text-align: center;
+}
+#raid .bar {
+  --bar: #c43b4a;
+  margin: 0.35em 0;
+}
+#raid b {
+  color: #ffd0a8;
+  font-weight: normal;
+}
+#touch {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#stick,
+#touchActions button {
+  pointer-events: auto;
+}
+#stick {
+  position: absolute;
+  left: 1.2em;
+  bottom: 7.4em;
+  width: 7.4em;
+  height: 7.4em;
+  border-radius: 50%;
+  border: 2px solid #e8c07eaa;
+  background: #08142799;
+}
+#stick i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2.6em;
+  height: 2.6em;
+  margin: -1.3em 0 0 -1.3em;
+  border-radius: 50%;
+  background: #f0c56a;
+}
+#touchActions {
+  position: absolute;
+  right: 1em;
+  bottom: 7.2em;
+  display: grid;
+  grid-template-columns: repeat(4, 3.1em);
+  gap: 0.4em;
+}
+#touchActions button {
+  height: 3.1em;
+  border: 1px solid var(--line);
+  border-radius: 0.4em;
+  background: var(--panel);
+  color: var(--pale);
+}
+body.mobile #game {
+  font-size: 12px;
+}
+body.mobile #chat {
+  bottom: 15.2em;
+  width: 46vw;
+}
+body.mobile #actions {
+  bottom: 0.6em;
+}
+body.mobile aside {
+  font-size: 8px;
+}
 #labels .damage {
   font-size: 1.5em;
 }
@@ -689,22 +805,64 @@ aside {
   color: var(--gold);
 }
 #menu {
-  width: min(90vw, 24em);
-  padding: 2em;
+  width: min(92vw, 28em);
+  padding: 1.2em 1.3em;
   text-align: center;
-  max-height: 96vh;
+  max-height: 92vh;
   overflow: auto;
+  overflow-wrap: anywhere;
+}
+#menu.gm {
+  width: min(94vw, 34em);
+  text-align: left;
 }
 #menu button {
   font-size: 1em;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
-#menu h2 {
+#menu h2,
+#menu h3 {
   margin-bottom: 0.8em;
 }
-#menu p {
+#menu p,
+#menu div {
   font-size: 0.98em;
-  line-height: 1.7;
-  margin-bottom: 1em;
+  line-height: 1.55;
+  margin-bottom: 0.7em;
+  overflow-wrap: anywhere;
+}
+#menu form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45em;
+  margin: 0.6em 0 0.9em;
+}
+#menu input {
+  flex: 1 1 10em;
+  min-width: 0;
+  font: inherit;
+  padding: 0.45em 0.6em;
+  border: 1px solid #856f52;
+  border-radius: 4px;
+  background: #102138;
+  color: var(--pale);
+}
+#menu.gm form button,
+#menu .gmActions button {
+  width: auto;
+  flex: 1 1 6em;
+  margin: 0;
+}
+#menu .gmPeer {
+  margin: 0.7em 0 0.25em;
+  color: #ffe6ac;
+}
+#menu .gmActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em;
+  margin-bottom: 0.6em;
 }
 @media (max-aspect-ratio: 1/1) {
   #creation {
@@ -712,6 +870,13 @@ aside {
     font-size: min(2.8vw, 1.23vh);
   }
   #creator {
+    top: auto;
+    bottom: 2%;
+    transform: translateX(50%);
+    right: 50%;
+    width: 33em;
+  }
+  #auth-required {
     top: auto;
     bottom: 2%;
     transform: translateX(50%);

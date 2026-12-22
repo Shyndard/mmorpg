@@ -1,12 +1,256 @@
 {
-  "nodes":[
-    {"skill":1,"level":2}, {"skill":2,"level":2},
-    {"passive":0,"level":3,"requires":[0]}, {"passive":1,"level":3,"requires":[1]},
-    {"skill":3,"level":5,"requires":[2,3]}
+  "nodes": [
+    {
+      "skill": 1,
+      "level": 2
+    },
+    {
+      "skill": 2,
+      "level": 2
+    },
+    {
+      "passive": 0,
+      "level": 3,
+      "requires": [
+        0
+      ]
+    },
+    {
+      "passive": 1,
+      "level": 3,
+      "requires": [
+        1
+      ]
+    },
+    {
+      "skill": 3,
+      "level": 5,
+      "requires": [
+        2,
+        3
+      ]
+    },
+    {
+      "passive": 2,
+      "level": 6,
+      "requires": [
+        4
+      ]
+    },
+    {
+      "passive": 3,
+      "level": 7,
+      "requires": [
+        5
+      ]
+    },
+    {
+      "passive": 4,
+      "level": 8,
+      "requires": [
+        4
+      ]
+    },
+    {
+      "passive": 5,
+      "level": 9,
+      "requires": [
+        7
+      ]
+    },
+    {
+      "passive": 6,
+      "level": 10,
+      "requires": [
+        6,
+        8
+      ]
+    }
   ],
-  "passives":[
-    [{"name":"Brise-ligne","description":"Charge rend 25 PV à l’impact.","skill":1,"heal":25},{"name":"Lames ardentes","description":"Tourbillon inflige 50 % de dégâts en plus.","skill":2,"bonus":0.5}],
-    [{"name":"Choc thermique","description":"Projectile inflige 50 % de dégâts en plus aux ennemis ralentis.","skill":0,"slowed":true,"bonus":0.5},{"name":"Source polaire","description":"Onde glaciale restitue 12 points de mana par ennemi touché.","skill":2,"refund":12}],
-    [{"name":"Dernier souffle","description":"Coup sournois inflige 60 % de dégâts en plus sous 50 % de vie adverse.","skill":1,"below":0.5,"bonus":0.6},{"name":"Vent arrière","description":"Pendant Sprint, Entaille rapide inflige 60 % de dégâts en plus.","skill":0,"sprinting":true,"bonus":0.6}]
+  "passives": [
+    [
+      {
+        "name": "Brise-ligne",
+        "description": "Charge rend 25 PV à l’impact.",
+        "skill": 1,
+        "heal": 25
+      },
+      {
+        "name": "Lames ardentes",
+        "description": "Tourbillon inflige 50 % de dégâts en plus.",
+        "skill": 2,
+        "bonus": 0.5
+      },
+      {
+        "name": "Frappe du fjord",
+        "description": "Frappe brutale inflige 30 % de dégâts en plus.",
+        "skill": 0,
+        "bonus": 0.3
+      },
+      {
+        "name": "Charge implacable",
+        "description": "Charge restitue 10 points de rage.",
+        "skill": 1,
+        "refund": 10
+      },
+      {
+        "name": "Murmure d’acier",
+        "description": "Tourbillon inflige 35 % de dégâts en plus.",
+        "skill": 2,
+        "bonus": 0.35
+      },
+      {
+        "name": "Garde vigilante",
+        "description": "Verdict du nord rend 20 PV de plus.",
+        "skill": 3,
+        "heal": 20
+      },
+      {
+        "name": "Courroux boréal",
+        "description": "Verdict du nord inflige 40 % de dégâts en plus.",
+        "skill": 3,
+        "bonus": 0.4
+      }
+    ],
+    [
+      {
+        "name": "Choc thermique",
+        "description": "Projectile inflige 50 % de dégâts en plus aux ennemis ralentis.",
+        "skill": 0,
+        "slowed": true,
+        "bonus": 0.5
+      },
+      {
+        "name": "Source polaire",
+        "description": "Onde glaciale restitue 12 points de mana par ennemi touché.",
+        "skill": 2,
+        "refund": 12
+      },
+      {
+        "name": "Flamme vive",
+        "description": "Projectile incandescent inflige 30 % de dégâts en plus.",
+        "skill": 0,
+        "bonus": 0.3
+      },
+      {
+        "name": "Givre profond",
+        "description": "Éclat de givre inflige 35 % de dégâts en plus.",
+        "skill": 1,
+        "bonus": 0.35
+      },
+      {
+        "name": "Tempête intérieure",
+        "description": "Onde glaciale restitue 8 points de mana par ennemi touché.",
+        "skill": 2,
+        "refund": 8
+      },
+      {
+        "name": "Cœur de comète",
+        "description": "Comète boréale inflige 40 % de dégâts en plus.",
+        "skill": 3,
+        "bonus": 0.4
+      },
+      {
+        "name": "Aube glacée",
+        "description": "Projectile incandescent inflige 50 % de dégâts en plus aux ennemis ralentis.",
+        "skill": 0,
+        "slowed": true,
+        "bonus": 0.5
+      }
+    ],
+    [
+      {
+        "name": "Dernier souffle",
+        "description": "Coup sournois inflige 60 % de dégâts en plus sous 50 % de vie adverse.",
+        "skill": 1,
+        "below": 0.5,
+        "bonus": 0.6
+      },
+      {
+        "name": "Vent arrière",
+        "description": "Pendant Sprint, Entaille rapide inflige 60 % de dégâts en plus.",
+        "skill": 0,
+        "sprinting": true,
+        "bonus": 0.6
+      },
+      {
+        "name": "Lames jumelles",
+        "description": "Entaille rapide inflige 30 % de dégâts en plus.",
+        "skill": 0,
+        "bonus": 0.3
+      },
+      {
+        "name": "Point faible",
+        "description": "Coup sournois inflige 40 % de dégâts en plus sous 50 % de vie adverse.",
+        "skill": 1,
+        "below": 0.5,
+        "bonus": 0.4
+      },
+      {
+        "name": "Ombre longue",
+        "description": "Entaille rapide restitue 6 points d’énergie.",
+        "skill": 0,
+        "refund": 6
+      },
+      {
+        "name": "Danse mortelle",
+        "description": "Danse des ombres inflige 35 % de dégâts en plus.",
+        "skill": 3,
+        "bonus": 0.35
+      },
+      {
+        "name": "Exécution",
+        "description": "Coup sournois inflige 50 % de dégâts en plus sous 35 % de vie adverse.",
+        "skill": 1,
+        "below": 0.35,
+        "bonus": 0.5
+      }
+    ],
+    [
+      {
+        "name": "Clémence",
+        "description": "Grâce soigne 50 % de plus sous 40 % de vie.",
+        "skill": 1,
+        "below": 0.4,
+        "healing": 0.5
+      },
+      {
+        "name": "Harmonie",
+        "description": "Le Chœur rend 5 points de mana par aventurier soigné.",
+        "skill": 2,
+        "refund": 5
+      },
+      {
+        "name": "Lumière claire",
+        "description": "Lueur soigne 25 % de plus.",
+        "skill": 0,
+        "healing": 0.25
+      },
+      {
+        "name": "Grâce profonde",
+        "description": "Grâce soigne 30 % de plus.",
+        "skill": 1,
+        "healing": 0.3
+      },
+      {
+        "name": "Chœur ample",
+        "description": "Le Chœur rend 4 points de mana par aventurier soigné.",
+        "skill": 2,
+        "refund": 4
+      },
+      {
+        "name": "Sanctuaire durable",
+        "description": "Sanctuaire soigne 30 % de plus.",
+        "skill": 3,
+        "healing": 0.3
+      },
+      {
+        "name": "Miracle",
+        "description": "Grâce soigne 40 % de plus sous 35 % de vie.",
+        "skill": 1,
+        "below": 0.35,
+        "healing": 0.4
+      }
+    ]
   ]
 }

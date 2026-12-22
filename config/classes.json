@@ -1,5 +1,65 @@
 [
-  {"name":"Guerrier","resource":"Rage","hp":165,"maxResource":100,"regen":2,"damage":12,"range":3.3,"period":1.25,"onAttack":12,"onHurt":5},
-  {"name":"Mage","resource":"Mana","hp":110,"maxResource":120,"regen":7,"damage":9,"range":23,"period":1.65},
-  {"name":"Voleur","resource":"Énergie","hp":135,"maxResource":100,"regen":13,"damage":8,"range":3.1,"period":0.8}
+  {
+    "name": "Guerrier",
+    "resource": "Rage",
+    "hp": 196,
+    "maxResource": 100,
+    "regen": 3,
+    "damage": 11,
+    "range": 3.3,
+    "period": 1.18,
+    "onAttack": 14,
+    "onHurt": 7,
+    "armor": 0.24,
+    "healPower": 0.7,
+    "weapons": ["sword", "axe"],
+    "armorClass": "mail",
+    "role": "Défense · Encaisse, provoque et protège le groupe."
+  },
+  {
+    "name": "Mage",
+    "resource": "Mana",
+    "hp": 102,
+    "maxResource": 135,
+    "regen": 7,
+    "damage": 10,
+    "range": 23,
+    "period": 1.55,
+    "armor": 0.04,
+    "healPower": 0.55,
+    "weapons": ["wand", "staff", "scepter"],
+    "armorClass": "cloth",
+    "role": "Dégâts · Frappe à distance et contrôle les groupes."
+  },
+  {
+    "name": "Voleur",
+    "resource": "Énergie",
+    "hp": 126,
+    "maxResource": 100,
+    "regen": 15,
+    "damage": 10,
+    "range": 3.1,
+    "period": 0.76,
+    "crit": 0.22,
+    "armor": 0.1,
+    "healPower": 0.6,
+    "weapons": ["dagger"],
+    "armorClass": "leather",
+    "role": "Assaut · Mobilité, critiques et exécutions rapides."
+  },
+  {
+    "name": "Prêtre",
+    "resource": "Mana",
+    "hp": 118,
+    "maxResource": 155,
+    "regen": 11,
+    "damage": 4,
+    "range": 21,
+    "period": 1.9,
+    "armor": 0.08,
+    "healPower": 1.2,
+    "weapons": ["mace", "staff", "scepter"],
+    "armorClass": "cloth",
+    "role": "Soutien · Soigne les alliés et atténue les dégâts."
+  }
 ]

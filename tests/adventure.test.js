@@ -1,0 +1,715 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Simulation } from '../server/sim.js'
+import { hit } from '../server/combat.js'
+import { setLevel, dt, monsters } from '../server/data.js'
+import { maxLevel } from '../shared/rules.js'
+import { height, blocked, canInteract, trees } from '../shared/world.js'
+import zones from '../config/zones.json' with { type: 'json' }
+import socialRules from '../config/social.json' with { type: 'json' }
+import { dangerTier, killXp, rank, activeQuest } from '../shared/rules.js'
+import cutting from '../config/woodcutting.json' with { type: 'json' }
+import economy from '../config/economy.json' with { type: 'json' }
+import bosses from '../config/bosses.json' with { type: 'json' }
+
+function join(sim, job = 0) {
+  const messages = []
+  const client = sim.connect((m) => messages.push(m))
+  const send = (msg) => sim.receive(client, msg)
+  send({ op: 'join', job, race: 0, name: client.id, color: '#112233' })
+  const p = sim.players.get(client.id)
+  const move = ({ x, z }) => Object.assign(p, { x, z, y: height(x, z) })
+  const visit = (target) => move(sim.npcs.get(target))
+  const action = (action, data = {}) => send({ op: 'action', action, ...data })
+  return { client, p, profile: p.profile, messages, send, visit, move, action }
+}
+function advance(sim, seconds) {
+  for (let i = 0; i < Math.ceil(seconds / dt); i++) sim.tick()
+}
+
+test('Market holds lots, checks funds and ownership, and pays for a single sale only', () => {
+  const sim = new Simulation()
+  const a = join(sim),
+    b = join(sim),
+    c = join(sim)
+  const lot = { item: 'bread', target: 'n2', quantity: 1, price: 20 }
+  a.action('list', lot)
+  assert.equal(sim.lots.size, 0)
+  for (const u of [a, b, c]) u.visit('n2')
+  for (const bad of [0, -5, 2.5, '1', NaN, Infinity, {}, null, 1000000]) {
+    a.action('list', { ...lot, price: bad })
+    a.action('list', { ...lot, quantity: bad })
+  }
+  for (const item of ['constructor', '__proto__', null, [], ['bread']]) a.action('list', { ...lot, item })
+  assert.equal(sim.lots.size, 0)
+  a.action('list', lot)
+  assert.equal(a.profile.bag.bread, undefined)
+  const ref = { id: [...sim.lots.keys()][0], target: 'n2' }
+  b.action('cancel', ref)
+  a.action('purchase', ref)
+  c.profile.gold = 0
+  c.action('purchase', { ...ref, price: 0 })
+  assert.equal(sim.lots.size, 1)
+  c.profile.gold = 25
+  b.action('purchase', { ...ref, price: 1, quantity: 12 })
+  c.action('purchase', ref)
+  a.action('cancel', ref)
+  assert.deepEqual(
+    [a, b, c].map((u) => u.profile.gold),
+    [45, 5, 25],
+  )
+  assert.deepEqual(
+    [a, b, c].map((u) => u.profile.bag.bread || 0),
+    [0, 2, 1],
+  )
+  b.action('list', { ...lot, quantity: 2 })
+  b.action('cancel', { target: 'n2', id: [...sim.lots.keys()][0] })
+  assert.equal(b.profile.bag.bread, 2)
+  b.action('list', lot)
+  sim.tick()
+  const state = a.messages.at(-1)
+  assert.equal(state.lots.length, 1)
+  assert.equal(state.profile.gold, 45)
+  assert(state.entities.every((e) => !e.profile && !e.bag))
+  sim.disconnect(b.client)
+  sim.tick()
+  assert.deepEqual(a.messages.at(-1).lots, [])
+  assert(!a.messages.at(-1).profile)
+  assert.equal(join(sim).profile.gold, economy.startingGold)
+})
+
+function playCut(sim, user, hits) {
+  const cut = user.p.cut
+  for (let i = 0; i < cutting.rounds; i++) {
+    for (let t = 0; t < 3 / dt && cut.round < i; t++) sim.tick()
+    assert.equal(cut.round, i)
+    if (i < hits) advance(sim, cut.center)
+    const input = { op: 'chop', id: cut.id, round: i }
+    user.send(input)
+    user.send(input)
+    assert.equal(cut.results.length, i + 1)
+    assert.equal(cut.results[i], i < hits ? 'perfect' : 'early')
+  }
+  advance(sim, cutting.sweep + cutting.swing)
+  assert(!user.p.cut)
+}
+
+test('All shared gathering sites are reachable, deplete for everyone and regrow', () => {
+  const sim = new Simulation()
+  sim.mobs.clear()
+  const a = join(sim),
+    b = join(sim)
+  for (const node of sim.fields) {
+    const spot = { x: node.x + 1, z: node.z }
+    assert(!blocked(spot.x, spot.z, 0.36, true))
+    a.move(spot)
+    assert(canInteract(a.p, node), node.id)
+  }
+  const node = sim.nodes.get('r0')
+  const request = { op: 'auto', target: node.id }
+  b.send(request)
+  assert(node.hp)
+  for (const user of [a, b]) {
+    user.move({ x: node.x + 1, z: node.z })
+    user.send(request)
+  }
+  assert(node.hp)
+  assert(!a.profile.bag.log)
+  assert(!b.p.cut)
+  assert.equal(node.cutter, a.p.id)
+  playCut(sim, a, 2)
+  assert.equal(b.messages.filter((m) => m.op === 'woodHit').length, 2)
+  assert(!node.hp)
+  assert.equal(a.profile.bag.log, cutting.partialYield)
+  assert(!b.profile.bag.log)
+  advance(sim, economy.regrowth + 0.1)
+  b.send(request)
+  playCut(sim, b, 3)
+  assert.equal(b.profile.bag.log, economy.yield + cutting.bonus)
+  assert.equal(b.profile.trades.lumber, 1)
+})
+
+test('Wheat and rye require a timed harvest and only reward the farmer holding the plot', () => {
+  for (const item of ['wheat', 'rye']) {
+    const sim = new Simulation()
+    sim.mobs.clear()
+    const a = join(sim),
+      b = join(sim)
+    const node = [...sim.nodes.values()].find((n) => n.item === item)
+    const request = { op: 'auto', target: node.id }
+    a.move(node)
+    b.move({ x: node.x, z: node.z + 2 })
+    a.send(request)
+    b.send(request)
+    assert.equal(node.cutter, a.p.id)
+    assert(!b.p.cut && !a.profile.bag[item])
+    advance(sim, 0.6)
+    assert.equal(a.p.anim, 'reap')
+    assert(Math.abs(Math.hypot(a.p.x - node.x, a.p.z - node.z) - cutting.cropReach) <= 0.05)
+    a.send({ op: 'cancelCut', id: a.p.cut.id })
+    assert(node.hp && !node.cutter)
+    b.send(request)
+  playCut(sim, b, 0)
+  assert(node.hp && !node.cutter)
+  assert(!b.profile.bag[item])
+  assert.equal(b.profile.trades.farm, 0)
+  b.messages.length = 0
+  a.send(request)
+  const hits = item === 'wheat' ? cutting.required : cutting.rounds
+  playCut(sim, a, hits)
+  assert.equal(b.messages.filter((m) => m.op === 'cropHit' && m.target === node.id).length, hits)
+  assert.equal(
+    a.profile.bag[item],
+    hits < cutting.rounds ? cutting.partialYield : economy.yield + cutting.bonus,
+  )
+    assert.equal(a.profile.trades.farm, 1)
+    assert.equal(a.profile.trades.lumber, 0)
+    b.send(request)
+    assert(!node.hp && !node.cutter && !b.p.cut)
+    advance(sim, economy.regrowth + dt)
+    assert(node.hp)
+  }
+})
+
+test('A missed or interrupted cut never grants wood and releases the reservation', () => {
+  const sim = new Simulation()
+  sim.mobs.clear()
+  const a = join(sim),
+    b = join(sim)
+  const node = sim.nodes.get('r0')
+  const request = { op: 'auto', target: node.id }
+  const spot = { x: node.x + 1.6, z: node.z }
+  a.move(spot)
+  a.send(request)
+  const stale = a.p.cut.id
+  a.send({ op: 'chop', id: stale, round: -1 })
+  assert.deepEqual(a.p.cut.results, [])
+  playCut(sim, a, 0)
+  assert(node.hp && !node.cutter)
+  a.send(request)
+  sim.tick()
+  a.send({ op: 'chop', id: stale, round: 0 })
+  a.send({ op: 'chop', id: a.p.cut.id, round: 1 })
+  assert.equal(a.p.cut.results.length, 0)
+  a.send({ op: 'skill', skill: 0 })
+  assert.deepEqual(a.p.cd, [0, 0, 0, 0])
+  advance(sim, cutting.rounds * cutting.sweep + 0.2)
+  assert(!node.cutter)
+  a.send(request)
+  a.send({ op: 'cancelCut', id: a.p.cut.id })
+  assert(!node.cutter)
+  a.send(request)
+  a.send({ op: 'move', x: 1, z: 0, yaw: 0, seq: 1 })
+  sim.tick()
+  assert(!node.cutter)
+  a.send(request)
+  hit(sim, sim.spawn(0, node.x + 2, node.z), a.p, 1)
+  assert(!node.cutter)
+  advance(sim, 0.4)
+  a.send(request)
+  assert(node.cutter)
+  sim.disconnect(a.client)
+  b.move(spot)
+  b.send(request)
+  assert.equal(node.cutter, b.p.id)
+  assert.equal(a.profile.trades.lumber, 0)
+  assert(!a.profile.bag.log && node.hp)
+})
+
+test('Recipes, specialist prices, rank gates, quest chain and food cooldown are authoritative', () => {
+  const sim = new Simulation()
+  const { p, profile, visit, action, move } = join(sim, 1)
+  const { bag } = profile
+  const use = (actionName, item, target = 'n0') => action(actionName, { item, target, price: 0 })
+  const oven = sim.stations.get('oven'),
+    bench = sim.stations.get('bench')
+  Object.assign(bag, { wheat: 4, rye: 4, log: 4, tusk: 1 })
+  use('craft', 'bread', 'oven')
+  assert.equal(bag.wheat, 4)
+  move({ x: oven.x, z: oven.z + 1.6 })
+  use('craft', 'bread', 'oven')
+  use('craft', 'plank', 'oven')
+  use('craft', 'pie', 'oven')
+  assert.equal(bag.log, 4)
+  assert(!bag.pie)
+  assert.equal(bag.wheat, 2)
+  assert.equal(bag.bread, 2)
+  visit('n0')
+  use('sell', 'log')
+  assert(!activeQuest(profile.quests, 5))
+  for (let i = 0; i < 2; i++) action('claim', { target: 'n0', index: 2 })
+  assert.equal(profile.gold, 35)
+  assert.equal(p.xp, 25)
+  assert(activeQuest(profile.quests, 5))
+  move({ x: oven.x, z: oven.z + 1.6 })
+  use('craft', 'tea', 'oven')
+  p.hp = p.resource = 1
+  use('eat', 'tea')
+  use('eat', 'bread')
+  assert.equal(p.resource, 56)
+  assert.equal(p.hp, 1)
+  sim.time += economy.foodDelay
+  use('eat', 'bread')
+  assert.equal(p.hp, 46)
+  visit('n0')
+  use('buy', 'bread')
+  assert.equal(profile.gold, 21)
+  visit('n1')
+  move({ x: bench.x, z: bench.z + 1.6 })
+  for (let i = 0; i < 2; i++) use('craft', 'plank', 'bench')
+  use('craft', 'sled', 'bench')
+  assert(!bag.sled)
+  profile.trades.lumber = 4
+  profile.skills.lumber.push(3, 5)
+  assert.equal(rank(profile.trades.lumber), 2)
+  use('craft', 'sled', 'bench')
+  assert(!bag.plank && !bag.tusk)
+  visit('n1')
+  use('sell', 'sled', 'n1')
+  assert.equal(profile.gold, 57)
+  p.hp = 0
+  use('buy', 'log', 'n1')
+  assert.equal(profile.gold, 57)
+})
+
+test('Talent prerequisites, points, passive healing and respecialization', () => {
+  const sim = new Simulation()
+  const { p, profile, action, visit, send } = join(sim)
+  const learn = (index) => action('learn', { index })
+  learn(0)
+  send({ op: 'skill', skill: 2 })
+  assert.equal(p.cd[2], 0)
+  setLevel(p, 3)
+  learn(2)
+  learn(4)
+  assert.deepEqual(profile.learned, [])
+  for (const id of [0, 0, 2, 1]) learn(id)
+  assert.deepEqual(profile.learned, [0, 2])
+  const m = sim.spawn(4, 0, 12)
+  p.hp = 5
+  hit(sim, p, m, 1, 1)
+  assert.equal(p.hp, 30)
+  setLevel(p, 5)
+  learn(4)
+  assert(profile.learned.includes(4))
+  learn(5)
+  assert.equal(profile.learned.includes(5), false)
+  visit('n2')
+  action('reset', { target: 'n2' })
+  assert.equal(profile.learned.length, 3)
+  p.recovery = 0
+  action('reset', { target: 'n2' })
+  assert.deepEqual(profile.learned, [])
+  setLevel(p, maxLevel)
+  for (const id of [0, 2, 4, 5, 6, 1, 3, 7, 8]) learn(id)
+  assert.equal(profile.learned.length, 9)
+  learn(9)
+  assert.equal(profile.learned.includes(9), false)
+})
+
+test('Mini-boss shockwave is avoidable, XP scales, max-level participants still get loot and boss returns', () => {
+  const sim = new Simulation()
+  assert.equal([...sim.mobs.values()].filter((m) => m.boss).length, 5)
+  sim.mobs.clear()
+  const a = join(sim),
+    b = join(sim),
+    spectator = join(sim)
+  setLevel(a.p, maxLevel)
+  const m = sim.spawn(0, 0, 12, true)
+  const normal = { ...m, boss: false }
+  assert(killXp(1, m) > killXp(1, normal))
+  assert(killXp(1, normal) > killXp(4, normal))
+  assert(m.hp > monsters[0].hp)
+  hit(sim, a.p, m, 1)
+  m.hp = Math.floor(m.maxHp / 2)
+  sim.tick()
+  assert(m.wave > 0)
+  b.move({ x: 0, z: 19 })
+  advance(sim, bosses.shockwave.windup)
+  assert(a.p.hp < a.p.maxHp)
+  assert.equal(b.p.hp, b.p.maxHp)
+  hit(sim, b.p, m, 1000)
+  for (const user of [a, b]) {
+    assert(user.profile.bag.fur >= 1)
+    assert.equal(user.profile.bag.crown, 1)
+    assert.equal(user.profile.quests[0], 1)
+  }
+  assert(!spectator.profile.bag.crown)
+  assert.equal(a.p.xp, 0)
+  assert.equal(b.p.level, 2)
+  sim.time += bosses.respawn
+  m.respawn = dt
+  sim.tick()
+  assert(m.boss && !m.spent && m.hp === m.maxHp)
+})
+
+function social(user, kind, action, target, extra = {}) {
+  user.send({ op: 'social', kind, action, target: target?.p.id, ...extra })
+}
+function recruit(a, b, kind) {
+  social(a, kind, 'invite', b)
+  social(b, kind, 'accept', a)
+  assert(a.p[kind] && a.p[kind] === b.p[kind])
+}
+
+test('Party XP is granted once per living nearby ally, loot and quests only to attackers', () => {
+  const sim = new Simulation()
+  sim.mobs.clear()
+  const a = join(sim),
+    b = join(sim),
+    c = join(sim),
+    d = join(sim),
+    outsider = join(sim)
+  social(a, 'party', 'create')
+  for (const u of [b, c, d]) recruit(a, u, 'party')
+  social(b, 'party', 'kick', a)
+  assert(a.p.party)
+  social(a, 'party', 'invite', outsider)
+  assert(!outsider.p.invites.party)
+  const mob = sim.spawn(0, 0, 12)
+  c.move({ x: 0, z: 12 + socialRules.xpRadius })
+  d.move({ x: 0, z: 12 + socialRules.xpRadius + 0.1 })
+  hit(sim, a.p, mob, 1)
+  hit(sim, b.p, mob, 1000)
+  for (const u of [a, b, c]) assert.equal(u.p.xp, monsters[0].xp)
+  for (const u of [d, outsider]) assert.equal(u.p.xp, 0)
+  for (const u of [c, d, outsider]) {
+    assert.equal(u.profile.bag.fur, undefined)
+    assert.equal(u.profile.quests[0], 0)
+  }
+  c.p.hp = 0
+  hit(sim, a.p, sim.spawn(0, 0, 12), 1000)
+  assert.equal(c.p.xp, monsters[0].xp)
+  b.move({ x: 0, z: -230 })
+  sim.tick()
+  const state = a.messages.at(-1)
+  assert(!state.entities.some((e) => e.id === b.p.id))
+  const remote = state.allies.find((e) => e.id === b.p.id)
+  assert.equal(remote.z, -230)
+  assert.equal(remote.hp, b.p.hp)
+  assert.equal(remote.resource, Math.floor(b.p.resource))
+  assert(!outsider.messages.at(-1).allies)
+  assert(!outsider.messages.at(-1).social.players.some((e) => 'x' in e))
+  a.send({ op: 'chat', text: '/p Rassemblement' })
+  assert.equal(b.messages.at(-1).text, 'Rassemblement')
+  assert.notEqual(outsider.messages.at(-1).text, 'Rassemblement')
+  sim.disconnect(a.client)
+  assert.equal(b.p.party.leader, b.p.id)
+  social(b, 'party', 'transfer', d)
+  social(d, 'party', 'kick', b)
+  sim.tick()
+  assert(!b.p.party)
+  assert.deepEqual(b.messages.at(-1).allies, [])
+})
+
+test('Invitations expire, cannot be forged, and end with the inviter’s authority', () => {
+  const sim = new Simulation(),
+    a = join(sim),
+    b = join(sim),
+    c = join(sim)
+  social(a, 'party', 'create')
+  social(b, 'party', 'accept', a)
+  assert(!b.p.party)
+  social(a, 'party', 'invite', b)
+  social(b, 'party', 'accept', c)
+  assert(!b.p.party)
+  sim.time += socialRules.inviteSeconds + 1
+  social(b, 'party', 'accept', a)
+  assert(!b.p.party)
+  social(a, 'party', 'invite', b)
+  social(b, 'party', 'decline', a)
+  assert(!b.p.invites.party)
+  recruit(a, c, 'party')
+  social(a, 'party', 'invite', b)
+  social(a, 'party', 'transfer', c)
+  social(b, 'party', 'accept', a)
+  assert(!b.p.party)
+  social(c, 'party', 'invite', b)
+  sim.disconnect(c.client)
+  social(b, 'party', 'accept', c)
+  assert(!b.p.party)
+})
+
+test('Guild rights, hall checks, shared contracts, renown bonuses and succession', () => {
+  const sim = new Simulation()
+  sim.mobs.clear()
+  const a = join(sim),
+    b = join(sim),
+    c = join(sim),
+    d = join(sim)
+  const found = (user, name) => social(user, 'guild', 'create', null, { name })
+  a.move({ x: 0, z: 28 })
+  found(a, 'Les Aurores')
+  assert(!a.p.guild)
+  for (const u of [a, b, c, d]) u.visit(socialRules.hall)
+  found(a, '<html>')
+  assert(!a.p.guild)
+  found(a, 'Les Aurores')
+  found(d, 'LES AURORES')
+  assert(!d.p.guild)
+  recruit(a, b, 'guild')
+  social(b, 'guild', 'invite', c)
+  assert(!c.p.invites.guild)
+  social(a, 'guild', 'promote', b)
+  recruit(b, c, 'guild')
+  social(b, 'guild', 'kick', c)
+  assert(c.p.guild)
+  const guild = a.p.guild
+  const claim = (user, index) => social(user, 'guild', 'claim', null, { index })
+  claim(a, 2)
+  assert.equal(guild.renown, 0)
+  for (let i = 0; i < 4; i++) {
+    const mob = sim.spawn(0, 0, 12)
+    hit(sim, a.p, mob, 1)
+    hit(sim, b.p, mob, 1000)
+    assert.equal(guild.counts[2], i + 1)
+  }
+  claim(c, 2)
+  assert.equal(guild.renown, 0)
+  b.move({ x: 0, z: 50 })
+  claim(b, 2)
+  assert.equal(guild.renown, 0)
+  b.visit(socialRules.hall)
+  const before = c.profile.gold
+  claim(b, 2)
+  claim(a, 2)
+  assert.equal(c.profile.gold, before)
+  assert.equal(guild.gold, socialRules.contracts[2].gold)
+  assert.equal(guild.counts[2], -1)
+  assert.equal(guild.renown, socialRules.contracts[2].renown)
+  for (const [i, u] of [a, c].entries()) {
+    const tree = sim.nodes.get('r' + i)
+    u.move({ x: tree.x + 1.57, z: tree.z })
+    u.send({ op: 'auto', target: tree.id })
+    playCut(sim, u, 2)
+    assert.equal(guild.counts[0], i + 1)
+  }
+  const purse = guild.gold
+  claim(b, 0)
+  assert.equal(guild.gold, purse + socialRules.contracts[0].gold)
+  const gold = b.profile.gold
+  hit(sim, b.p, sim.spawn(0, 0, 12), 1000)
+  assert.equal(b.profile.gold, gold + monsters[0].gold + socialRules.ranks[1].gold)
+  b.send({ op: 'chat', text: '/g Retour au hall' })
+  assert.equal(c.messages.at(-1).text, 'Retour au hall')
+  assert.notEqual(d.messages.at(-1).text, 'Retour au hall')
+  sim.disconnect(a.client)
+  assert.equal(guild.leader, b.p.id)
+  social(b, 'guild', 'kick', c)
+  assert(!c.p.guild)
+  social(b, 'guild', 'leave')
+  found(d, 'Les Aurores')
+  assert.equal(d.p.guild.renown, 0)
+  assert.notEqual(guild, d.p.guild)
+})
+
+test('Every forest instance has a reachable tool position and a synchronized stump', () => {
+  const sim = new Simulation(),
+    a = join(sim),
+    b = join(sim)
+  sim.mobs.clear()
+  for (const [fir, [x, z]] of trees.entries()) {
+    const tree = sim.nodes.get('f' + fir)
+    assert(tree.tree && tree.x === x && tree.z === z)
+    let reachable = false
+    for (let i = 0; i < 32 && !reachable; i++) {
+      const u = x + cutting.reach * Math.cos(i * 0.2),
+        v = z + cutting.reach * Math.sin(i * 0.2)
+      reachable = !blocked(u, v) && canInteract({ x: u, z: v, y: height(u, v) }, tree)
+    }
+    assert(reachable, tree.id)
+  }
+  const city = sim.nodes.get('f0')
+  a.move({ x: city.x + 1.57, z: city.z })
+  a.send({ op: 'auto', target: city.id })
+  assert(!a.p.cut)
+  const tree = [...sim.nodes.values()].find((node) => node.fir !== undefined && !node.city)
+  a.move({ x: tree.x + 1.57, z: tree.z })
+  b.move({ x: 0, z: 200 })
+  sim.tick()
+  assert(!b.messages.at(-1).entities.some((e) => e.id === tree.id))
+  b.send({ op: 'auto', target: tree.id })
+  assert(!b.p.cut)
+  a.send({ op: 'auto', target: tree.id })
+  playCut(sim, a, 3)
+  assert(b.messages.some((m) => m.entities?.some((e) => e.id === tree.id && !e.hp)))
+  assert.equal(a.profile.bag.log, economy.yield + cutting.bonus)
+  advance(sim, economy.regrowth + dt)
+  assert(tree.hp && !sim.regrowing.size)
+  assert(b.messages.some((m) => m.remove?.includes(tree.id)))
+})
+
+test('Danger bands scale the same species at spawn, not when lured across a boundary', () => {
+  const sim = new Simulation()
+  const mobs = zones.map((r) => sim.spawn(0, 0, r.from + 8))
+  for (const [i, m] of mobs.entries()) {
+    assert.equal(m.level, zones[i].level)
+    assert.equal(dangerTier(0, -zones[i].from), i)
+    if (i > 0) {
+      assert(m.maxHp > mobs[i - 1].maxHp && m.damage > mobs[i - 1].damage)
+      assert(killXp(1, m) > killXp(1, mobs[i - 1]))
+    }
+    const original = killXp(1, m)
+    m.z = 12
+    assert.equal(killXp(1, m), original)
+  }
+})
+
+test('Priest heals allies, equipment changes stats, and swimming stays in water', () => {
+  const sim = new Simulation()
+  sim.mobs.clear()
+  const priest = join(sim, 3)
+  const ally = join(sim, 0)
+  priest.p.hp = 20
+  priest.send({ op: 'skill', skill: 0, target: priest.p.id })
+  advance(sim, 0.6)
+  assert(priest.p.hp > 20)
+  ally.p.hp = 30
+  priest.move(ally.p)
+  priest.send({ op: 'skill', skill: 0, target: ally.p.id })
+  advance(sim, 0.6)
+  assert(ally.p.hp > 30)
+  const before = priest.p.maxHp
+  priest.profile.bag.clothrobe = 1
+  priest.action('equip', { item: 'clothrobe' })
+  assert.equal(priest.profile.gear.chest, 'clothrobe')
+  assert(priest.p.maxHp > before)
+  priest.action('equip', { item: 'mailcuirass' })
+  assert.equal(priest.profile.gear.chest, 'clothrobe')
+  priest.move({ x: 119, z: -31 })
+  priest.send({ op: 'move', x: 0, z: 0, yaw: 0, seq: 1 })
+  sim.tick()
+  assert(priest.p.swim)
+  assert(!blocked(priest.p.x, priest.p.z, 0.36, true))
+})
+
+test('Guild treasury buys a house and city trees stay protected', () => {
+  const sim = new Simulation()
+  sim.mobs.clear()
+  const a = join(sim)
+  a.visit(socialRules.hall)
+  social(a, 'guild', 'create', null, { name: 'Les Maisons' })
+  a.p.guild.gold = 200
+  a.send({ op: 'house', action: 'buy', upgrade: 'house' })
+  assert(a.p.guild.house)
+  a.send({ op: 'house', action: 'buy', upgrade: 'room' })
+  assert.equal(a.p.guild.rooms.length, 1)
+  a.send({ op: 'house', action: 'buy', upgrade: 'roomStorage', room: 0 })
+  assert(a.p.guild.rooms[0].chest)
+  a.send({ op: 'house', action: 'assign', room: 0, target: a.p.id })
+  a.move(socialRules.house)
+  a.profile.bag.bread = 1
+  a.send({ op: 'house', action: 'deposit', room: 0, item: 'bread', quantity: 1 })
+  assert.equal(a.p.guild.rooms[0].bag.bread, 1)
+  const city = sim.nodes.get('f0')
+  a.move({ x: city.x + 1.5, z: city.z })
+  a.send({ op: 'auto', target: city.id })
+  assert(!a.p.cut)
+})
+
+test('Familiars can be summoned, dismissed, retasked and swapped after a boss unlock', () => {
+  const sim = new Simulation()
+  sim.mobs.clear()
+  const { p, profile, action, send } = join(sim)
+  const pet = () => sim.pets.get(p.pet)
+  assert.equal(profile.familiar, 'octopus')
+  assert.equal(profile.petOut, true)
+  assert.deepEqual(profile.petTasks, { attack: true, gather: false, guard: true })
+  assert.equal(pet().type, 'octopus')
+  action('dismiss')
+  assert.equal(profile.petOut, false)
+  assert.equal(p.pet, null)
+  assert.equal(sim.pets.size, 0)
+  action('summon', { key: 'octopus' })
+  assert.equal(profile.petOut, true)
+  assert.equal(pet().type, 'octopus')
+  action('petTask', { task: 'gather', on: true })
+  assert.equal(profile.petTasks.gather, true)
+  action('petTask', { task: 'attack', on: false })
+  assert.equal(profile.petTasks.attack, false)
+  profile.familiars.push('boss0')
+  action('summon', { key: 'boss0' })
+  assert.equal(profile.familiar, 'boss0')
+  assert.equal(profile.petName, 'Ronflette')
+  assert.equal(pet().type, 'boss0')
+  send({ op: 'action', action: 'summon', key: 'vesper' })
+  assert.equal(profile.familiar, 'boss0')
+})
+
+test('Only the Authentik account akadmin unlocks server administration', () => {
+  const sim = new Simulation()
+  sim.mobs.clear()
+  const named = sim.connect(() => {})
+  sim.receive(named, { op: 'join', job: 0, race: 0, name: 'Maître', color: '#112233' })
+  assert.equal(sim.players.get(named.id).gm, false)
+  const other = sim.connect(() => {}, false, undefined, 'otheruser')
+  sim.receive(other, { op: 'join', job: 0, race: 0, name: 'akadmin', color: '#112233' })
+  assert.equal(sim.players.get(other.id).gm, false)
+  const gmMessages = []
+  const gmClient = sim.connect((m) => gmMessages.push(m), false, undefined, 'akadmin')
+  sim.receive(gmClient, { op: 'join', job: 0, race: 0, name: 'Héros', color: '#112233' })
+  const gm = sim.players.get(gmClient.id)
+  const guest = join(sim)
+  assert.equal(gm.gm, true)
+  assert.equal(guest.p.gm, false)
+  sim.tick()
+  const view = gmMessages.find((m) => m.op === 'state').entities.find((e) => e.id === gm.id)
+  assert.equal(view.gm, true)
+  guest.send({ op: 'gm', action: 'healAll' })
+  assert.equal(guest.messages.at(-1).text, 'Action réservée au maître du jeu.')
+  guest.p.hp = 12
+  sim.receive(gmClient, { op: 'gm', action: 'healAll' })
+  assert.equal(guest.p.hp, guest.p.maxHp)
+  sim.receive(gmClient, { op: 'gm', action: 'time', hour: 21 })
+  assert.equal(sim.hour, 21)
+  sim.receive(gmClient, { op: 'gm', action: 'announce', text: 'Le banquet commence.' })
+  assert.equal(guest.messages.at(-1).text, 'Le banquet commence.')
+  guest.p.x = 4
+  guest.p.z = 14
+  sim.receive(gmClient, { op: 'gm', action: 'goto', target: guest.p.id })
+  assert.equal(Math.round(gm.x), 4)
+  assert.equal(Math.round(gm.z), 14)
+  sim.receive(gmClient, { op: 'gm', action: 'bring', target: guest.p.id })
+  assert.ok(Math.hypot(guest.p.x - gm.x, guest.p.z - gm.z) < 2)
+  sim.receive(gmClient, { op: 'gm', action: 'spawn', type: 0 })
+  assert.ok([...sim.mobs.values()].some((m) => m.type === 0))
+  guest.send({ op: 'gm', action: 'levelAll' })
+  assert.equal(guest.messages.at(-1).text, 'Action réservée au maître du jeu.')
+  assert.equal(guest.p.level, 1)
+  const before = guest.p.maxHp
+  sim.receive(gmClient, { op: 'gm', action: 'levelAll' })
+  assert.equal(gm.level, maxLevel)
+  assert.equal(guest.p.level, maxLevel)
+  assert.equal(guest.p.nextXp, 0)
+  assert.equal(guest.p.xp, 0)
+  assert(guest.p.maxHp > before)
+  assert.equal(guest.p.hp, guest.p.maxHp)
+  sim.receive(gmClient, { op: 'gm', action: 'kick', target: guest.p.id })
+  assert.equal(sim.players.has(guest.p.id), false)
+})
+
+test('The action-bar consumable eats the assigned inventory item', () => {
+  const sim = new Simulation()
+  const { p, profile, action } = join(sim)
+  p.hp = 10
+  action('use')
+  assert.equal(profile.bag.bread, undefined)
+  assert(p.hp > 10)
+  profile.bag.bread = 1
+  action('bind', { item: 'bread' })
+  assert.equal(profile.consumable, 'bread')
+  p.foodUntil = 0
+  p.hp = 10
+  action('use')
+  assert.equal(profile.bag.bread, undefined)
+  assert(p.hp > 10)
+})
+
+test('Harvest quality follows yellow and green timing', async () => {
+  const { grade } = await import('../shared/harvest.js')
+  assert.equal(grade(['miss', 'miss', 'miss']).quantity, 0)
+  assert.equal(grade(['hit', 'miss', 'miss']).quantity, cutting.partialYield)
+  assert.equal(grade(['hit', 'hit', 'hit']).bonus, 0)
+  assert.equal(grade(['perfect', 'hit', 'hit']).bonus, cutting.mixedBonus)
+  assert.equal(grade(['perfect', 'perfect', 'perfect']).bonus, cutting.bonus)
+})

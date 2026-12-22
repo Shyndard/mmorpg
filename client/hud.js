@@ -1,15 +1,20 @@
 import { icon, icons } from './icons.js'
+import economy from '../config/economy.json' with { type: 'json' }
+import { items } from '../shared/items.js'
+import zones from '../config/zones.json' with { type: 'json' }
+import { unlocked, killXp, dangerTier } from '../shared/rules.js'
 import { trees, zone, river } from '../shared/world.js'
 import world from '../config/world.json' with { type: 'json' }
 import classes from '../config/classes.json' with { type: 'json' }
 import skills from '../config/skills.json' with { type: 'json' }
 import graphics from '../config/graphics.json' with { type: 'json' }
+import monsters from '../config/monsters.json' with { type: 'json' }
 export const $ = (id) => document.getElementById(id)
-export function line(text, name) {
+export function line(text, name, channel) {
   const item = document.createElement('div')
   if (name) {
     const n = document.createElement('b')
-    n.textContent = name + ' › '
+    n.textContent = (channel ? '[' + channel + '] ' : '') + name + ' › '
     item.append(n)
   } else item.className = 'system'
   item.append(document.createTextNode(text))
@@ -28,16 +33,31 @@ function bar(el, x, max, text) {
   el.firstElementChild.style.width = (max ? (100 * x) / max : 100) + '%'
   el.lastElementChild.textContent = text || x + ' / ' + max
 }
-export function initHUD(p, use) {
-  $('player').textContent = p.name
+let useSkill, slotKey, consumeItem
+export function initHUD(p, use, consume) {
+  $('player').textContent = (p.gm ? '✦ ' : '') + p.name
   $('feed').replaceChildren()
   line(
     'Bienvenue à Fort-Givre ! Contournez la fontaine puis suivez la route du nord pour trouver les marmottes.',
   )
-  line('Tab pour cibler · Clic droit pour attaquer · Échap pour l’aide')
+  line('V pour tourner la vue · E pour interagir · J pour les quêtes · Tab pour cibler')
+  line('Les ateliers sont des meubles : établi, four, ponton et enclume. M pour les métiers.')
+  line('G · Groupe   U · Guilde   C · Carte   K · Équipement   F · Familier   5 · Consommable')
+  useSkill = use
+  consumeItem = consume
+  slotKey = null
+  $('pause').innerHTML = icon('menu')
+  $('self').querySelectorAll('.bar')[1].style.setProperty('--bar', ['#d4523f', '#307ac6', '#d7ad31', '#3cb58a'][p.job])
+}
+function slots(p, learned, consumable) {
+  const key = learned.join(',') + '|' + (consumable || '')
+  if (slotKey === key) return
+  slotKey = key
   $('slots').replaceChildren()
   skills[p.job].forEach((s, i) => {
+    if (!unlocked(learned, i)) return
     const button = document.createElement('button')
+    button.dataset.skill = i
     button.setAttribute('aria-label', s.name)
     button.style.setProperty(
       '--accent',
@@ -45,7 +65,8 @@ export function initHUD(p, use) {
         ['#ce572b', '#ee941f', '#388fd7'],
         ['#ed5535', '#4290d0', '#58d6f7'],
         ['#27806d', '#9f4381', '#2abb9e'],
-      ][p.job][i],
+        ['#edab44', '#39b58c', '#249ac2', '#d49a3c'],
+      ][p.job][i] || '#bb7a22',
     )
     button.innerHTML =
       icon(icons[p.job][i]) +
@@ -65,15 +86,37 @@ export function initHUD(p, use) {
       s.cd +
       ' s</span>'
     button.onclick = () => {
-      use(i)
+      useSkill(i)
       button.blur()
     }
     $('slots').append(button)
   })
-  $('pause').innerHTML = icon('menu')
-  $('self').querySelectorAll('.bar')[1].style.setProperty('--bar', ['#d4523f', '#307ac6', '#d7ad31'][p.job])
+  const food = document.createElement('button')
+  food.dataset.skill = 'use'
+  food.setAttribute('aria-label', 'Consommable')
+  food.style.setProperty('--accent', '#c9843a')
+  const spec = consumable && items[consumable]
+  food.innerHTML =
+    icon(spec?.icon || 'bread') +
+    '<b>5</b><em></em><span><strong>' +
+    (spec ? spec.name : 'Consommable') +
+    '</strong>' +
+    (spec ? 'Utiliser l’objet assigné depuis le sac.' : 'Assignez un aliment depuis le sac (I).') +
+    '</span>'
+  food.onclick = () => {
+    consumeItem?.()
+    food.blur()
+  }
+  $('slots').append(food)
 }
-export function updateHUD(p, target) {
+function skillReady(p, target, spec) {
+  if (spec.area || spec.sprint) return true
+  if (spec.restore && (!spec.damage || target?.kind === 'player')) return true
+  if (!target?.hp || target.kind !== 'mob') return false
+  return Math.hypot(p.x - target.x, p.z - target.z) <= spec.range + 0.4
+}
+export function updateHUD(p, target, profile) {
+  if (!profile) return
   $('level').textContent = p.level
   const bars = $('self').querySelectorAll('.bar')
   bar(bars[0], p.hp, p.maxHp)
@@ -84,17 +127,45 @@ export function updateHUD(p, target) {
     const s = skills[p.job][p.skill]
     if (s) bar($('cast'), s.cast - p.cast, s.cast, s.name)
   }
-  $('slots')
-    .querySelectorAll('em')
-    .forEach((el, i) => (el.textContent = p.cd[i] > 0 ? p.cd[i].toFixed(1) : ''))
+  slots(p, profile.learned, profile.consumable)
+  for (const button of $('slots').children) {
+    if (button.dataset.skill === 'use') {
+      const id = profile.consumable
+      button.disabled = !id || !(profile.bag[id] > 0)
+      button.classList.toggle('far', button.disabled)
+      button.querySelector('em').textContent = id && profile.bag[id] ? profile.bag[id] : ''
+      continue
+    }
+    const spec = skills[p.job][button.dataset.skill]
+    const time = p.cd[button.dataset.skill]
+    const ready = skillReady(p, target, spec)
+    button.disabled = !ready
+    button.classList.toggle('far', !ready)
+    button.querySelector('em').textContent = time > 0 ? time.toFixed(1) : ''
+  }
   $('target').hidden = !target
   if (target) {
-    $('target').querySelector('strong').textContent = target.name + ' · ' + target.level
+    const enemy = target.kind === 'mob'
+    $('target').querySelector('strong').textContent =
+      (target.boss ? '♛ ' : '') +
+      target.name +
+      (enemy || target.kind === 'player' ? ' · ' + target.level : '')
+    $('target').querySelector('.bar').hidden = ['node', 'npc','station'].includes(target.kind)
     bar($('target').querySelector('.bar'), target.hp, target.maxHp)
     $('range').textContent =
       Math.round(Math.hypot(p.x - target.x, p.z - target.z)) +
       ' m' +
-      (p.auto === target.id ? ' · Attaque auto' : '')
+      (target.wave
+        ? ' · Éloignez-vous !'
+        : p.auto === target.id
+          ? ' · Attaque auto'
+          : enemy && p.nextXp
+            ? ' · ' + killXp(p.level, target) + ' XP'
+            : target.kind === 'node'
+              ? ' · Récolter'
+              : target.kind==='station'?' · Atelier':target.kind === 'npc'
+                ? ' · Parler'
+                : '')
   }
 }
 const ctx = $('map').getContext('2d')
@@ -104,8 +175,9 @@ function dot(x, z, r, color) {
   ctx.arc(x, z, r, 0, Math.PI * 2)
   ctx.fill()
 }
-export function map(p, entities, angle, hour) {
-  $('location').textContent = zone(p.x, p.z)
+export function map(p, entities, angle, hour, allies) {
+  const ring = zones[dangerTier(p.x, p.z)]
+  $('location').textContent = zone(p.x, p.z) + ' · Niv. ' + ring.level
   $('time').textContent = [Math.floor(hour), Math.floor((hour % 1) * 60)]
     .map((n) => ('0' + n).slice(-2))
     .join(' h ')
@@ -127,8 +199,10 @@ export function map(p, entities, angle, hour) {
   ctx.fill()
   ctx.fillStyle = '#775d43'
   ctx.fillRect(70, -2, 12, 4)
-  for (const [x, z, r] of trees)
-    if (Math.abs(x - p.x) < 49 && Math.abs(z - p.z) < 49) dot(x, z, r * 0.2, '#345e60')
+  trees.forEach(([x, z, r], i) => {
+    if (Math.abs(x - p.x) < 49 && Math.abs(z - p.z) < 49 && entities.get('f' + i)?.hp !== 0)
+      dot(x, z, r * 0.2, '#345e60')
+  })
   ctx.fillStyle = '#5e4650'
   for (const [x, z] of world.houses) ctx.fillRect(x - 4, z - 3.5, 8, 7)
   ctx.fillStyle = '#43495a'
@@ -137,10 +211,56 @@ export function map(p, entities, angle, hour) {
   ctx.fillRect(-4, -258, 8, 63)
   for (const e of entities.values())
     if (e !== p && e.hp && Math.abs(p.x - e.x) < 48 && Math.abs(p.z - e.z) < 48) {
+      if (e.fir !== undefined) continue
+      if (e.kind === 'node') {
+        ctx.fillStyle = economy.fields[e.item].trade === 'farm' ? '#ffcd3c' : '#5cffaf'
+        ctx.strokeStyle = '#21313a'
+        ctx.lineWidth = 0.6
+        ctx.beginPath()
+        ctx.moveTo(e.x, e.z - 2.5)
+        ctx.lineTo(e.x - 1.95, e.z + 1.6)
+        ctx.lineTo(e.x + 1.95, e.z + 1.6)
+        ctx.closePath()
+        ctx.fill()
+        ctx.stroke()
+        continue
+      }
+      if(e.kind==='station'){dot(e.x,e.z,1.8,'#ff9944');continue}
+      if (e.kind === 'pet') {
+        if (e.owner !== p.id) continue
+        dot(e.x, e.z, 1.7, '#1c2c46')
+        dot(e.x, e.z, 1.2, '#ff9ad5')
+        continue
+      }
+      if (e.boss||e.mega) dot(e.x, e.z, 3.3, '#ffcb36')
       dot(e.x, e.z, 1.99, '#1c2c46')
       dot(e.x, e.z, 1.47, e.kind === 'mob' ? '#ff5743' : e.kind === 'npc' ? '#ffe383' : '#33ffda')
     }
   ctx.restore()
+  const pins = []
+  for (const [i, a] of allies.entries()) {
+    const dx = a.x - p.x,
+      dz = a.z - p.z,
+      dist = Math.hypot(dx, dz)
+    const radius = Math.min(131, Math.max(34, dist * 3.35))
+    let heading = Math.atan2(dz, dx),
+      x,
+      z
+    for (let j = 0; j < 20; j++) {
+      x = 160 + radius * Math.cos(heading)
+      z = 160 + radius * Math.sin(heading)
+      if (!pins.some((pin) => Math.hypot(x - pin.x, z - pin.z) < 31) && Math.hypot(x - 160, z - 26) > 32)
+        break
+      heading += 32 / radius
+    }
+    pins.push({ x, z })
+    dot(x, z, 15, '#10233a')
+    dot(x, z, 12, a.hp ? '#63f1ff' : '#b7b9cc')
+    ctx.font = 'bold 20px Lato'
+    ctx.textAlign = 'center'
+    ctx.fillStyle = '#132038'
+    ctx.fillText(i + 1, x, z + 7)
+  }
   ctx.save()
   ctx.translate(160, 160)
   ctx.rotate(-angle + Math.PI)
@@ -166,6 +286,7 @@ export function menu(mode, app) {
   $('overlay').hidden = !mode
   if (!mode) return
   const el = $('menu')
+  el.classList.remove('gm')
   el.replaceChildren()
   const add = (tag, text) => {
     const a = document.createElement(tag)
@@ -190,20 +311,30 @@ export function menu(mode, app) {
   } else if (mode === 'help') {
     add('h2', 'Commandes')
     for (const s of [
-      'Z Q S D · Se déplacer',
+      'Z Q S D · Se déplacer  /  Joystick tactile sur mobile',
       'Maj · Marcher  /  Espace · Sauter',
       'Verr Num · Course automatique',
-      'Glisser à gauche · Tourner la caméra',
-      'Glisser à droite · Orienter le héros',
+      'V · Suivre la souris ou libérer le curseur',
+      'Bouton gauche maintenu · Tourner la caméra',
+      'Bouton droit maintenu · Orienter le héros',
       'Deux boutons · Avancer',
       'Molette · Zoomer',
       'Clic gauche · Sélectionner',
       'Clic droit · Attaquer ou parler',
-      'Tab · Ennemi suivant  /  1 2 3 · Compétences',
+      'E · Parler ou récolter à proximité',
+      'Coupe et moisson · Espace dans le vert, Échap pour arrêter',
+      'I · Sac  /  J · Quêtes  /  T · Talents  /  M · Métiers',
+      'K · Équipement  /  F · Familier  /  5 · Consommable',
+      'G · Groupe  /  U · Guilde  /  C · Carte du monde',
+      'Tab · Ennemi suivant  /  1 2 3 4 · Compétences',
       'Entrée · Chat  /  F3 · Diagnostic',
       'Échap · Fermer ou désélectionner',
-    ])
-      add('div', s).style.lineHeight = '1.8'
+      'Maître du jeu · Échap, puis Maître du jeu, avec le compte akadmin',
+    ]) {
+      const line = add('div', s)
+      line.style.lineHeight = '1.3'
+      line.style.marginBottom = '0.15em'
+    }
     button('Retour', back)
   } else if (mode === 'settings') {
     add('h2', 'Graphismes')
@@ -220,11 +351,66 @@ export function menu(mode, app) {
     add('p', 'Ce héros et sa progression seront perdus.')
     button('Rester', back)
     button('Quitter la session', app.leave)
+  } else if (mode === 'gm') {
+    if (!app.isGm) return app.open('pause')
+    el.classList.add('gm')
+    add('h2', 'Maître du jeu')
+    add('p', 'Ces actions administrent la partie en cours. Elles sont vérifiées par le serveur.')
+    const announce = add('form')
+    const text = document.createElement('input')
+    Object.assign(text, { maxLength: 180, placeholder: 'Annonce à tout le serveur', required: true })
+    announce.append(text)
+    const sendAnnounce = document.createElement('button')
+    sendAnnounce.textContent = 'Annoncer'
+    announce.append(sendAnnounce)
+    announce.onsubmit = (e) => {
+      e.preventDefault()
+      app.gmAction({ action: 'announce', text: text.value })
+      text.value = ''
+    }
+    const hour = add('form')
+    const clock = document.createElement('input')
+    Object.assign(clock, { type: 'number', min: 0, max: 24, step: 1, value: 12, ariaLabel: 'Heure du monde' })
+    hour.append(clock)
+    const setHour = document.createElement('button')
+    setHour.textContent = 'Régler l’heure'
+    hour.append(setHour)
+    hour.onsubmit = (e) => {
+      e.preventDefault()
+      app.gmAction({ action: 'time', hour: Number(clock.value) })
+    }
+    button('Soigner tout le monde', () => app.gmAction({ action: 'healAll' }))
+    button('Mettre tout le monde au niveau max', () => app.gmAction({ action: 'levelAll' }))
+    button('Invincibilité', () => app.gmAction({ action: 'god' }))
+    button('Revenir à Fort-Givre', () => app.gmAction({ action: 'revive' }))
+    add('h3', 'Faire apparaître')
+    monsters.forEach((mob, type) => button(mob.name, () => app.gmAction({ action: 'spawn', type })))
+    add('h3', 'Joueurs')
+    const self = app.self?.id
+    for (const peer of app.roster) {
+      const line = add('div', peer.name + ' · Niv. ' + peer.level)
+      line.className = 'gmPeer'
+      if (peer.id === self) continue
+      const row = add('div', '')
+      row.className = 'gmActions'
+      for (const [label, action] of [
+        ['Aller', 'goto'],
+        ['Amener', 'bring'],
+        ['Exclure', 'kick'],
+      ]) {
+        const b = document.createElement('button')
+        b.textContent = label
+        b.onclick = () => app.gmAction({ action, target: peer.id })
+        row.append(b)
+      }
+    }
+    button('Retour', back)
   } else {
     add('h2', 'Frostvale')
     button('Reprendre', () => app.open('')).className = 'primary'
     button('Graphismes', () => app.open('settings'))
     button('Commandes', () => app.open('help'))
+    if (app.isGm) button('Maître du jeu', () => app.open('gm'))
     button('Changer de héros', () => app.open('confirm'))
     add('p', 'Le monde multijoueur reste actif.')
   }

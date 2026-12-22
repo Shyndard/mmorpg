@@ -1,8 +1,12 @@
 import * as T from 'three'
+import { resource, markBoss, updateResource, harvestHit } from './world/resources.js'
+import economy from '../config/economy.json' with { type: 'json' }
 import { model, animate } from './models.js'
 import { $, toast } from './hud.js'
 import skills from '../config/skills.json' with { type: 'json' }
-import { cameraBlocked, height } from '../shared/world.js'
+import { cameraBlocked, height, houseAt } from '../shared/world.js'
+import raid from '../config/raid.json' with { type: 'json' }
+import game from '../config/game.json' with { type: 'json' }
 const V = T.Vector3
 const ring = new T.RingGeometry(0.9, 1, 48).rotateX(-Math.PI / 2)
 const sphere = new T.IcosahedronGeometry(0.2, 1)
@@ -20,6 +24,9 @@ function position(label, point, camera) {
       ((1 - point.y) * innerHeight) / 2 +
       'px) translate(-50%,-100%)'
 }
+function updateBossWarning(e) {
+  e.label.firstChild.nodeValue = e.wave ? '⚠ Sortez du cercle · ' + e.wave.toFixed(1) + ' s' : '♛ ' + e.name
+}
 function label(text, color) {
   const el = document.createElement('div')
   el.textContent = text
@@ -27,17 +34,35 @@ function label(text, color) {
   $('labels').append(el)
   return el
 }
-export function roster(scene, camera, controls) {
+function resourceLabel(data) {
+  if (!data.cutter) return data.name
+  const trade = economy.fields[data.item]?.trade
+  return data.name + (trade === 'farm' ? ' · Moisson en cours' : trade === 'fish' ? ' · Pêche en cours' : trade === 'mine' ? ' · Extraction en cours' : ' · Coupe en cours')
+}
+function caption(data, party) {
+  if (data.kind === 'npc') return data.name + ' · ' + (economy.shops[data.id]?.name || '')
+  if (data.kind === 'mob')
+    return (data.mega ? '☠ ' : data.boss ? '♛ ' : '') + data.name + ' · Niv. ' + data.level
+  if (data.kind === 'node') return resourceLabel(data)
+  if (data.kind === 'station') return data.name
+  if (data.kind === 'pet') return data.name
+  return (data.gm ? '✦ ' : '') + data.name
+}
+export function roster(scene, camera, controls, replaceFir) {
   const all = new Map(),
     tmp = new V(),
-    effects = new Set()
+    effects = new Set(),
+    marks = []
+  let party = new Set()
   const select = new T.Mesh(ring, new T.MeshBasicMaterial({ color: 0xffc241, side: T.DoubleSide }))
   scene.add(select)
   select.visible = false
   function remove(id) {
     const e = all.get(id)
     if (e) {
+      if (e.fir !== undefined) replaceFir(e.fir, false)
       scene.remove(e.obj, e.shade)
+      if (e.aura) scene.remove(e.aura)
       e.label.remove()
       all.delete(id)
     }
@@ -47,21 +72,72 @@ export function roster(scene, camera, controls) {
     for (const data of msg.entities) {
       let e = all.get(data.id)
       if (e) {
+        if (e.kind === 'node' && e.hp && !data.hp) e.fall = 0
+        if (data.kind === 'node' && e.cutter !== data.cutter) e.label.firstChild.nodeValue = resourceLabel(data)
+        const previousType = e.type
         Object.assign(e, data)
+        if (e.kind === 'pet') {
+          e.label.firstChild.nodeValue = e.name
+          if (previousType !== e.type) {
+            scene.remove(e.obj)
+            e.obj = model(e)
+            e.obj.position.set(e.x, e.y, e.z)
+            e.obj.rotation.y = e.yaw
+            scene.add(e.obj)
+          }
+        }
+        if (e.kind === 'player') syncAura(e)
         continue
       }
-      const obj = model(data),
+      if (data.fir !== undefined) replaceFir(data.fir, true)
+      const obj = data.kind === 'node' ? resource(data.item, data.fir) : model(data),
         shade = new T.Mesh(shadow, dark)
+      if (data.boss) markBoss(obj)
       obj.position.set(data.x, data.y, data.z)
       obj.rotation.y = data.yaw
       const tag = label(
-        data.name,
-        data.kind === 'mob' ? '#ffbf95' : data.kind === 'npc' ? '#ffe593' : '#96ebff',
+        caption(data, party),
+        data.kind === 'node'
+          ? '#86ffdb'
+          : data.mega || data.boss
+            ? '#ffd55b'
+            : data.kind === 'mob'
+              ? '#ffbf95'
+              : data.kind === 'npc' || data.kind === 'station'
+                ? '#ffe593'
+                : data.kind === 'pet'
+                  ? '#ffb0e0'
+                  : party.has(data.id)
+                    ? '#7dffb0'
+                    : '#96ebff',
       )
       tag.hidden = true
-      if (data.kind !== 'npc') tag.append(document.createElement('i'))
+      if (data.kind === 'player' && data.guild) {
+        const guild = document.createElement('small')
+        guild.textContent = data.guild
+        tag.append(guild)
+      }
+      if (data.kind === 'player' || data.kind === 'mob' || data.kind === 'pet') tag.append(document.createElement('i'))
       scene.add(obj, shade)
-      all.set(data.id, { ...data, obj, shade, label: tag })
+      const entity = { ...data, obj, shade, label: tag }
+      all.set(data.id, entity)
+      if (data.kind === 'player') syncAura(entity)
+    }
+  }
+  function syncAura(e) {
+    if (e.gm && !e.aura) {
+      const aura = new T.Group()
+      const gem = new T.MeshBasicMaterial({ color: 0xfff1a8 })
+      const glow = new T.MeshBasicMaterial({ color: 0xffd36a, transparent: true, opacity: 0.85 })
+      for (let i = 0; i < 14; i++) {
+        const spark = new T.Mesh(new T.OctahedronGeometry(i % 2 ? 0.11 : 0.16), i % 2 ? glow : gem)
+        aura.add(spark)
+      }
+      e.aura = aura
+      scene.add(aura)
+    } else if (!e.gm && e.aura) {
+      scene.remove(e.aura)
+      e.aura = null
     }
   }
   function update(p, target, t, dt, ping) {
@@ -76,12 +152,56 @@ export function roster(scene, camera, controls) {
       obj.rotation.y += Math.atan2(Math.sin(a), Math.cos(a)) * (1 - Math.exp(-dt * 21))
       obj.visible = e === p ? show : d < 68
       e.shade.visible = obj.visible
+      if (e.aura) {
+        e.aura.visible = obj.visible
+        e.aura.position.copy(loc)
+        e.aura.children.forEach((spark, i) => {
+          const a = t * 1.7 + (i * Math.PI) / 5
+          spark.position.set(Math.sin(a) * 0.95, 1.35 + Math.sin(t * 3 + i) * 0.38, Math.cos(a) * 0.95)
+          spark.rotation.y = a
+        })
+      }
       if (obj.visible) {
         e.shade.position.set(loc.x, height(loc.x, loc.z) + 0.053, loc.z)
-        animate(obj, e, t, dt)
+        if (e.kind === 'node') {
+          updateResource(e, dt, camera.position, controls.focus)
+        } else if (e.kind !== 'station') animate(obj, e, t, dt)
+        if (e.boss) {
+          obj.userData.wave.visible = !!e.wave
+          updateBossWarning(e)
+        }
+        if (e.mega) {
+          e.label.firstChild.nodeValue = e.pattern
+            ? '⚠ ' + raid.attacks[e.pattern.key].hint + ' · ' + e.pattern.left.toFixed(1) + ' s'
+            : '☠ ' + e.name + ' · ' + raid.phases[e.phase || 0].name
+        }
+      }
+      if (e.kind === 'player') {
+        e.label.style.setProperty('--ink', e.gm ? '#ffe08a' : party.has(e.id) ? '#7dffb0' : '#96ebff')
+        const guild = e.label.querySelector('small')
+        if (e.guild && !guild) {
+          const tag = document.createElement('small')
+          tag.textContent = e.guild
+          e.label.insertBefore(tag, e.label.querySelector('i'))
+        } else if (guild) guild.textContent = e.guild || ''
+        if (guild && !e.guild) guild.remove()
       }
       const el = e.label
-      if (e === p || d > 32 || !e.hp) {
+      const far =
+        e.kind === 'mob'
+          ? game.mobDistance
+          : e.kind === 'npc' || e.kind === 'station'
+            ? game.npcDistance
+            : e.fir !== undefined
+              ? 4
+              : e.kind === 'node'
+                ? 13
+                : 32
+      if (e === p || e.cutter === p.id || d > far || (!e.hp && e.kind !== 'pet' && e.kind !== 'player')) {
+        el.hidden = true
+        continue
+      }
+      if (e.kind === 'pet' && e.dead) {
         el.hidden = true
         continue
       }
@@ -90,9 +210,9 @@ export function roster(scene, camera, controls) {
       const view = camera.position.clone().sub(anchor),
         len = view.length()
       let covered = false
-      for (let j = 0.45; j < len; j += 0.42) {
+      for (let j = e.kind === 'node' ? 0.65 : 0.45; j < len; j += 0.42) {
         tmp.copy(anchor).addScaledVector(view, j / len)
-        if (cameraBlocked(tmp.x, tmp.y, tmp.z)) {
+        if (cameraBlocked(tmp.x, tmp.y, tmp.z, houseAt(p.x, p.z))) {
           covered = true
           break
         }
@@ -112,11 +232,30 @@ export function roster(scene, camera, controls) {
       select.scale.setScalar(0.81 + 0.035 * Math.sin(t * 5))
     }
     for (const fx of effects) if (!fx(dt)) effects.delete(fx)
+    for (const mark of marks) {
+      scene.remove(mark)
+      mark.material.dispose()
+    }
+    marks.length = 0
+    for (const e of all.values()) {
+      if (!e.mega || !e.pattern) continue
+      const spec = raid.attacks[e.pattern.key]
+      for (const mark of e.pattern.marks) {
+        const ring = new T.Mesh(
+          new T.RingGeometry(Math.max(0.2, spec.inner || 0.2), spec.radius, 48).rotateX(-Math.PI / 2),
+          new T.MeshBasicMaterial({ color: 0xff3b2a, transparent: true, opacity: 0.42, side: T.DoubleSide, depthWrite: false }),
+        )
+        ring.position.set(mark.x, height(mark.x, mark.z) + 0.08, mark.z)
+        if (spec.arc) ring.rotation.y = e.pattern.yaw
+        scene.add(ring)
+        marks.push(ring)
+      }
+    }
   }
   function pick(x, y, p) {
     const ray = new T.Raycaster()
     ray.setFromCamera({ x: (x / innerWidth) * 2 - 1, y: 1 - (y / innerHeight) * 2 }, camera)
-    const models = [...all.values()].filter((e) => e !== p && e.hp && e.obj.visible)
+    const models = [...all.values()].filter((e) => e !== p && e.hp && e.obj.visible && !e.faded)
     const hit = ray.intersectObjects(
       models.map((e) => e.obj),
       true,
@@ -127,6 +266,7 @@ export function roster(scene, camera, controls) {
     return models.find((e) => e.obj === root)?.id
   }
   function event(m, me) {
+    if (m.op === 'woodHit' || m.op === 'cropHit') return harvestHit(all.get(m.target), m, scene, effects)
     const e = all.get(m.op === 'hit' ? m.target : m.id)
     if (!e) return
     const base = e.obj.position.clone(),
@@ -140,6 +280,8 @@ export function roster(scene, camera, controls) {
         xp ? '#dca1ff' : e.id === me ? '#ff785f' : m.crit ? '#ffcb41' : '#fff4cf',
       )
       tag.className = 'damage'
+      // Keep damage numbers away from the shockwave countdown.
+      if (e.boss) tag.style.marginLeft = '5.5em'
       tag.hidden = true
       if (m.crit) tag.style.fontSize = '2em'
       base.y += e.obj.userData.height + (xp ? 1 : 0.2)
@@ -155,22 +297,58 @@ export function roster(scene, camera, controls) {
       })
       return
     }
+    if (m.op === 'heal') {
+      const tag = label('+' + m.amount, '#7dffb0')
+      tag.className = 'damage'
+      tag.hidden = true
+      base.y += e.obj.userData.height + 0.2
+      effects.add((dt) => {
+        age += dt
+        tag.style.opacity = String(Math.min(1, (1.1 - age) * 3))
+        point.copy(base)
+        point.y += age * 1.5
+        position(tag, point, camera)
+        if (age < 1.1) return true
+        tag.remove()
+      })
+      return
+    }
+    if (m.op === 'impact' || m.op === 'eruption') {
+      const mesh = new T.Mesh(
+        ring,
+        new T.MeshBasicMaterial({ color: m.op === 'eruption' ? 0xffe08a : 0xff5533, transparent: true, depthWrite: false, side: T.DoubleSide }),
+      )
+      scene.add(mesh)
+      effects.add((dt) => {
+        const f = Math.min(1, (age += dt) / 0.7)
+        mesh.position.copy(e.obj.position)
+        mesh.position.y += 0.12
+        mesh.scale.setScalar(1 + f * (m.op === 'eruption' ? 10 : 6))
+        mesh.material.opacity = 1 - f
+        if (f < 1) return true
+        scene.remove(mesh)
+        mesh.material.dispose()
+      })
+      return
+    }
     const up = m.op === 'level',
-      mage = e.job === 1,
+      mage = e.job === 1 || e.job === 3,
       s = skills[e.job]?.[m.skill],
       dest = all.get(m.target)
     if (up && m.id === me) toast('Niveau ' + (m.level ?? e.level + 1) + ' !', 'notice', 2100)
-    const projectile = mage && dest,
-      aoe = up || s?.area || s?.sprint
+    const projectile = mage && dest && !s?.area && !m.healing,
+      aoe = up || s?.area || s?.sprint || m.healing
     const color = up
       ? 0xffdb46
-      : mage
-        ? m.skill === 0
-          ? 0xff5d18
-          : 0x5de9ff
-        : e.job === 0
-          ? 0xffb042
-          : 0x49ffb4
+      : m.healing
+        ? 0x7dffb0
+        : mage
+          ? m.skill === 0
+            ? 0xff5d18
+            : 0x5de9ff
+          : e.job === 0
+            ? 0xffb042
+            : 0x49ffb4
     const material = new T.MeshBasicMaterial({
       transparent: true,
       depthWrite: false,
@@ -184,7 +362,7 @@ export function roster(scene, camera, controls) {
       mesh.position.copy(e.obj.position)
       if (aoe) {
         mesh.position.y += up ? f * 3 : 0.18
-        mesh.scale.setScalar(0.5 + f * (s?.range || 1.7))
+        mesh.scale.setScalar(0.5 + f * (s?.range || 1.7) * (s?.area ? 1.15 : 1))
       } else if (projectile) {
         mesh.position.copy(base).lerp(dest.obj.position, f)
         mesh.position.y += 1 + Math.sin(f * Math.PI) * 0.7
@@ -205,6 +383,9 @@ export function roster(scene, camera, controls) {
     pick,
     update,
     event,
+    setParty(ids) {
+      party = new Set(ids)
+    },
     clear() {
       all.forEach((e) => remove(e.id))
       for (const fx of effects) fx(10)

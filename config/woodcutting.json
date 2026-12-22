@@ -1,0 +1,19 @@
+{
+  "rounds": 3,
+  "required": 1,
+  "sweep": 1.64,
+  "window": 0.3,
+  "perfect": 0.11,
+  "centerMin": 0.36,
+  "centerMax": 0.71,
+  "bonus": 3,
+  "approachSpeed": 4.5,
+  "reach": 1.57,
+  "cropReach": 1.25,
+  "approachTimeout": 1.2,
+  "swing": 0.48,
+  "impact": 0.16,
+  "fall": 0.9,
+  "mixedBonus": 1,
+  "partialYield": 1
+}

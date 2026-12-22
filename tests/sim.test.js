@@ -4,7 +4,8 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { WebSocket } from 'ws'
 import { Simulation } from '../server/sim.js'
-import { skills, experience, monsters, game, server, distance, dt } from '../server/data.js'
+import { skills, monsters, game, server, distance, dt } from '../server/data.js'
+import { maxLevel } from '../shared/rules.js'
 import { blocked, height } from '../shared/world.js'
 
 function join(sim, job = 0, race = 0, dev = false) {
@@ -20,21 +21,25 @@ function advance(sim, seconds) {
 
 test('All race and class combinations, ten slots, disconnect and reuse', () => {
   const sim = new Simulation()
+  const kept = []
   for (let race = 0; race < 3; race++)
-    for (let job = 0; job < 3; job++) {
-      const { p } = join(sim, job, race)
-      assert.equal(p.job, job)
-      assert.equal(p.race, race)
-      assert.equal(p.level, 1)
-      assert(!blocked(p.x, p.z))
+    for (let job = 0; job < 4; job++) {
+      if (sim.players.size >= server.maxPlayers) sim.disconnect(kept.shift().client)
+      const user = join(sim, job, race)
+      kept.push(user)
+      assert.equal(user.p.job, job)
+      assert.equal(user.p.race, race)
+      assert.equal(user.p.level, 1)
+      assert(!blocked(user.p.x, user.p.z))
     }
-  const { client, p } = join(sim)
-  assert(!blocked(p.x, p.z))
+  assert.equal(sim.players.size, server.maxPlayers)
   const extra = join(sim)
   assert.equal(extra.events[0].op, 'error')
-  sim.disconnect(client)
+  sim.disconnect(kept[0].client)
   assert.equal(sim.players.size, server.maxPlayers - 1)
-  assert(join(sim).p)
+  const reused = join(sim)
+  assert(reused.p)
+  assert(!blocked(reused.p.x, reused.p.z))
   assert.equal(sim.players.size, server.maxPlayers)
 })
 
@@ -94,27 +99,32 @@ test('Per-observer changes only, culling, removals, global chat and synchronized
 })
 
 test('Every skill, resource costs, cooldowns, casts, slow, AoE, dash and sprint', () => {
-  for (let job = 0; job < 3; job++)
-    for (let skill = 0; skill < 3; skill++) {
+  for (let job = 0; job < 4; job++)
+    for (let skill = 0; skill < skills[job].length; skill++) {
       const sim = new Simulation()
       const { p, send } = join(sim, job, 0, true)
       send({ op: 'chat', text: '/god' })
+      send({ op: 'chat', text: '/level 5' })
+      for (const index of [0, 1, 2, 4]) send({ op: 'action', action: 'learn', index })
       const casting = skills[job][skill]
       const m = sim.spawn(4, 0, casting.chargeSpeed ? 19 : 12),
         other = sim.spawn(4, 2, 11)
-      send({ op: 'skill', skill, target: m.id })
+      const healOnly = casting.restore && !casting.damage
+      if (healOnly) p.hp = Math.max(1, p.maxHp - 40)
+      send({ op: 'skill', skill, target: healOnly ? p.id : m.id })
       assert.equal(p.cd[skill], casting.cd)
       assert.equal(p.cast, casting.cast)
-      assert.equal(p.resource, p.maxResource - casting.cost)
-      send({ op: 'skill', skill, target: m.id })
-      assert.equal(p.resource, p.maxResource - casting.cost)
-      advance(sim, 0.8)
+      assert.equal(p.resource, p.maxResource - casting.cost + 2 * (casting.refund || 0))
+      send({ op: 'skill', skill, target: healOnly ? p.id : m.id })
+      assert.equal(p.resource, p.maxResource - casting.cost + 2 * (casting.refund || 0))
+      advance(sim, Math.max(0.8, casting.cast + 0.1))
       if (casting.sprint) assert(p.speed > game.speed)
+      else if (healOnly) assert(p.hp > Math.max(1, p.maxHp - 40) || casting.area)
       else assert(m.hp < m.maxHp)
       if (casting.slow) assert(m.slowTime > 0)
       if (casting.chargeSpeed) assert(p.z > 15)
-      if (casting.area) assert(other.hp < other.maxHp)
-      else assert.equal(other.hp, other.maxHp)
+      if (casting.area && !casting.restore) assert(other.hp < other.maxHp)
+      else if (!casting.restore) assert.equal(other.hp, other.maxHp)
       assert(p.cd[skill] < casting.cd)
     }
 })
@@ -136,14 +146,14 @@ test('All active attackers receive XP, nearby spectator does not, level cap reac
   advance(sim, game.respawnDelay + 0.5)
   assert.equal(m.hp, m.maxHp)
   const original = a.p.maxHp
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 80 && (a.p.level < maxLevel || b.p.level < maxLevel); i++) {
     const enemy = sim.spawn(4, 0, 12)
     for (const actor of [a, b]) actor.send({ op: 'auto', target: enemy.id })
     for (let n = 0; n < 600 && enemy.hp > 0; n++) sim.tick()
     assert.equal(enemy.hp, 0)
   }
   for (const actor of [a, b]) {
-    assert.equal(actor.p.level, experience.thresholds.length + 1)
+    assert.equal(actor.p.level, maxLevel)
     assert(actor.p.maxHp > original)
     assert.equal(actor.p.nextXp, 0)
     assert(actor.events.some((e) => e.op === 'level' && e.id === actor.p.id))
@@ -169,7 +179,8 @@ test('AI stays outside obstacles over 90 seconds', () => {
   const sim = new Simulation()
   for (let i = 0; i < 90 * server.tickRate; i++) {
     sim.tick()
-    for (const m of sim.mobs.values()) assert(!blocked(m.x, m.z), m.name + ' ' + m.x + ' ' + m.z)
+    for (const m of sim.mobs.values())
+      assert(!blocked(m.x, m.z, 0.36, false, m.aquatic), m.name + ' ' + m.x + ' ' + m.z)
   }
 })
 

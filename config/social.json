@@ -1,0 +1,75 @@
+{
+  "partySize": 4,
+  "xpRadius": 15,
+  "guildSize": 10,
+  "inviteSeconds": 60,
+  "hall": "n4",
+  "house": { "x": 18, "z": 18 },
+  "ranks": [
+    { "name": "Éclaireurs", "renown": 0, "gold": 0 },
+    { "name": "Gardiens", "renown": 40, "gold": 1 },
+    { "name": "Légendes", "renown": 100, "gold": 2 }
+  ],
+  "upgrades": {
+    "house": { "name": "Maison de guilde", "cost": 80, "rank": 1 },
+    "room": { "name": "Chambre", "cost": 25, "rank": 1, "max": 10 },
+    "roomStorage": { "name": "Coffre de chambre", "cost": 15, "rank": 1 },
+    "stash": { "name": "Réserve commune", "cost": 20, "rank": 1, "max": 3 }
+  },
+  "contracts": [
+    {
+      "name": "Charpente du hall",
+      "goal": "Abattre 2 arbres",
+      "event": "lumber",
+      "count": 2,
+      "rank": 1,
+      "renown": 20,
+      "gold": 8
+    },
+    {
+      "name": "Greniers de Fort-Givre",
+      "goal": "Moissonner 2 parcelles",
+      "event": "farm",
+      "count": 2,
+      "rank": 1,
+      "renown": 20,
+      "gold": 8
+    },
+    {
+      "name": "Patrouille des routes",
+      "goal": "Vaincre 4 monstres",
+      "event": "kill",
+      "count": 4,
+      "rank": 1,
+      "renown": 25,
+      "gold": 12
+    },
+    {
+      "name": "Le banquet des braves",
+      "goal": "Préparer 3 plats ou infusions",
+      "event": "cook",
+      "count": 3,
+      "rank": 2,
+      "renown": 30,
+      "gold": 15
+    },
+    {
+      "name": "Chasse royale",
+      "goal": "Vaincre un mini-boss",
+      "event": "boss",
+      "count": 1,
+      "rank": 2,
+      "renown": 40,
+      "gold": 22
+    },
+    {
+      "name": "Au cœur du givre",
+      "goal": "Vaincre 3 monstres de niveau 5 ou plus",
+      "event": "elite",
+      "count": 3,
+      "rank": 3,
+      "renown": 50,
+      "gold": 30
+    }
+  ]
+}

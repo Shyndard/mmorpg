@@ -1,10 +1,22 @@
-import { height, npcs } from '../shared/world.js'
-import { game, server, spawns, races, classes, dt, distance, living, resetPlayer, clearLine } from './data.js'
+import { leaveTeams, socialAction, teamChat } from './social.js'
+import economy from '../config/economy.json' with {type:'json'}
+import raid from '../config/raid.json' with {type:'json'}
+import {awaken} from './raid.js'
+import bosses from '../config/bosses.json' with { type: 'json' }
+import { chop, stepCut, endCut } from './woodcutting.js'
+import { action, gather, harvest } from './economy.js'
+import { removeListings } from './market.js'
+import { housingAction } from './housing.js'
+import { spawnPet, stepPet } from './familiars.js'
+import { height, npcs, sites, trees, canInteract, cityTree } from '../shared/world.js'
+import { game, server, spawns, races, classes, dt, distance, living, resetPlayer } from './data.js'
 import { player, creature, stepPlayer, stepMob } from './actors.js'
 import { useSkill } from './combat.js'
 import { replicate } from './replication.js'
 import { command } from './commands.js'
+import { displayName, gmAction, isGmAccount } from './gm.js'
 
+const forestKey = (x, z) => Math.floor(x / server.treeRange) + ',' + Math.floor(z / server.treeRange)
 function input(p, msg, time) {
   const { x, z, yaw, seq } = msg
   if (
@@ -34,7 +46,42 @@ export class Simulation {
     this.clients = new Map()
     this.players = new Map()
     this.mobs = new Map()
+    this.pets = new Map()
     this.npcs = new Map()
+    this.stations=new Map(Object.entries(economy.stations).map(([id,s])=>[id,{...s,id,kind:'station',hp:1,maxHp:1,y:height(s.x,s.z)}]))
+    this.lots = new Map()
+    this.marketVersion = 0
+    this.nodes = new Map(
+      sites.map((s, i) => [
+        'r' + i,
+        { ...s, id: 'r' + i, kind: 'node', y: height(s.x, s.z), yaw: 0, hp: 1, maxHp: 1 },
+      ]),
+    )
+    this.fields = [...this.nodes.values()]
+    this.regrowing = new Set()
+    this.forest = new Map()
+    trees.forEach(([x, z], fir) => {
+      const id = 'f' + fir
+      const node = {
+        id,
+        fir,
+        x,
+        z,
+        y: height(x, z),
+        kind: 'node',
+        item: 'log',
+        name: 'Sapin',
+        tree: true,
+        city: cityTree(x, z),
+        yaw: 0,
+        hp: 1,
+        maxHp: 1,
+      }
+      this.nodes.set(id, node)
+      const cell = forestKey(x, z)
+      if (!this.forest.has(cell)) this.forest.set(cell, [])
+      this.forest.get(cell).push(node)
+    })
     this.serial = 0
     this.extra = 0
     for (const [i, n] of npcs.entries()) {
@@ -52,23 +99,53 @@ export class Simulation {
       })
     }
     for (const [type, x, z] of spawns) this.spawn(type, x, z)
+    const mega = this.spawn(4, raid.x, raid.z)
+    if (mega) awaken(mega)
+    bosses.variants.forEach(({ x, z }, type) => this.spawn(type, x, z, true))
   }
 
-  spawn(type, x, z) {
-    const m = creature('m' + this.serial++, type, x, z)
+  // Only trees within picking range need to replace their static forest instance.
+  nearbyTrees(p) {
+    const range = server.treeRange
+    const result = []
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++) {
+        const cell = forestKey(p.x + i * range, p.z + j * range)
+        for (const tree of this.forest.get(cell) || [])
+          if (tree.hp && distance(tree, p) <= range) result.push(tree)
+      }
+    return result
+  }
+
+  spawn(type, x, z, boss = false) {
+    const m = creature('m' + this.serial++, type, x, z, boss)
     if (m) this.mobs.set(m.id, m)
     return m
   }
 
-  connect(send, dev = false) {
-    const c = { id: 'p' + this.serial++, send, dev, seen: new Map(), chatTime: 0 }
+  connect(send, dev = false, close, account = null) {
+    const c = {
+      id: 'p' + this.serial++,
+      send,
+      dev,
+      close,
+      account: typeof account === 'string' ? account : null,
+      seen: new Map(),
+      chatTime: 0,
+    }
     this.clients.set(c.id, c)
     return c
   }
 
   disconnect(c) {
+    leaveTeams(this, this.players.get(c.id))
+    endCut(this, this.players.get(c.id))
+    removeListings(this, c.id)
     this.clients.delete(c.id)
+    const pet = this.players.get(c.id)?.pet
+    if (pet) this.pets.delete(pet)
     this.players.delete(c.id)
+    for (const mob of this.mobs.values()) mob.participants.delete(c.id)
   }
 
   emit(message, origin) {
@@ -98,6 +175,7 @@ export class Simulation {
     for (const p of this.players.values())
       if (p.name.toLowerCase() === name.toLowerCase()) return this.error(c, 'Ce nom est déjà pris.')
     const p = player(c.id, { name, race, job, color })
+    p.gm = isGmAccount(c.account)
     // Stagger new arrivals so that two players can immediately see each other.
     for (let i = 0; i < server.maxPlayers; i++) {
       const x = game.spawn.x + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 1.25
@@ -107,6 +185,7 @@ export class Simulation {
       }
     }
     this.players.set(c.id, p)
+    spawnPet(this, p)
     c.send({ op: 'welcome', id: c.id })
   }
 
@@ -118,21 +197,31 @@ export class Simulation {
       if (msg.op === 'join') this.join(c, msg)
       return
     }
+    if (p.cut && ['auto', 'action', 'skill', 'respawn', 'social'].includes(msg.op))
+      return this.error(p, 'Terminez la récolte ou annulez avec Échap.')
     switch (msg.op) {
+      case 'social':
+        return socialAction(this, p, msg)
+      case 'house':
+        return housingAction(this, p, msg)
+      case 'chop':
+      case 'cancelCut':
+        return chop(this, p, msg)
       case 'move':
         input(p, msg, this.time)
         break
+      case 'action':
+        return action(this, p, msg)
+      case 'gm':
+        return gmAction(this, p, msg)
       case 'auto': {
         if (!living(p)) break
-        const n = this.npcs.get(msg.target)
+        const node = this.nodes.get(msg.target)
+        if (node) return gather(this, p, node)
+        const n = this.stations.get(msg.target) || this.npcs.get(msg.target)
         if (n) {
-          if (distance(p, n) > game.interactionDistance || !clearLine(p, n))
-            return this.error(p, 'Approchez-vous pour parler.')
-          c.send({
-            op: 'chat',
-            name: n.name,
-            text: 'Les marmottes rôdent au nord. Prenez le pont à l’est pour rejoindre le lac !',
-          })
+          if (!canInteract(p, n)) return this.error(p, 'Approchez-vous pour interagir.')
+          c.send({ op: 'shop', target: n.id })
         }
         const m = this.mobs.get(msg.target)
         p.auto = living(m) && distance(p, m) <= game.targetDistance ? m.id : null
@@ -151,10 +240,13 @@ export class Simulation {
           .trim()
           .slice(0, server.chatLength)
         if (!text) return
-        if (text.startsWith('/')) return command(this, c, p, text)
+        const channel = /^\/([gp])\s+(.+)$/i.exec(text)
+        if (!channel && text.startsWith('/')) return command(this, c, p, text)
         if (this.time < c.chatTime) return this.error(p, 'Patientez avant d’envoyer un autre message.')
         c.chatTime = this.time + server.chatCooldown
-        this.emit({ op: 'chat', name: p.name, text })
+        if (channel)
+          return teamChat(this, p, channel[1].toLowerCase() === 'g' ? 'guild' : 'party', channel[2])
+        this.emit({ op: 'chat', name: displayName(p), text, channel: 'Chat' })
         break
       }
     }
@@ -164,7 +256,18 @@ export class Simulation {
     this.time += dt
     this.hour = (this.hour + (24 * dt) / game.daySeconds) % 24
     for (const p of this.players.values()) stepPlayer(this, p)
+    for (const pet of this.pets.values()) stepPet(this, pet)
     for (const m of this.mobs.values()) stepMob(this, m)
+    for (const p of this.players.values())
+      if (p.cut) {
+        const result = stepCut(this, p)
+        if (result) harvest(this, p, result)
+      }
+    for (const node of this.regrowing)
+      if (this.time >= node.readyAt) {
+        node.hp = 1
+        this.regrowing.delete(node)
+      }
     replicate(this)
   }
 }

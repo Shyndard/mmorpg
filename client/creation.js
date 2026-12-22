@@ -109,6 +109,8 @@ export function createHero(scene, renderer, join) {
     angle = -0.12
   function refresh() {
     if (hero) group.remove(hero)
+    const cls=classes[choice.job]
+    $('role').textContent=cls.role+' · '+cls.hp+' PV · '+cls.maxResource+' '+cls.resource
     hero = model(choice)
     group.add(hero)
     hero.position.y = 0.168
@@ -147,7 +149,7 @@ export function createHero(scene, renderer, join) {
     ),
   )
   classes.forEach(({ name }, i) =>
-    option('jobs', name, icon(['sword', 'staff', 'knives'][i]) + name, () => (choice.job = i)),
+    option('jobs', name, icon(['sword', 'staff', 'knives','sun'][i]) + name, () => (choice.job = i)),
   )
   for (const [label, color] of Object.entries(palette))
     option('colors', label, '', () => (choice.color = color)).style.setProperty('--accent', color)
@@ -168,6 +170,7 @@ export function createHero(scene, renderer, join) {
   refresh()
   return {
     group,
+    portrait,
     rotate(dx) {
       angle += dx
     },
