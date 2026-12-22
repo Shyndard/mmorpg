@@ -6,6 +6,8 @@
   "maxPrice": 99999,
   "maxQuantity": 100,
   "items": {
+    "bait": { "name":"Appât nacré","icon":"fish","npc":"n0","value":2 },
+    "scrap": { "name":"Fragment forgé","icon":"spin","npc":"n6","value":3 },
     "wheat": { "name": "Blé solaire", "icon": "wheat", "npc": "n0", "value": 2 },
     "rye": { "name": "Seigle bleu", "icon": "wheat", "npc": "n0", "value": 3 },
     "bread": { "name": "Pain du refuge", "icon": "bread", "npc": "n0", "value": 7, "heal": 45 },
@@ -26,8 +28,8 @@
     "tusk": { "name": "Défense nacrée", "icon": "ice", "npc": "n3", "value": 6 },
     "gear": { "name": "Rouage gobelin", "icon": "spin", "npc": "n3", "value": 12 },
     "star": { "name": "Éclat du firmament", "icon": "sun", "npc": "n2", "value": 120 },
-    "fish": { "name": "Truite givrée", "icon": "ice", "npc": "n0", "value": 4 },
-    "lakefish": { "name": "Omble du lac", "icon": "ice", "npc": "n0", "value": 6 },
+    "fish": { "name": "Truite givrée", "icon": "fish", "npc": "n0", "value": 4 },
+    "lakefish": { "name": "Omble du lac", "icon": "fish", "npc": "n0", "value": 6 },
     "pearl": { "name": "Nacre des brumes", "icon": "ice", "npc": "n2", "value": 11 },
     "grill": { "name": "Poisson grillé", "icon": "bread", "npc": "n0", "value": 9, "heal": 50 },
     "oil": { "name": "Huile de poisson", "icon": "potion", "npc": "n0", "value": 12, "energy": 60 },
@@ -45,7 +47,7 @@
       "name": "Auberge",
       "greeting": "Un pain bien chaud et on oublie le blizzard. Tu me donnes un coup de main ?",
       "location": "dans l’auberge, à l’ouest de la place",
-      "stock": ["wheat", "rye", "bread", "tea", "pie", "grill", "oil", "chowder"]
+      "stock": ["bait", "wheat", "rye", "bread", "tea", "pie", "grill", "oil", "chowder"]
     },
     "n1": {
       "name": "Scierie",
@@ -109,6 +111,7 @@
     }
   },
   "recipes": {
+    "bait": { "trade": "fish", "rank": 1, "cost": { "wheat": 1 } },
     "plank": { "trade": "lumber", "rank": 1, "cost": { "log": 2 } },
     "handle": { "trade": "lumber", "rank": 2, "cost": { "plank": 1, "log": 1 } },
     "frame": { "trade": "lumber", "rank": 2, "cost": { "plank": 2, "cedar": 1 } },
@@ -125,6 +128,7 @@
     "alloy": { "trade": "mine", "rank": 3, "cost": { "ironbar": 2, "shard": 1 } }
   },
   "gatherDistance": 3.8,
+  "castDistance": 6,
   "gatherDelay": 1.2,
   "regrowth": 32,
   "yield": 2,
@@ -158,12 +162,12 @@
     "fish": {
       "trade": "fish",
       "name": "Banc de truites",
-      "sites": [[78, 8], [80, -10], [74, 14], [76, 12]]
+      "sites": [[78, 8], [74, -10], [74, 14], [76, 12]]
     },
     "lakefish": {
       "trade": "fish",
       "name": "Banc d’ombles",
-      "sites": [[100, -18], [108, -48], [136, -22], [128, -8]]
+      "sites": [[100, -10], [110, -7], [145, -13], [128, -7]]
     },
     "copper": {
       "trade": "mine",

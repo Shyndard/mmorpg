@@ -1,0 +1,27 @@
+{
+  "day": [6, 18],
+  "perfectBoost": 0.45,
+  "baitBoost": 2.5,
+  "discoveryBoost": 1.8,
+  "trophyRatio": 0.9,
+  "milestones": [
+    {"count": 3, "item": "bait", "amount": 4},
+    {"count": 6, "item": "pearl", "amount": 3},
+    {"count": 9, "item": "alloy", "amount": 2},
+    {"count": 12, "item": "star", "amount": 1}
+  ],
+  "species": {
+    "frost": {"name":"Truite givrée","site":"fish","tier":0,"min":16,"max":44,"weight":49,"color":"#73d3f0"},
+    "minnow": {"name":"Vairon de cuivre","site":"fish","tier":0,"min":6,"max":19,"weight":29,"color":"#fac287"},
+    "fin": {"name":"Ombre safran","site":"fish","tier":1,"min":24,"max":60,"weight":16,"color":"#ffd55a"},
+    "sunfish": {"name":"Perche solaire","site":"fish","tier":2,"min":22,"max":51,"weight":7,"time":"day","color":"#ff9165"},
+    "eel": {"name":"Anguille spectrale","site":"fish","tier":3,"min":42,"max":121,"weight":4,"time":"night","color":"#b3a5ff"},
+    "king": {"name":"Saumon couronné","site":"fish","tier":4,"min":80,"max":165,"weight":1.8,"color":"#ff7180"},
+    "char": {"name":"Omble du lac","site":"lakefish","tier":0,"min":18,"max":69,"weight":46,"color":"#61dfce"},
+    "bream": {"name":"Brème de brume","site":"lakefish","tier":0,"min":22,"max":74,"weight":30,"color":"#9eaeca"},
+    "carp": {"name":"Carpe de jade","site":"lakefish","tier":1,"min":26,"max":84,"weight":17,"color":"#8ded89"},
+    "moon": {"name":"Gardon lunaire","site":"lakefish","tier":2,"min":18,"max":39,"weight":7,"time":"night","color":"#9dbeff"},
+    "pike": {"name":"Brochet de verre","site":"lakefish","tier":3,"min":55,"max":142,"weight":4,"time":"day","color":"#89f5fe"},
+    "ancient": {"name":"Esturgeon des aurores","site":"lakefish","tier":4,"min":102,"max":255,"weight":1.8,"color":"#d491fa"}
+  }
+}

@@ -2,6 +2,7 @@ import { chromium } from 'playwright'
 import { strict as assert } from 'node:assert'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { blocked, clearLine } from '../shared/world.js'
 import bosses from '../config/bosses.json' with { type: 'json' }
 const server = spawn(process.execPath, ['server/index.js'], {
   env: { ...process.env, PORT: '0', HOST: '127.0.0.1', FROSTVALE_DEV: '1' },
@@ -151,7 +152,12 @@ try {
   await a.page.keyboard.press('Escape')
   if (await a.page.locator('#overlay').isHidden()) await a.page.keyboard.press('Escape')
   await a.page.waitForSelector('#menu button')
+  const panelSize = (el) => [el.offsetWidth, el.offsetHeight]
+  const menuSize = await a.page.locator('#menu').evaluate(panelSize)
   await a.page.getByText('Commandes', { exact: true }).dispatchEvent('click')
+  await a.page.getByText('Personnage et métiers', { exact: true }).click()
+  assert.deepEqual(await a.page.locator('#menu').evaluate(panelSize), menuSize)
+  if (process.env.SHOTS) await a.page.screenshot({ path: process.env.SHOTS + '/help.jpg' })
   await a.page.keyboard.press('Escape')
   await a.page.keyboard.press('Escape')
   const shot = async (page, file) => {
@@ -170,10 +176,15 @@ try {
   async function playHarvest(item, anim, event, pose, impact, end) {
     const start = b.events.length,
       local = a.events.length
+    await page.waitForSelector('#near:enabled')
     await key(page, 'e')
     await page.waitForSelector('#cutting')
     await wait(() => b.seen.get('Astrid')?.anim === anim)
-    assert.match(await page.locator('#strike').textContent(), anim === 'reap' ? /Faucher|Ferrer/ : /Frapper/)
+    assert.match(
+      await page.locator('#strike').textContent(),
+      anim === 'fish' ? /Ferrer/ : anim === 'reap' ? /Faucher/ : /Frapper/,
+    )
+    if (anim === 'fish') await page.waitForTimeout(420)
     await shot(page, pose)
     for (let i = 0; i < 3; i++) {
       await page.waitForFunction((i) => {
@@ -240,8 +251,74 @@ try {
   await key(page, 'e')
   await page.getByRole('button', { name: 'Fabriquer' }).first().click()
   await wait(() => a.events.some((m) => m.text?.includes('Fabrication · Planche polie')))
-  await page.locator('#content').getByText(/Bois de sapin \d\/2/).waitFor()
+  await page
+    .locator('#content')
+    .getByText(/Bois de sapin \d\/2/)
+    .waitFor()
   await shot(page, 'workshop')
+  await key(page, 'Escape')
+  await go(a, 14, -4)
+  await page.locator('#near').filter({ hasText: 'Enclume' }).waitFor()
+  await key(page, 'e')
+  await click(page, 'Équipement')
+  await page
+    .locator('#content')
+    .getByText(/Brise-banquise/)
+    .waitFor()
+  assert.equal(
+    await page
+      .locator('#content')
+      .getByText(/Étoile des glaces/)
+      .count(),
+    0,
+  )
+  await shot(page, 'forge')
+  await click(page, 'Tout')
+  await page
+    .locator('#content')
+    .getByText(/Étoile des glaces/)
+    .waitFor()
+  await click(page, 'Recycler')
+  await key(page, 'Escape')
+  await go(a, 81.7, 8)
+  await page.waitForFunction(() => document.querySelector('#near').textContent.includes('truites'))
+  await playHarvest('Truite givrée', 'fish', 'fishHit', 'cast', 'reel', 'catch')
+  assert.equal(a.seen.get('Astrid').x, 81.7)
+  await key(page, 'l')
+  await page.waitForSelector('.collection .found')
+  const windowSize = () => page.locator('#book .panel').evaluate((el) => [el.offsetWidth, el.offsetHeight])
+  const dimensions = await windowSize()
+  assert.deepEqual(dimensions, menuSize)
+  await shot(page, 'fish-book')
+  for (const [width, height, file] of [
+    [1152, 760, 'album-large'],
+    [390, 760, 'album-mobile'],
+    [720, 420, 'album-small'],
+  ]) {
+    await page.setViewportSize({ width, height })
+    for (const selector of ['#pages', '#content'])
+      assert.ok(
+        await page.locator(selector).evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+        file + selector,
+      )
+    await shot(page, file)
+  }
+  await page.getByRole('button', { name: /Activer les appâts/ }).click()
+  await page.getByRole('button', { name: /Désactiver les appâts/ }).waitFor()
+  await click(page, 'Lac')
+  assert.equal(await page.locator('.collection article').count(), 6)
+  await click(page, 'Récompenses')
+  await key(page, 'm')
+  await click(page, 'Pêcheur')
+  await page.locator('#content').getByRole('button', { name: 'Talents', exact: true }).click()
+  assert.deepEqual(await windowSize(), dimensions)
+  await shot(page, 'trades')
+  await key(page, 'f')
+  await click(page, 'Tâches')
+  await shot(page, 'tasks')
+  await key(page, 'k')
+  await click(page, 'Panoplies')
+  await shot(page, 'sets')
   await key(page, 'Escape')
   await go(a, 34, 8)
   await page.waitForFunction(() => document.querySelector('#near').textContent.includes('Blé'))
@@ -263,7 +340,11 @@ try {
   await key(page, 'e')
   await page.getByRole('button', { name: 'Fabriquer' }).first().click()
   await wait(() => a.events.some((m) => m.text?.includes('Fabrication · Pain du refuge')))
-  await page.locator('#content').getByText(/Blé solaire \d\/2/).first().waitFor()
+  await page
+    .locator('#content')
+    .getByText(/Blé solaire \d\/2/)
+    .first()
+    .waitFor()
   await key(page, 'Escape')
   await go(a, -10, -8)
   await page.waitForFunction(() => document.querySelector('#near').textContent.includes('Alma'))
@@ -362,14 +443,67 @@ try {
   await page.waitForFunction(() => document.querySelector('#near').textContent.includes('Solveig'))
   await key(page, 'e')
   await click(page, 'Valider')
-  await page.locator('#content').getByText(/Coffre/).waitFor()
+  await page
+    .locator('#content')
+    .getByText(/Coffre/)
+    .waitFor()
   await shot(page, 'claimed')
+  await click(page, 'Trésorerie')
+  await page.getByLabel('Don en or').fill('37')
+  await click(page, 'Verser au coffre')
+  await page.locator('#gold').filter({ hasText: '5 or' }).waitFor()
+  await click(page, 'Maison')
+  await click(page, 'Voir la carte')
+  await shot(page, 'portal-map')
+  await page.locator('#pages').getByRole('button', { name: 'Guilde', exact: true }).click()
+  await click(page, 'Maison')
+  await click(page, 'Acheter')
+  await page.locator('#content').getByText('Maison 1', { exact: true }).waitFor()
+  await key(page, 'Escape')
+  await go(a, 18, 13.5)
+  await page.locator('#near').filter({ hasText: 'Portail' }).waitFor()
+  await shot(page, 'portal')
+  await key(page, 'e')
+  await click(page, 'Entrer')
+  await wait(() => a.seen.get('Astrid').instance)
+  await page.locator('#near').filter({ hasText: 'Coffres' }).waitFor()
+  await page.waitForTimeout(500)
+  await shot(page, 'interior')
+  await key(page, 'e')
+  await click(page, 'Déposer')
+  await page.locator('#content').getByText('Stockage', { exact: true }).waitFor()
+  await shot(page, 'residence')
+  await click(page, 'Retirer')
+  await click(page, 'Sortir')
+  await wait(() => !a.seen.get('Astrid').instance)
+  await key(page, 'u')
   await b.page.locator('#gold').filter({ hasText: '15 or' }).waitFor()
   await key(page, 'Escape')
   console.log('Party, guild, atlas, wild tree and contracts OK')
   await b.page.context().close()
   await page.waitForSelector('#allies .frame', { state: 'detached' })
   const c = await open('Balin', 2, 2)
+  await say(c.page, '/teleport 1.5 33')
+  await wait(() => c.seen.get('Garde du Sud')?.kind === 'guard')
+  await c.page.waitForTimeout(1000)
+  await shot(c.page, 'guard')
+  await say(page, '/teleport 0 31')
+  await wait(() => c.seen.get('Astrid')?.z === 31)
+  await c.page.waitForTimeout(500)
+  const nameplate = c.page.locator('#labels div').filter({ hasText: 'Astrid' }).first()
+  await nameplate.waitFor()
+  const box = await nameplate.boundingBox()
+  await c.page.mouse.click(box.x + box.width / 2, box.y + box.height + 35)
+  await c.page.locator('#pvp').filter({ hasText: 'Alerte la garde' }).waitFor()
+  await shot(c.page, 'pvp')
+  await c.page.locator('#pvp').click()
+  await wait(() => c.seen.get('Balin').wanted > 0)
+  await wait(() =>
+    c.events.some((e) => e.op === 'hit' && e.from.startsWith('guard') && e.target === c.seen.get('Balin').id),
+  )
+  await shot(c.page, 'pursuit')
+  await c.page.getByRole('button', { name: 'Revenir à Fort-Givre' }).click()
+  await wait(() => c.seen.get('Balin').protected)
   await say(c.page, '/level 2')
   await wait(() => a.seen.get('Balin')?.level === 2)
   await c.page.keyboard.press('t')
@@ -385,19 +519,34 @@ try {
   await c.page.keyboard.press('3')
   await wait(() => a.seen.get('Balin')?.speed > 8)
   await say(c.page, '/god')
+  await say(c.page, '/teleport 147 -27')
+  await wait(() => [...c.mobs.values()].some((m) => m.type === 7 && m.name.includes('impérial')))
+  await c.page.waitForTimeout(700)
+  await shot(c.page, 'imperial')
   const lair = bosses.variants[0]
   await say(c.page, '/teleport ' + lair.x + ' ' + (lair.z + 2))
   await wait(() => c.seen.get('Balin').z < -30)
   await wait(() => [...c.mobs.values()].some((m) => m.boss && m.type === 0))
   const boss = [...c.mobs.values()].find((m) => m.boss && m.type === 0)
   assert(boss)
+  // The boss wanders several metres away from the configured spawn.
+  await wait(() => c.seen.get('Balin').cd[2] < 10)
+  const current = c.mobs.get(boss.id)
+  const spot = Array.from({ length: 16 }, (_, i) => ({
+    x: current.x + Math.sin((i * Math.PI) / 8) * 1.5,
+    z: current.z + Math.cos((i * Math.PI) / 8) * 1.5,
+  })).find((p) => !blocked(p.x, p.z, 0.4) && clearLine(p, current))
+  assert(spot)
+  await say(c.page, '/teleport ' + spot.x + ' ' + spot.z)
+  await wait(() => Math.hypot(c.seen.get('Balin').x - spot.x, c.seen.get('Balin').z - spot.z) < 0.1)
+  await key(c.page, 'Tab')
   await key(c.page, 'Tab')
   await c.page.locator('#target strong').filter({ hasText: boss.name }).waitFor()
   await c.page.mouse.move(350, 180)
   await c.page.mouse.down()
   await c.page.mouse.move(455, 252)
   await c.page.mouse.up()
-  await wait(() => c.seen.get('Balin').cd[2] < 10)
+  await c.page.waitForSelector('#slots button[data-skill="0"]:enabled')
   await key(c.page, '1')
   await wait(() => c.mobs.get(boss.id)?.wave > 0)
   await shot(c.page, 'boss')

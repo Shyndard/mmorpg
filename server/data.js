@@ -1,3 +1,4 @@
+import rewards from '../config/rewards.json' with { type: 'json' }
 import game from '../config/game.json' with { type: 'json' }
 import server from '../config/server.json' with { type: 'json' }
 import classes from '../config/classes.json' with { type: 'json' }
@@ -10,7 +11,8 @@ import { height, blocked } from '../shared/world.js'
 import { gearBonus } from '../shared/equipment.js'
 export { game, server, classes, races, skills, monsters, spawns, experience }
 export const dt = 1 / server.tickRate
-export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
+export const distance = (a, b) =>
+  (a.instance || b.instance) && a.instance !== b.instance ? Infinity : Math.hypot(a.x - b.x, a.z - b.z)
 export const face = (a, b) => {
   a.yaw = Math.atan2(b.x - a.x, b.z - a.z)
 }
@@ -36,7 +38,7 @@ export function applyStats(p, fill = false) {
   p.damage = cls.damage + gear.damage
   p.armor = (cls.armor || 0) + gear.armor
   p.crit = (cls.crit ?? game.criticalChance) + gear.crit
-  p.healPower = (cls.healPower || 1) + gear.heal * 0.04
+  p.healPower = (cls.healPower || 1) + gear.heal * rewards.healingPerPoint
   if (fill) {
     p.hp = p.maxHp
     p.resource = p.maxResource
@@ -62,6 +64,8 @@ export function act(e, anim, duration, skill = -1) {
 export function resetPlayer(p) {
   Object.assign(p, game.spawn, {
     y: height(game.spawn.x, game.spawn.z),
+    instance: null,
+    homeIndex: null,
     vy: 0,
     speed: game.speed,
     input: null,
@@ -71,6 +75,9 @@ export function resetPlayer(p) {
     swing: 0,
     gcd: 0,
     sprint: 0,
+    slowTime: 0,
+    wantedUntil: 0,
+    protectedUntil: 0,
     ward: 0,
     wardUntil: 0,
     charge: null,

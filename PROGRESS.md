@@ -3,21 +3,29 @@
 ## Livré
 
 - Client Three.js en français, caméra à la troisième personne, personnalisation, quatre classes dont le prêtre et trois races.
-- Serveur unique à 25 Hz, dix places, chat, PvE coopératif et données de session en mémoire.
+- Serveur unique à 25 Hz, dix places, chat, PvE coopératif, JcJ et données de session en mémoire.
 - Authentification Authentik facultative. Le compte `akadmin` reçoit le rôle de maître du jeu.
 - Cinq zones reliées, intérieurs, mine, eau, nage, neige, crépuscule et éclairage synchronisé.
-- Cinquante-quatre créatures ordinaires, dont les truites et les poulpes aquatiques, cinq mini-boss, Vesper et sept habitants.
+- Cinquante-six créatures ordinaires, dont les truites et les poulpes aquatiques, cinq mini-boss, Vesper et sept habitants.
 - Dix niveaux, seize compétences, vingt-huit passifs et quatre arbres de talents.
-- Sept quêtes, quatre métiers à quatre rangs, quatorze recettes d’artisanat, seize recettes d’équipement, or et hôtel des ventes.
+- Sept quêtes, quatre métiers à quatre rangs, quinze recettes d’artisanat, vingt recettes d’équipement, or et hôtel des ventes.
 - Équipement en cinq emplacements, consommable assignable sur la touche 5, familiers invocables et révocables, tâches activables.
 - Menu, aide, mini-carte, carte interactive, interface de combat, statistiques F3, commandes locales et commandes tactiles.
 - Cinq zones de difficulté, compétences visibles après apprentissage et coupe des sapins du décor hors du village, en plus des parcelles balisées.
-- Groupes de quatre joueurs avec partage d’XP à 15 m, guildes de dix membres, hall de Solveig, six contrats, trois rangs, coffre et maison de guilde.
+- Groupes de quatre joueurs avec partage d’XP à 15 m, guildes de dix membres, hall de Solveig, treize contrats, trois rangs, dons, commissions et trois maisons privées par guilde.
 - Modèle distinct du prêtre, carte des Confins, transparence du bâtiment occupé et panneau du maître du jeu, y compris le passage de tous les héros au niveau maximum.
+- Quatre gardes aux entrées, poursuite des monstres et des agresseurs, périmètre bleu et ciblage de proximité avec Tab.
+- Pêche depuis la rive avec lancer, ferrage et remontée de la prise visibles par les autres joueurs.
+- Carnet de douze espèces et cinq raretés, trophées de taille, appâts et prises selon l’heure. Poulpe impérial et familier en sphère d’eau.
+- Fenêtres unifiées et sous-menus, comparaison d’équipement, trois panoplies, lots de fabrication, recyclage et quatre armes légendaires.
 
 ## Vérifications effectuées
 
-Les 43 tests de `npm test` passent. Ils couvrent les combinaisons de héros, les animations, la caméra, les collisions, les déplacements, les seize compétences, la coopération, les niveaux, la mort et le retour au village. Les tests réseau ouvrent jusqu’à dix connexions WebSocket et vérifient la réinitialisation du serveur. L’authentification facultative est testée avec un fournisseur simulé. Le test d’administration vérifie que seul le compte Authentik `akadmin` reçoit le rôle de maître du jeu, et que ce rôle peut placer tous les héros connectés au niveau 10. README.md décrit l’ouverture du panneau par Échap, ARCHITECTURE.md décrit le message `gm` et le plafond de niveau.
+Les 57 tests de `npm test` passent. Ils couvrent les combinaisons de héros, les animations, la caméra, les collisions, les déplacements, les seize compétences, la coopération, les niveaux, la mort et le retour au village. Les tests réseau ouvrent jusqu’à dix connexions WebSocket et vérifient la réinitialisation du serveur. L’authentification facultative est testée avec un fournisseur simulé. Le test d’administration vérifie que seul le compte Authentik `akadmin` reçoit le rôle de maître du jeu, et que ce rôle peut placer tous les héros connectés au niveau 10. README.md décrit l’ouverture du panneau par Échap, ARCHITECTURE.md décrit le message `gm` et le plafond de niveau.
+
+Un scénario de 400 prises simulées vérifie que les douze espèces sont accessibles et que la vente aux enchères ne transfère aucun record. Les autres scénarios de simulation vérifient les records, les récompenses de découverte, l’absence de dépense d’appât en cas d’échec, les dons, les commissions, les lots invalides, les bonus de panoplie et la forge. Trois joueurs répartis dans deux guildes et trois maisons vérifient l’isolation des coffres, de la visibilité et des expulsions. Chromium teste le carnet à 390 × 760, 720 × 420 et 1152 × 760 ainsi que le don, l’achat, l’entrée, les transferts et la sortie. Les captures permettent aussi de contrôler le rendu des deux poulpes.
+
+Les tests de combat couvrent les intrusions, les obstacles, le retour au poste, les sorts et attaques entre joueurs, la protection des alliés et la réapparition. La suite Chromium montre le garde du Sud, une attaque depuis la lisière contre une cible en ville, la riposte de la garde et la réapparition. Elle vérifie aussi la pêche d’une truite depuis la berge et la réception des trois ferrages sur un autre client.
 
 La suite `tests/adventure.test.js` vérifie les prérequis, un passif de soin, la redistribution de points, le calcul d’XP, le butin au niveau maximal, l’évitement de l’onde de choc, la repousse des parcelles, les recettes, les prix, les objectifs en chaîne, le prêtre, l’équipement, la nage, les familiers et le consommable de la barre. Les essais du marché couvrent notamment les prix invalides, les achats concurrents, le retrait et la déconnexion du vendeur.
 
@@ -29,7 +37,9 @@ Les tests de simulation vérifient la limite de partage d’XP, les alliés tomb
 
 ## Mesures et limites
 
-- La suite graphique vérifie un des six contrats et deux arbres du décor. Le test géométrique de portée ne garantit pas un chemin continu depuis le village jusqu’à chaque arbre. La lisibilité dans une forêt dense et l’équilibre des cinq zones restent à évaluer avec plusieurs joueurs.
+- Le combat entre joueurs a été essayé à deux sur une machine. Les combats de masse, l’équilibrage entre les niveaux et les affrontements sur réseau distant restent à tester. La pêche des ombles et les commandes tactiles JcJ restent à vérifier en jeu.
+- Les largeurs mobiles sont simulées dans Chromium sur ordinateur. La fréquence des prises rares, le temps nécessaire à une collection complète et les prix de forge demandent encore des parties longues. Les chambres utilisent un menu d’attribution et un coffre dans la maison commune. Les trois maisons partagent le même décor.
+- La suite graphique vérifie un des treize contrats et deux arbres du décor. Le test géométrique de portée ne garantit pas un chemin continu depuis le village jusqu’à chaque arbre. La lisibilité dans une forêt dense et l’équilibre des cinq zones restent à évaluer avec plusieurs joueurs.
 - Avant l’extension, une vue de Fort-Givre avec deux joueurs et le profil faible a affiché 133 appels de dessin et environ 235 000 triangles. Le rendu logiciel SwiftShader a affiché environ 1 image par seconde pendant les essais concurrents. Cette machine ne permet pas de confirmer les objectifs de 30 ou 60 images par seconde sur GPU à 1080p.
 - Les dix connexions ont été testées avec des clients réseau. Les essais graphiques ont couvert deux joueurs simultanés sur une machine. Le jeu sur plusieurs ordinateurs physiques, le réseau distant et les autres navigateurs restent à vérifier.
 - Les collisions utilisent des volumes simplifiés. De petits objets décoratifs peuvent être traversés. Les monstres contournent les obstacles localement et peuvent abandonner une poursuite complexe.

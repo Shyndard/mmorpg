@@ -779,6 +779,13 @@ body.mobile aside {
     0 1px 3px #280c05,
     0 0 5px #280c05;
 }
+#game:has(#target:not([hidden])) #notice.zoneName,
+#game.cutting #notice.zoneName {
+  display: none;
+}
+#game:has(#pvp:not([hidden])) #alert {
+  top: max(26%, 8.5em);
+}
 #notice {
   top: 17%;
   font: normal 1.7em var(--title);
@@ -902,4 +909,19 @@ body.mobile aside {
   aside {
     font-size: 8px;
   }
+}
+#pvp {
+  width: 100%;
+  margin-top: 0.4em;
+  padding: 0.42em;
+  font-size: 0.9em;
+  border: 1px solid #eeae70;
+  background: linear-gradient(#8a3935, #502029);
+  color: #fff3da;
+}
+#pvp:disabled { opacity: 0.6; }
+#law {
+  display: block;
+  margin-bottom: 0.3em;
+  color: #ffd18b;
 }

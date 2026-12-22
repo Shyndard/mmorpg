@@ -5,20 +5,25 @@ import { guildRank } from '../shared/social.js'
 import quests from '../config/quests.json' with { type: 'json' }
 import bosses from '../config/bosses.json' with { type: 'json' }
 import { activeQuest } from '../shared/rules.js'
-import { emptyGear } from '../shared/equipment.js'
+import rewards from '../config/rewards.json' with { type: 'json' }
+import { emptyGear, canWear, equipment } from '../shared/equipment.js'
 import { professions } from '../shared/professions.js'
 import { items } from '../shared/items.js'
 import { monsters, setLevel } from './data.js'
 
 export function newProfile() {
   return {
+    fishing: { total: 0, records: {}, useBait: false, last: null },
     gold: 25,
     bag: { bread: 1 },
     learned: [],
     quests: quests.map(() => 0),
     trades: Object.fromEntries(Object.keys(professions.trades).map((key) => [key, 0])),
     skills: Object.fromEntries(
-      Object.entries(professions.nodes).map(([key, nodes]) => [key, nodes.filter((node) => !node.xp).map((node) => node.id)]),
+      Object.entries(professions.nodes).map(([key, nodes]) => [
+        key,
+        nodes.filter((node) => !node.xp).map((node) => node.id),
+      ]),
     ),
     gear: emptyGear(),
     consumable: 'bread',
@@ -62,6 +67,14 @@ function unlockFamiliar(sim, p, key) {
   p.profile.familiars.push(key)
   notify(sim, p, 'Familier débloqué · ' + familiars.kinds[key].name)
 }
+function rollGear(p, mob) {
+  if (!mob.mega && !mob.boss && Math.random() >= rewards.equipmentChance[mob.tier]) return
+  const rare = mob.mega || mob.boss || Math.random() < rewards.rareChance[mob.tier]
+  const pool = (rare ? Object.keys(equipment.recipes) : equipment.basicStock).filter(
+    (id) => canWear(p.job, id) && !items[id].tier,
+  )
+  return pool[Math.floor(Math.random() * pool.length)]
+}
 export function rewardKill(sim, p, mob) {
   const stats = mob.mega ? { loot: 'star', gold: raid.gold, bonusChance: 0 } : monsters[mob.type],
     profile = p.profile
@@ -71,6 +84,8 @@ export function rewardKill(sim, p, mob) {
   const quantity = Math.random() < stats.bonusChance ? 2 : 1
   profile.gold += gold
   addItem(profile, stats.loot, quantity)
+  const drop = rollGear(p, mob)
+  if (drop) addItem(profile, drop, 1)
   if (mob.boss) addItem(profile, 'crown', 1)
   if (mob.boss) unlockFamiliar(sim, p, 'boss' + mob.type)
   if (mob.mega) unlockFamiliar(sim, p, 'vesper')
@@ -81,6 +96,7 @@ export function rewardKill(sim, p, mob) {
       quantity +
       ' × ' +
       items[stats.loot].name +
+      (drop ? ' · ' + items[drop].name : '') +
       (mob.boss ? ' · Couronne de givre' : '') +
       ' · +' +
       gold +

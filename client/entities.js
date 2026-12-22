@@ -1,3 +1,4 @@
+import { updateShoal } from './world/fishing.js'
 import * as T from 'three'
 import { resource, markBoss, updateResource, harvestHit } from './world/resources.js'
 import economy from '../config/economy.json' with { type: 'json' }
@@ -40,6 +41,7 @@ function resourceLabel(data) {
   return data.name + (trade === 'farm' ? ' · Moisson en cours' : trade === 'fish' ? ' · Pêche en cours' : trade === 'mine' ? ' · Extraction en cours' : ' · Coupe en cours')
 }
 function caption(data, party) {
+  if (data.kind === 'guard') return '⚔ ' + data.name
   if (data.kind === 'npc') return data.name + ' · ' + (economy.shops[data.id]?.name || '')
   if (data.kind === 'mob')
     return (data.mega ? '☠ ' : data.boss ? '♛ ' : '') + data.name + ' · Niv. ' + data.level
@@ -103,7 +105,7 @@ export function roster(scene, camera, controls, replaceFir) {
             ? '#ffd55b'
             : data.kind === 'mob'
               ? '#ffbf95'
-              : data.kind === 'npc' || data.kind === 'station'
+              : ['guard', 'npc', 'station'].includes(data.kind)
                 ? '#ffe593'
                 : data.kind === 'pet'
                   ? '#ffb0e0'
@@ -164,7 +166,8 @@ export function roster(scene, camera, controls, replaceFir) {
       if (obj.visible) {
         e.shade.position.set(loc.x, height(loc.x, loc.z) + 0.053, loc.z)
         if (e.kind === 'node') {
-          updateResource(e, dt, camera.position, controls.focus)
+          if (economy.fields[e.item]?.trade === 'fish') updateShoal(e, all, t, dt)
+          else updateResource(e, dt, camera.position, controls.focus)
         } else if (e.kind !== 'station') animate(obj, e, t, dt)
         if (e.boss) {
           obj.userData.wave.visible = !!e.wave
@@ -177,7 +180,7 @@ export function roster(scene, camera, controls, replaceFir) {
         }
       }
       if (e.kind === 'player') {
-        e.label.style.setProperty('--ink', e.gm ? '#ffe08a' : party.has(e.id) ? '#7dffb0' : '#96ebff')
+        e.label.style.setProperty('--ink', e.wanted ? '#ff7663' : e.gm ? '#ffe08a' : party.has(e.id) ? '#7dffb0' : '#96ebff')
         const guild = e.label.querySelector('small')
         if (e.guild && !guild) {
           const tag = document.createElement('small')
@@ -190,7 +193,7 @@ export function roster(scene, camera, controls, replaceFir) {
       const far =
         e.kind === 'mob'
           ? game.mobDistance
-          : e.kind === 'npc' || e.kind === 'station'
+          : ['guard', 'npc', 'station'].includes(e.kind)
             ? game.npcDistance
             : e.fir !== undefined
               ? 4
@@ -228,7 +231,7 @@ export function roster(scene, camera, controls, replaceFir) {
     if (target) {
       select.position.copy(target.obj.position)
       select.position.y = height(target.x, target.z) + 0.062
-      select.material.color.set(target.kind === 'mob' ? 0xff673a : 0x52eeec)
+      select.material.color.set(target.kind === 'mob' || p.auto === target.id ? 0xff673a : 0x52eeec)
       select.scale.setScalar(0.81 + 0.035 * Math.sin(t * 5))
     }
     for (const fx of effects) if (!fx(dt)) effects.delete(fx)
@@ -266,7 +269,7 @@ export function roster(scene, camera, controls, replaceFir) {
     return models.find((e) => e.obj === root)?.id
   }
   function event(m, me) {
-    if (m.op === 'woodHit' || m.op === 'cropHit') return harvestHit(all.get(m.target), m, scene, effects)
+    if (m.op === 'woodHit' || m.op === 'cropHit' || m.op === 'fishHit') return harvestHit(all.get(m.target), m, scene, effects)
     const e = all.get(m.op === 'hit' ? m.target : m.id)
     if (!e) return
     const base = e.obj.position.clone(),

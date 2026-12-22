@@ -5,9 +5,28 @@ import { contribute } from './social.js'
 import { unlocked, killXp } from '../shared/rules.js'
 import bosses from '../config/bosses.json' with { type: 'json' }
 import talents from '../config/talents.json' with { type: 'json' }
-import { height, move } from '../shared/world.js'
+import defense from '../config/defense.json' with { type: 'json' }
+import { inTown, height, move } from '../shared/world.js'
 import { act, classes, clearLine, distance, dt, experience, face, game, living, skills } from './data.js'
 import { rewardKill, grantXp } from './progression.js'
+
+// Only an explicit hostile target can opt an attack into PvP. Recheck
+// allegiance, protection and life at impact, including delayed casts.
+export function enemy(sim, p, id, pvp) {
+  const mob = sim.mobs.get(id)
+  if (mob) return mob.returning ? null : mob
+  const other = pvp && sim.players.get(id)
+  if (
+    !living(other) ||
+    other === p ||
+    other.god ||
+    other.protectedUntil > sim.time ||
+    (p.party && p.party === other.party) ||
+    (p.guild && p.guild === other.guild)
+  )
+    return null
+  return other
+}
 
 function ownerOf(sim, entity) {
   if (entity.kind === 'player') return entity
@@ -33,6 +52,8 @@ function reward(sim, mob) {
   for (const p of recipients) grantXp(sim, p, killXp(p.level, mob))
   for (const team of guilds) {
     contribute(sim, team, 'kill')
+    if (mob.type === 6 || mob.type === 7) contribute(sim, team, 'octopus')
+    if (mob.mega) contribute(sim, team, 'vesper')
     if (mob.boss) contribute(sim, team, 'boss')
     if (mob.level >= 5) contribute(sim, team, 'elite')
   }
@@ -40,17 +61,35 @@ function reward(sim, mob) {
 }
 
 export function hit(sim, source, target, base, skill = -1) {
+  if (source.instance || target?.instance) return
   if (!living(target) || !living(source) || target.kind === 'npc' || target.god) return
-  if (source.kind === target.kind) return
+  if (target.kind === 'guard') return
+  const pvp = source.kind === 'player' && target.kind === 'player'
+  if (pvp) {
+    if (!enemy(sim, source, target.id, true)) return
+    if (target.lastOpponent !== source.id || !target.recovery)
+      sim.clients.get(target.id)?.send({ op: 'log', text: source.name + ' vous attaque en JcJ !' })
+    target.lastOpponent = source.id
+    source.protectedUntil = 0
+    source.recovery = game.recoveryDelay
+    if (inTown(source.x, source.z) || inTown(target.x, target.z)) {
+      if (source.wantedUntil <= sim.time)
+        sim.clients
+          .get(source.id)
+          ?.send({ op: 'log', text: 'Agression à Fort-Givre ! La garde vous poursuit.' })
+      source.wantedUntil = sim.time + defense.wantedSeconds
+    }
+  } else if (source.kind === target.kind) return
   if (source.kind === 'player' && target.kind === 'pet') return
   if (source.kind === 'pet' && target.kind === 'player') return
   const attacker = ownerOf(sim, source)
   const victim = ownerOf(sim, target)
   const attackingPlayer = !!attacker && target.kind === 'mob'
-  const crit = !source.mega && Math.random() < (attacker?.crit ?? game.criticalChance)
+  const crit =
+    source.kind !== 'guard' && !source.mega && Math.random() < (attacker?.crit ?? game.criticalChance)
   if (victim) base *= 1 - (victim.armor || 0) * (target.kind === 'pet' ? 0.4 : 1)
   if (victim && victim.wardUntil > sim.time) base *= 1 - victim.ward
-  const scaling = attackingPlayer ? 1 + (attacker.level - 1) * experience.damagePerLevel : 1
+  const scaling = attackingPlayer || pvp ? 1 + (attacker.level - 1) * experience.damagePerLevel : 1
   if (source.kind === 'player' && skill >= 0) {
     const effects = [skills[source.job][skill]]
     for (const id of source.profile.learned) {
@@ -88,12 +127,19 @@ export function hit(sim, source, target, base, skill = -1) {
   if (!target.hp) {
     act(target, 'dead', 0)
     if (target.kind === 'mob') {
-      reward(sim, target)
+      if (source.kind === 'guard') target.participants.clear()
+      else reward(sim, target)
       target.wave = 0
       if (target.mega) target.pattern = null
       target.respawn = target.mega ? raid.respawn : target.boss ? bosses.respawn : game.respawnDelay
       for (const player of sim.players.values()) if (player.auto === target.id) player.auto = null
     } else if (target.kind === 'player') {
+      target.wantedUntil = 0
+      for (const player of sim.players.values()) {
+        if (player.auto === target.id) player.auto = null
+        if (player.charge?.id === target.id) player.charge = null
+        if (player.castTarget === target.id) player.cast = 0
+      }
       target.auto = target.charge = target.input = null
       target.cast = 0
       target.vy = 0
@@ -131,7 +177,10 @@ function restore(sim, p, ally, skill, index) {
     ally.ward = skill.ward
     ally.wardUntil = sim.time + skill.duration
   }
-  const amount = Math.min(ally.maxHp - ally.hp, Math.round(power * (1 + (p.level - 1) * experience.damagePerLevel)))
+  const amount = Math.min(
+    ally.maxHp - ally.hp,
+    Math.round(power * (1 + (p.level - 1) * experience.damagePerLevel)),
+  )
   if (amount <= 0) return
   ally.hp += amount
   p.resource = Math.min(p.maxResource, p.resource + refund)
@@ -151,10 +200,10 @@ function restore(sim, p, ally, skill, index) {
     }
 }
 
-function strike(sim, p, index, id) {
+function strike(sim, p, index, id, pvp) {
   const skill = skills[p.job][index]
-  const healing = skill.restore && (skill.area || !skill.damage || !sim.mobs.has(id))
-  const target = healing ? sim.players.get(id) : sim.mobs.get(id)
+  const healing = skill.restore && (skill.area || !skill.damage || (!pvp && !sim.mobs.has(id)))
+  const target = healing ? sim.players.get(id) : enemy(sim, p, id, pvp)
   if (!skill.area && !skill.sprint) {
     if (!reachable(p, target, skill.range)) return sim.error(p, 'Votre cible est hors de portée.')
     if (p !== target) face(p, target)
@@ -174,9 +223,13 @@ function strike(sim, p, index, id) {
   act(p, 'attack', game.attackDuration, index)
   if (healing) {
     for (const ally of skill.area ? sim.players.values() : [target])
-      if (reachable(p, ally, skill.range)) restore(sim, p, ally, skill, index)
+      if ((!skill.area || (p.auto !== ally.id && ally.auto !== p.id)) && reachable(p, ally, skill.range))
+        restore(sim, p, ally, skill, index)
   } else if (skill.area) {
-    for (const m of sim.mobs.values())
+    // Splash damage affects monsters and the designated opponent only.
+    const targets = [...sim.mobs.values()]
+    if (target?.kind === 'player') targets.push(target)
+    for (const m of targets)
       if (reachable(p, m, skill.range)) {
         if (skill.slow) {
           m.slow = skill.slow
@@ -186,7 +239,7 @@ function strike(sim, p, index, id) {
       }
   } else if (skill.sprint) {
     p.sprint = skill.duration
-    p.speed = game.speed * skill.sprint
+    p.speed = p.sprintSpeed = game.speed * skill.sprint
   } else if (skill.chargeSpeed) {
     p.charge = { id, index }
   } else {
@@ -198,7 +251,7 @@ function strike(sim, p, index, id) {
   }
 }
 
-export function useSkill(sim, p, index, id) {
+export function useSkill(sim, p, index, id, pvp = false) {
   if (!living(p) || !Number.isInteger(index)) return
   const skill = skills[p.job][index]
   if (!skill || p.cast || p.gcd || p.charge) return
@@ -208,9 +261,10 @@ export function useSkill(sim, p, index, id) {
   if (p.resource < skill.cost) return sim.error(p, classes[p.job].resource + ' insuffisante.')
   if (!skill.area && !skill.sprint) {
     if (skill.restore && id == null) id = p.id
-    const healing = skill.restore && sim.players.has(id)
-    const target = healing ? sim.players.get(id) : skill.damage ? sim.mobs.get(id) : null
-    if (!living(target)) return sim.error(p, skill.restore ? 'Sélectionnez un allié en vie.' : 'Sélectionnez un ennemi.')
+    const healing = skill.restore && (!skill.damage || !pvp) && sim.players.has(id)
+    const target = healing ? sim.players.get(id) : skill.damage ? enemy(sim, p, id, pvp) : null
+    if (!living(target))
+      return sim.error(p, skill.restore ? 'Sélectionnez un allié en vie.' : 'Sélectionnez un ennemi.')
     if (!reachable(p, target, skill.range)) return sim.error(p, 'Cible hors de portée ou à couvert.')
     if (!healing) p.auto = id
     if (p !== target) face(p, target)
@@ -221,13 +275,14 @@ export function useSkill(sim, p, index, id) {
   if (skill.cast) {
     p.cast = skill.cast
     p.castTarget = id
+    p.castPvp = pvp
     act(p, 'cast', skill.cast, index)
-  } else strike(sim, p, index, id)
+  } else strike(sim, p, index, id, pvp)
 }
 
 export function chargeStep(sim, p) {
   const { id, index } = p.charge
-  const m = sim.mobs.get(id),
+  const m = enemy(sim, p, id, true),
     skill = skills[p.job][index]
   if (!living(m) || m.returning) {
     p.charge = null
@@ -245,7 +300,7 @@ export function chargeStep(sim, p) {
   }
   if (distance(p, m) <= 1.62) {
     p.charge = null
-    if (clearLine(p, m)) {
+    if (reachable(p, m, 1.65)) {
       act(p, 'attack', game.attackDuration, index)
       hit(sim, p, m, skill.damage, index)
     }
@@ -255,11 +310,11 @@ export function chargeStep(sim, p) {
 export function combatTick(sim, p) {
   if (p.cast > 0) {
     p.cast = Math.max(0, p.cast - dt)
-    if (!p.cast) strike(sim, p, p.skill, p.castTarget)
+    if (!p.cast) strike(sim, p, p.skill, p.castTarget, p.castPvp)
     return
   }
   if (!p.auto || p.swing || p.action > 0 || p.charge) return
-  const m = sim.mobs.get(p.auto)
+  const m = enemy(sim, p, p.auto, true)
   if (!living(m) || m.returning || distance(p, m) > game.targetDistance) {
     p.auto = null
     return

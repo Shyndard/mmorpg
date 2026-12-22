@@ -12,14 +12,15 @@ import { $, line, toast, menu, initHUD, updateHUD, map } from './hud.js'
 import { mobile, mountMobile } from './mobile.js'
 import raid from '../config/raid.json' with { type: 'json' }
 import graphics from '../config/graphics.json' with { type: 'json' }
-import game from '../config/game.json' with { type: 'json' }
+import { nearestMob } from './targeting.js'
 import skills from '../config/skills.json' with { type: 'json' }
 
 const canvas = $('view')
-const preset = new URLSearchParams(location.search).get('quality')
+const requested = new URLSearchParams(location.search).get('quality')
+const preset = graphics.findIndex((profile, i) => requested === String(i) || requested === profile.name.toLowerCase())
 const gl = canvas.getContext('webgl2', {
   alpha: true,
-  antialias: preset !== '0',
+  antialias: graphics[preset]?.antialias ?? true,
   powerPreference: 'high-performance',
 })
 if (!gl) {
@@ -32,7 +33,7 @@ const software = hardware && /SwiftShader|llvmpipe/.test(gl.getParameter(hardwar
 const renderer = new T.WebGLRenderer({ canvas, context: gl, alpha: true })
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(54, innerWidth / innerHeight, 0.055, 1100)
-let quality = /^[012]$/.test(preset) ? Number(preset) : software || mobile ? 0 : 1,
+let quality = preset >= 0 ? preset : software || mobile ? 0 : 1,
   playing = false,
   hour = 16.95
 function resize() {
@@ -66,29 +67,31 @@ function select(key, right = false) {
     send({ op: 'auto', target: right ? target : null })
 }
 function next() {
-  const p = me()
-  const dist = (e) => Math.hypot(p.x - e.x, p.z - e.z)
-  const list = [...entities.all.values()]
-    .filter((e) => e.kind === 'mob' && e.hp && dist(e) < game.targetDistance)
-    .sort((a, b) => dist(a) - dist(b))
-  if (!list.length) {
-    toast('Aucun ennemi à proximité.')
-    return
-  }
-  select(list[(list.findIndex((e) => e.id === target) + 1) % list.length].id)
+  const nearest = nearestMob(me(), entities.all.values())
+  if (nearest) select(nearest.id)
+  else toast('Aucun monstre à proximité.')
 }
+function togglePvp() {
+  if ($('pvp').hidden || $('pvp').disabled) return
+  if (dialog || cutter.active || selected()?.kind !== 'player') return
+  const engage = me().auto !== target
+  send({ op: 'auto', target: engage ? target : null, pvp: engage })
+}
+$('pvp').onclick = togglePvp
 function skill(skill) {
   const p = me()
   if (!p || !p.hp || dialog || cutter.active) return
   if (!unlocked(book.profile.learned, skill)) return
   const spec = skills[p.job][skill]
-  if(spec.restore){
-    const ally=selected()?.kind==='player'?target:null
-    send({op:'skill',skill,target:spec.damage&&selected()?.kind==='mob'?target:ally})
+  const pvp = selected()?.kind === 'player' && p.auto === target
+  if (spec.restore) {
+    const damaging = spec.damage && (selected()?.kind === 'mob' || pvp)
+    const ally = !pvp && selected()?.kind === 'player' ? target : null
+    send({ op: 'skill', skill, target: damaging ? target : ally, pvp: !!damaging && pvp })
     return
   }
   if (!spec.area && !spec.sprint) {
-    if (!selected()?.hp || selected().kind !== 'mob') {
+    if (!selected()?.hp || (!pvp && selected().kind !== 'mob')) {
       toast('Sélectionnez un ennemi à portée.')
       return
     }
@@ -97,7 +100,7 @@ function skill(skill) {
       return
     }
   }
-  send({ op: 'skill', skill, target })
+  send({ op: 'skill', skill, target, pvp })
 }
 const say = $('say')
 const app = {
@@ -123,7 +126,10 @@ const app = {
   },
   book: (key) => book.toggle(key),
   interact: () => book.interact(),
-  ally: (key)=>{if(entities.all.has(key))select(key);else toast('Allié hors de portée.') },
+  ally: (key) => {
+    if (entities.all.has(key)) select(key)
+    else toast('Allié hors de portée.')
+  },
   stopMoving: () => controls.stop(),
   skill,
   consume: () => send({ op: 'action', action: 'use' }),
@@ -138,6 +144,7 @@ const app = {
     return me()
   },
   next,
+  togglePvp,
   rotate: creator.rotate,
   debug() {
     $('debug').hidden = !$('debug').hidden
@@ -216,8 +223,7 @@ async function initializeAuthentication() {
       (session.username !== null && typeof session.username !== 'string')
     )
       throw Error('Réponse d’authentification invalide.')
-    if (session.enabled && session.authenticated && session.username)
-      $('name').value = session.username
+    if (session.enabled && session.authenticated && session.username) $('name').value = session.username
     creatorForm.hidden = session.enabled && !session.authenticated
     panel.hidden = !session.enabled || session.authenticated
     logout.hidden = !session.enabled || !session.authenticated
@@ -303,15 +309,20 @@ function receive(msg) {
       }
       if (!p.hp && dialog !== 'dead') app.open('dead')
       if (p.hp && dialog === 'dead') app.open('')
-      if (target && (!selected()||(!selected().hp&&selected().kind!=='player'))) target = null
-      cutter.sync(msg.cut, ping, p.yaw)
+      if (target && (!selected() || (!selected().hp && selected().kind !== 'player'))) target = null
+      cutter.sync(msg.cut, ping, p)
       book.sync(msg)
       if (msg.allies) entities.setParty([id, ...msg.allies.map((ally) => ally.id)])
       else if (!book.allies.length) entities.setParty([id])
-      updateHUD(p, selected(), book.profile)
+      updateHUD(p, selected(), book.profile, book.allies)
       raidHud(p)
       break
     }
+    case 'houseChanged':
+      target = null
+      controls.stop()
+      if (dialog === 'book') app.open('')
+      break
     case 'shop':
       book.visit(msg.target)
       break
@@ -329,6 +340,7 @@ function receive(msg) {
     case 'impact':
     case 'eruption':
     case 'heal':
+    case 'fishHit':
     case 'cropHit':
     case 'woodHit':
     case 'fx':
@@ -375,7 +387,16 @@ function frame(now) {
     }
   }
   const day = illuminate(t, hour, camera, quality)
-  world.update(playing && p ? p.x : camera.position.x, playing && p ? p.z : camera.position.z, t, dt, day, quality)
+  world.update(
+    playing && p ? p.x : camera.position.x,
+    playing && p ? p.z : camera.position.z,
+    t,
+    dt,
+    day,
+    quality,
+    camera.position,
+    playing && p?.instance,
+  )
   renderer.render(scene, camera)
   if (software) {
     fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)

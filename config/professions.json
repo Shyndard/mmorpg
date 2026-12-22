@@ -14,7 +14,7 @@
     "fish": {
       "name": "Pêcheur",
       "station": "dock",
-      "hint": "Pêchez au bord du lac Frissonnant ou le long de la rivière."
+      "hint": "Depuis la berge, visez un banc de poissons et ferrez dans le jaune avec Espace."
     },
     "mine": {
       "name": "Mineur",
@@ -44,7 +44,7 @@
       { "id": 1, "name": "Pêche au lac", "xp": 4, "requires": [0], "unlock": "lakefish", "description": "Pêche les ombles du Lac Frissonnant." },
       { "id": 2, "name": "Grillade", "xp": 0, "requires": [0], "recipe": "grill", "description": "Grille un poisson pour restaurer des PV." },
       { "id": 3, "name": "Huile de poisson", "xp": 10, "requires": [1], "recipe": "oil", "description": "Extrait une huile qui rend de la ressource." },
-      { "id": 4, "name": "Appât nacré", "xp": 10, "requires": [1], "unlock": "pearl", "description": "Permet de ramasser les nacres laissées par les poulpes." },
+      { "id": 4, "name": "Nacrier", "xp": 10, "requires": [1], "description": "Double la fabrication des appâts au ponton." },
       { "id": 5, "name": "Festin marin", "xp": 18, "requires": [2, 3], "recipe": "chowder", "description": "Prépare une chaudrée revigorante." }
     ],
     "mine": [

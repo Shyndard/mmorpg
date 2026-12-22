@@ -1,7 +1,7 @@
 import { leaveTeams, socialAction, teamChat } from './social.js'
-import economy from '../config/economy.json' with {type:'json'}
-import raid from '../config/raid.json' with {type:'json'}
-import {awaken} from './raid.js'
+import economy from '../config/economy.json' with { type: 'json' }
+import raid from '../config/raid.json' with { type: 'json' }
+import { awaken } from './raid.js'
 import bosses from '../config/bosses.json' with { type: 'json' }
 import { chop, stepCut, endCut } from './woodcutting.js'
 import { action, gather, harvest } from './economy.js'
@@ -11,7 +11,9 @@ import { spawnPet, stepPet } from './familiars.js'
 import { height, npcs, sites, trees, canInteract, cityTree } from '../shared/world.js'
 import { game, server, spawns, races, classes, dt, distance, living, resetPlayer } from './data.js'
 import { player, creature, stepPlayer, stepMob } from './actors.js'
-import { useSkill } from './combat.js'
+import { createGuards, stepGuards } from './guards.js'
+import defense from '../config/defense.json' with { type: 'json' }
+import { useSkill, enemy } from './combat.js'
 import { replicate } from './replication.js'
 import { command } from './commands.js'
 import { displayName, gmAction, isGmAccount } from './gm.js'
@@ -47,8 +49,14 @@ export class Simulation {
     this.players = new Map()
     this.mobs = new Map()
     this.pets = new Map()
+    this.guards = createGuards()
     this.npcs = new Map()
-    this.stations=new Map(Object.entries(economy.stations).map(([id,s])=>[id,{...s,id,kind:'station',hp:1,maxHp:1,y:height(s.x,s.z)}]))
+    this.stations = new Map(
+      Object.entries(economy.stations).map(([id, s]) => [
+        id,
+        { ...s, id, kind: 'station', hp: 1, maxHp: 1, y: height(s.x, s.z) },
+      ]),
+    )
     this.lots = new Map()
     this.marketVersion = 0
     this.nodes = new Map(
@@ -197,7 +205,9 @@ export class Simulation {
       if (msg.op === 'join') this.join(c, msg)
       return
     }
-    if (p.cut && ['auto', 'action', 'skill', 'respawn', 'social'].includes(msg.op))
+    if (p.instance && ['auto', 'skill', 'gm'].includes(msg.op))
+      return this.error(p, 'Sortez de la maison pour faire cela.')
+    if (p.cut && ['house', 'auto', 'action', 'skill', 'respawn', 'social'].includes(msg.op))
       return this.error(p, 'Terminez la récolte ou annulez avec Échap.')
     switch (msg.op) {
       case 'social':
@@ -223,15 +233,19 @@ export class Simulation {
           if (!canInteract(p, n)) return this.error(p, 'Approchez-vous pour interagir.')
           c.send({ op: 'shop', target: n.id })
         }
-        const m = this.mobs.get(msg.target)
+        const m = enemy(this, p, msg.target, msg.pvp === true)
+        if (!m && msg.pvp === true) this.error(p, 'Cible protégée ou alliée.')
         p.auto = living(m) && distance(p, m) <= game.targetDistance ? m.id : null
         break
       }
       case 'skill':
-        useSkill(this, p, msg.skill, msg.target)
+        useSkill(this, p, msg.skill, msg.target, msg.pvp === true)
         break
       case 'respawn':
-        if (!living(p)) resetPlayer(p)
+        if (!living(p)) {
+          resetPlayer(p)
+          p.protectedUntil = this.time + defense.respawnProtection
+        }
         break
       case 'chat': {
         if (typeof msg.text !== 'string') return
@@ -241,6 +255,7 @@ export class Simulation {
           .slice(0, server.chatLength)
         if (!text) return
         const channel = /^\/([gp])\s+(.+)$/i.exec(text)
+        if (!channel && text.startsWith('/') && p.instance) return this.error(p, 'Sortez de la maison.')
         if (!channel && text.startsWith('/')) return command(this, c, p, text)
         if (this.time < c.chatTime) return this.error(p, 'Patientez avant d’envoyer un autre message.')
         c.chatTime = this.time + server.chatCooldown
@@ -256,8 +271,9 @@ export class Simulation {
     this.time += dt
     this.hour = (this.hour + (24 * dt) / game.daySeconds) % 24
     for (const p of this.players.values()) stepPlayer(this, p)
-    for (const pet of this.pets.values()) stepPet(this, pet)
+    for (const pet of this.pets.values()) if (!pet.instance) stepPet(this, pet)
     for (const m of this.mobs.values()) stepMob(this, m)
+    stepGuards(this)
     for (const p of this.players.values())
       if (p.cut) {
         const result = stepCut(this, p)

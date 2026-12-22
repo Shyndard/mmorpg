@@ -1,5 +1,6 @@
 [
-  {"name":"Faible","ratio":0.76,"far":130,"flakes":225,"shadows":false},
-  {"name":"Moyen","ratio":1.1,"far":200,"flakes":590,"shadows":false},
-  {"name":"Élevé","ratio":1.65,"far":285,"flakes":1000,"shadows":true}
+  {"name":"Faible","ratio":0.76,"far":130,"flakes":225,"shadows":false,"antialias":false,"lights":1,"treeDetail":49,"treeSilhouette":102},
+  {"name":"Moyen","ratio":1.1,"far":200,"flakes":590,"shadows":false,"antialias":true,"lights":2,"treeDetail":56,"treeSilhouette":111},
+  {"name":"Élevé","ratio":1.65,"far":285,"flakes":1000,"shadows":true,"antialias":true,"lights":3,"treeDetail":63,"treeSilhouette":120},
+  {"name":"Poulpovort","ratio":0.5,"far":80,"flakes":0,"shadows":false,"antialias":false,"lights":0,"treeDetail":0,"treeSilhouette":55}
 ]

@@ -43,7 +43,7 @@ test('All race and class combinations, ten slots, disconnect and reuse', () => {
   assert.equal(sim.players.size, server.maxPlayers)
 })
 
-test('Untrusted input, malformed data, no PvP, no remote commands', () => {
+test('Untrusted input, malformed data, no implicit PvP, no remote commands', () => {
   const sim = new Simulation()
   const a = join(sim),
     b = join(sim)
@@ -136,7 +136,8 @@ test('All active attackers receive XP, nearby spectator does not, level cap reac
     spectator = join(sim)
   a.send({ op: 'chat', text: '/god' })
   b.send({ op: 'chat', text: '/god' })
-  const m = sim.spawn(0, 0, 12)
+  for (const { p } of [a, b, spectator]) Object.assign(p, { z: 40, y: height(p.x, 40) })
+  const m = sim.spawn(0, 0, 42)
   for (const actor of [a, b]) actor.send({ op: 'skill', skill: 0, target: m.id })
   advance(sim, 1)
   assert.equal(m.hp, 0)
@@ -147,7 +148,7 @@ test('All active attackers receive XP, nearby spectator does not, level cap reac
   assert.equal(m.hp, m.maxHp)
   const original = a.p.maxHp
   for (let i = 0; i < 80 && (a.p.level < maxLevel || b.p.level < maxLevel); i++) {
-    const enemy = sim.spawn(4, 0, 12)
+    const enemy = sim.spawn(4, 0, 42)
     for (const actor of [a, b]) actor.send({ op: 'auto', target: enemy.id })
     for (let n = 0; n < 600 && enemy.hp > 0; n++) sim.tick()
     assert.equal(enemy.hp, 0)
@@ -163,7 +164,8 @@ test('All active attackers receive XP, nearby spectator does not, level cap reac
 test('Monster pursuit, player death and manual village respawn', () => {
   const sim = new Simulation()
   const a = join(sim, 1)
-  const m = sim.spawn(4, 0, 19)
+  Object.assign(a.p, { z: 40, y: height(0, 40) })
+  const m = sim.spawn(4, 0, 49)
   advance(sim, 1)
   assert(distance(m, m.origin) > 1)
   advance(sim, 9)
@@ -352,4 +354,136 @@ test('Continuous travel through the inn, ruins, bridge, forest and mine', () => 
     }
     assert(distance(target, p) <= 0.05, 'Stopped at ' + p.x + ', ' + p.z + ' en route to ' + x + ', ' + z)
   }
+})
+
+test('Guards pursue intruders around walls, give no loot and return to their own posts', () => {
+  const sim = new Simulation()
+  sim.mobs.clear()
+  const a = join(sim)
+  assert.equal(sim.guards.size, 4)
+  for (const g of sim.guards.values()) assert(!blocked(g.x, g.z))
+  const outside = sim.spawn(0, 0, 33)
+  outside.wander = 20
+  advance(sim, 1)
+  assert.equal(outside.hp, outside.maxHp)
+  outside.z = 31
+  const inside = sim.spawn(0, -10, -8)
+  inside.wander = 20
+  inside.participants.set(a.p.id, sim.time)
+  for (let n = 0; n < 10 / dt; n++) {
+    sim.tick()
+    for (const g of sim.guards.values()) assert(!blocked(g.x, g.z))
+  }
+  assert.equal(inside.hp + outside.hp, 0)
+  assert.equal(a.p.xp, 0)
+  assert.equal(a.p.profile.bag.fur, undefined)
+  for (const g of sim.guards.values()) assert(distance(g, g.home) <= 0.1)
+  assert(a.events.some((e) => e.op === 'hit' && e.from.startsWith('guard') && e.target === inside.id))
+})
+
+test('PvP in town mobilizes guards against the attacker only, then protects the respawn', () => {
+  const sim = new Simulation()
+  sim.mobs.clear()
+  const a = join(sim),
+    b = join(sim)
+  const attack = { op: 'auto', target: b.p.id, pvp: true }
+  a.send(attack)
+  sim.tick()
+  assert(b.p.hp < b.p.maxHp)
+  assert(a.p.wantedUntil > sim.time && !b.p.wantedUntil)
+  a.send({ op: 'auto', target: null })
+  const hp = b.p.hp
+  advance(sim, 6)
+  assert.equal(a.p.hp, 0)
+  assert(b.p.hp >= hp)
+  assert.equal(b.p.xp, 0)
+  assert(!b.events.some((e) => e.op === 'hit' && e.from.startsWith('guard') && e.target === b.p.id))
+  a.send({ op: 'respawn' })
+  b.send({ ...attack, target: a.p.id })
+  assert.equal(b.p.auto, null)
+  assert.equal(a.p.wantedUntil, 0)
+  assert(a.p.protectedUntil > sim.time)
+})
+
+test('PvP revalidates casts, team changes and slows, and area attacks spare bystanders', () => {
+  const sim = new Simulation()
+  sim.mobs.clear()
+  const mage = join(sim, 1),
+    enemy = join(sim),
+    other = join(sim)
+  const p = mage.p,
+    q = enemy.p
+  const spell = { op: 'skill', skill: 1, target: q.id, pvp: true }
+  p.profile.learned = [0, 1]
+  mage.send({ ...spell, target: p.id })
+  mage.send({ ...spell, target: 'guard0' })
+  assert(!p.cast)
+  for (const actor of [mage, enemy, other]) Object.assign(actor.p, { z: 40, y: height(actor.p.x, 40) })
+  mage.send(spell)
+  assert(p.cast > 0)
+  mage.send({ op: 'social', kind: 'party', action: 'create' })
+  mage.send({ op: 'social', kind: 'party', action: 'invite', target: q.id })
+  enemy.send({ op: 'social', kind: 'party', action: 'accept', target: p.id })
+  assert(p.party && p.party === q.party)
+  advance(sim, 0.6)
+  assert.equal(q.hp, q.maxHp)
+  assert.equal(p.auto, null)
+  enemy.send({ op: 'social', kind: 'party', action: 'leave' })
+  p.guild = q.guild = {}
+  mage.send({ op: 'auto', target: q.id, pvp: true })
+  assert.equal(p.auto, null)
+  p.guild = q.guild = null
+  mage.send({ ...spell, skill: 2 })
+  advance(sim, 0.7)
+  assert(q.hp < q.maxHp && q.speed < game.speed)
+  assert.equal(other.p.hp, other.p.maxHp)
+  assert.equal(p.wantedUntil, 0)
+  advance(sim, 3.2)
+  assert.equal(q.speed, game.speed)
+  q.hp = 1
+  mage.send({ op: 'auto', target: q.id, pvp: true })
+  sim.tick()
+  assert.equal(q.hp, 0)
+  assert.equal(p.auto, null)
+  assert.equal(p.xp, 0)
+  assert.equal(p.profile.gold, 25)
+})
+
+test('Priest spells heal by default and damage an explicitly marked PvP opponent', () => {
+  const sim = new Simulation()
+  sim.mobs.clear()
+  const a = join(sim, 3),
+    b = join(sim)
+  b.p.hp -= 60
+  b.p.recovery = 5
+  const spell = { op: 'skill', skill: 0, target: b.p.id }
+  const before = b.p.hp
+  a.send(spell)
+  advance(sim, 1.8)
+  const healed = b.p.hp
+  assert(healed > before && !a.p.wantedUntil)
+  a.send({ ...spell, pvp: true })
+  advance(sim, 0.6)
+  assert(b.p.hp < healed && a.p.wantedUntil > sim.time)
+})
+
+test('A charge cannot harm an ally or cross a wall, but reaches an exposed opponent', () => {
+  const sim = new Simulation()
+  sim.mobs.clear()
+  const a = join(sim),
+    b = join(sim)
+  a.p.profile.learned = [0]
+  const charge = { op: 'skill', skill: 1, target: b.p.id, pvp: true }
+  Object.assign(b.p, { x: 0, z: -5 })
+  a.send(charge)
+  assert(!a.p.charge)
+  b.p.z = 20
+  a.p.guild = b.p.guild = {}
+  a.send(charge)
+  assert(!a.p.charge)
+  a.p.guild = b.p.guild = null
+  a.send(charge)
+  assert(a.p.charge)
+  advance(sim, 0.3)
+  assert(!a.p.charge && b.p.hp < b.p.maxHp && a.p.z > 17)
 })

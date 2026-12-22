@@ -8,7 +8,9 @@ export function knownTrade(profile, trade) {
 }
 
 export function canLearnTrade(profile, trade, index) {
-  const node = professions.nodes[trade]?.[index]
+  if (typeof trade !== 'string' || !Object.hasOwn(professions.nodes, trade) || !Number.isInteger(index))
+    return false
+  const node = professions.nodes[trade][index]
   if (!node || knownTrade(profile, trade).includes(index)) return false
   if ((profile.trades[trade] || 0) < node.xp) return false
   return !node.requires || node.requires.some((id) => knownTrade(profile, trade).includes(id))

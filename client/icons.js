@@ -36,6 +36,7 @@ const drawings = {
   charge: '<path d="M4 13h28l25 19-25 19H4l24-19zM9 29h10l-6 6H2z"/>',
   spin: '<path d="M4 21Q19-1 48 13L46 6l12 20-25-3 8-4Q20 9 4 21ZM60 43Q45 65 16 51L18 58 6 38l25 3-8 4Q44 55 60 43Z"/><circle cx="32" cy="32" r="5"/>',
   fire: '<path d="M18 22 17 34Q8 49 32 58 60 47 47 25l-2 9Q42 16 25 5q9 21 0 25zM31 55q-10-9 4-20-2 9 4 12z" fill-rule="evenodd"/>',
+  fish: '<path fill-rule="evenodd" d="M17 32Q39 5 61 32Q39 59 17 32L3 46V18Zm26-4a4 4 0 1 0 8 0 4 4 0 1 0-8 0M25 21l4-10 12 6M25 43l4 10 12-6"/>',
   ice: '<path d="m7 57 12-29L53 5 43 40zM7 57l34-29L53 5M19 28h22l2 12"/>',
   flake:
     '<path stroke-width="4" d="M32 4v56M7 18l50 28M7 46l50-28M22 9l10 9 10-9M22 55l10-9 10 9M9 29l11-4-1-12m26 38-1-12 11-4M9 35l11 4-1 12m26-38-1 12 11 4" fill="none"/>',

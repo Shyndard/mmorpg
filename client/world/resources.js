@@ -1,3 +1,4 @@
+import { shoal } from './fishing.js'
 import * as T from 'three'
 import { Batch, beam, gold, wood } from './geometry.js'
 import { conifer } from './wilderness.js'
@@ -37,14 +38,7 @@ function build(item) {
     crop.tube(0, 0.78, 0, 0.22, 0.22, 0.08, gold)
     root.userData.height = 1.15
   } else if (item === 'fish' || item === 'lakefish') {
-    const tint = item === 'fish' ? 0x6eb7d8 : 0x3f8f78
-    base.tube(0, -0.04, 0, 1.15, 1.05, 0.08, 0x2d6f96, 12, 0.72)
-    for (let i = 0; i < 5; i++) {
-      const a = i * 1.25
-      crop.gem(Math.cos(a) * 0.38, 0.16, Math.sin(a) * 0.28, 0.08, 0.22, tint, 5)
-    }
-    crop.tube(0, 0.42, 0, 0.18, 0.18, 0.06, gold)
-    root.userData.height = 0.85
+    return shoal(item)
   } else {
     const rng = random(33)
     const herb = item === 'herb'
@@ -162,13 +156,15 @@ export function updateResource(e, dt, camera, focus) {
 const chip = new T.BoxGeometry(0.06, 0.035, 0.14)
 const timber = new T.MeshLambertMaterial({ color: 0xffb255 })
 const spark = new T.MeshBasicMaterial({ color: 0xffec84 })
+const spray = new T.MeshBasicMaterial({ color: 0xc3f7ff })
 const grain = new T.OctahedronGeometry(0.06)
 const wheat = new T.MeshLambertMaterial({ color: 0xffc42e })
 const rye = new T.MeshLambertMaterial({ color: 0x64bfff })
 export function harvestHit(node, msg, scene, effects) {
   if (!node?.obj.visible) return
-  const farm = msg.op === 'cropHit'
-  const color = farm ? (node.item === 'wheat' ? wheat : rye) : timber
+  const fishing = msg.op === 'fishHit'
+  const farm = msg.op === 'cropHit' || fishing
+  const color = fishing ? spray : farm ? (node.item === 'wheat' ? wheat : rye) : timber
   node.shake = 0.5
   node.shakeYaw = msg.yaw
   for (let i = 0; i < (msg.perfect ? 13 : 7); i++) {
@@ -179,8 +175,8 @@ export function harvestHit(node, msg, scene, effects) {
     const origin = node.obj.position.clone()
     origin.x -= Math.sin(msg.yaw) * 0.28
     origin.z -= Math.cos(msg.yaw) * 0.28
-    origin.y += 0.95
-    const speed = 1 + Math.random() * 2,
+    origin.y += fishing ? 0.15 : 0.95
+    const speed = fishing ? 0.6 + Math.random() : 1 + Math.random() * 2,
       up = 1 + Math.random() * 2
     let age = 0
     effects.add((dt) => {

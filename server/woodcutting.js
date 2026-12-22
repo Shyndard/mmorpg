@@ -1,4 +1,5 @@
-import {grade} from '../shared/harvest.js'
+import economy from '../config/economy.json' with { type: 'json' }
+import { grade } from '../shared/harvest.js'
 import rules from '../config/woodcutting.json' with { type: 'json' }
 import { canInteract, move, height, swimming } from '../shared/world.js'
 import { act, dt, face, distance, living } from './data.js'
@@ -8,9 +9,7 @@ export function beginCut(sim, p, node) {
   if (node.cutter)
     return sim.error(
       p,
-      node.tree
-        ? 'Un autre bûcheron coupe déjà cet arbre.'
-        : 'Cette ressource est déjà en cours de récolte.',
+      node.tree ? 'Un autre bûcheron coupe déjà cet arbre.' : 'Cette ressource est déjà en cours de récolte.',
     )
   if (((p.vy || p.jump) && !p.swim) || p.action)
     return sim.error(p, 'Posez les pieds au sol et attendez la fin de votre geste.')
@@ -25,7 +24,7 @@ export function endCut(sim, p, reason) {
   const node = sim.nodes.get(p.cut.target)
   node.cutter = null
   p.cut = null
-  if (living(p) && ['chop', 'reap', 'walk'].includes(p.anim)) act(p, 'idle', 0)
+  if (living(p) && ['chop', 'reap', 'walk', 'fish'].includes(p.anim)) act(p, 'idle', 0)
   if (reason) sim.error(p, reason)
 }
 
@@ -72,6 +71,14 @@ export function stepCut(sim, p) {
   }
   face(p, node)
   cut.elapsed += dt
+  const trade = economy.fields[node.item].trade
+  const fishing = trade === 'fish'
+  const chopping = node.tree || trade === 'mine'
+  if (fishing && cut.round < 0) {
+    act(p, 'fish', dt * 2)
+    if (cut.elapsed < rules.castTime) return
+    nextPass(cut)
+  }
   if (cut.round < 0) {
     // Step to tool range with the same collision checks as normal movement.
     const delta = distance(p, node) - (node.tree ? rules.reach : rules.cropReach)
@@ -92,7 +99,7 @@ export function stepCut(sim, p) {
     }
     nextPass(cut)
   }
-  act(p, node.tree || ['copper', 'ironore', 'shard'].includes(node.item) ? 'chop' : 'reap', dt * 2)
+  act(p, fishing ? 'fish' : chopping ? 'chop' : 'reap', dt * 2)
   if (cut.swing) {
     const elapsed = rules.swing - cut.swing
     if (elapsed < rules.impact && elapsed + dt >= rules.impact) {
@@ -100,7 +107,7 @@ export function stepCut(sim, p) {
       if (result === 'hit' || result === 'perfect')
         sim.emit(
           {
-            op: node.tree || ['copper', 'ironore', 'shard'].includes(node.item) ? 'woodHit' : 'cropHit',
+            op: fishing ? 'fishHit' : chopping ? 'woodHit' : 'cropHit',
             target: node.id,
             yaw: p.yaw,
             perfect: result === 'perfect',
@@ -113,13 +120,20 @@ export function stepCut(sim, p) {
   if (cut.elapsed < rules.sweep || cut.swing) return
   if (cut.results.length === cut.round) cut.results.push('miss')
   if (cut.results.length < rules.rounds) return nextPass(cut)
-  const score=grade(cut.results)
+  const score = grade(cut.results)
   endCut(sim, p)
   if (!score.quantity)
     return sim.error(
       p,
-      node.tree ? 'Le tronc résiste ! Relancez la récolte avec E.' : 'Moisson manquée ! Réessayez avec E.',
+      fishing
+        ? 'Le poisson s’échappe ! Relancez la ligne avec E.'
+        : trade === 'mine'
+          ? 'Le filon résiste !'
+          : node.tree
+            ? 'Le tronc résiste ! Relancez la récolte avec E.'
+            : 'Moisson manquée ! Réessayez avec E.',
     )
+  if (fishing) act(p, 'landFish', rules.fall)
   node.fallYaw = p.yaw
-  return {node,...score}
+  return { node, ...score }
 }

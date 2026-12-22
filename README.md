@@ -46,6 +46,12 @@ Le fournisseur doit autoriser les scopes `openid`, `profile` et `email`. Le nom 
 
 Depuis Fort-Givre, contournez la fontaine par la droite puis reprenez la route du nord. Les premières marmottes se trouvent à environ 45 m du départ. Le nord est en haut de la mini-carte. Les points rouges indiquent les ennemis, les points jaunes les habitants et les points turquoise les autres joueurs. Dans le lac et la rivière, le héros nage. Les truites givrées et les poulpes des brumes restent dans l’eau.
 
+**Garde de Fort-Givre.** Le contour bleu des deux cartes délimite la ville. Un garde surveille chacune des quatre routes. Dès qu’un monstre entre, le garde disponible le plus proche le poursuit, puis reprend son poste. Si la garde porte le coup fatal, personne ne reçoit de butin ni d’XP.
+
+**Combat entre joueurs.** Sélectionnez un autre héros puis appuyez sur **P** ou sur le bouton **JcJ** sous ses jauges. L’attaque automatique commence à portée. Utilisez vos compétences habituelles. Appuyez à nouveau sur **P** pour arrêter l’attaque automatique. Les membres de votre groupe ou guilde sont protégés. Les attaques de zone peuvent toucher votre adversaire désigné et les monstres alentour. Avec un prêtre, Lueur soigne par défaut et blesse l’adversaire désigné en JcJ.
+
+Si vous infligez des dégâts quand vous ou votre adversaire êtes en ville, la garde vous poursuit pendant 20 secondes après le dernier coup en ville. Riposter peut donc aussi attirer la garde. Une victoire en JcJ ne donne ni butin ni XP. Après le retour à Fort-Givre, vous bénéficiez de 8 secondes de protection contre les autres joueurs, sauf si vous attaquez un joueur.
+
 Pour combattre ensemble, ciblez la même créature, entrez à portée et attaquez tous les deux. Chaque participant vivant ayant infligé des dégâts durant les 16 dernières secondes dans un rayon de 40 m à la mort de la cible gagne la récompense complète. Le niveau 5 ouvre la compétence finale. Continuez ensuite jusqu’au niveau 10 en affrontant les sangliers, loups, gobelins et golems.
 
 Chaque victoire rapporte de l’or et un objet de l’espèce, parfois deux. Le butin est individuel et va dans le sac même au niveau maximal. Une marmotte rapporte 30 XP au niveau 1. Chaque niveau d’écart modifie l’XP de 15 % en faveur des combats difficiles. Les cinq mini-boss portent une couronne, rapportent trois fois plus d’XP et laissent une couronne revendable à Ilwen. À mi-vie, sortez du cercle rouge avant la fin des deux secondes d’incantation.
@@ -94,9 +100,11 @@ Si un membre obtient le butin d’un combat, ses alliés vivants à 15 m ou moin
 **Hall des aventuriers (U).** Repérez les fanions violets au sud-ouest de la place et parlez à Solveig avec E pour fonder gratuitement une guilde de dix membres au maximum. Vous pouvez accepter une invitation et consulter les contrats depuis toute la carte. Utilisez `/g message` pour le canal de guilde.
 
 - Le chef peut recruter, promouvoir des officiers, les rétrograder, exclure un membre et transmettre sa fonction. Les officiers peuvent recruter et valider les contrats au hall.
-- Six contrats collectifs couvrent le bois, les céréales, la cuisine, la chasse, les mini-boss et les créatures de niveau 5. Les contrats du rang atteint démarrent automatiquement. Chaque victoire compte une fois par guilde participante.
+- Treize contrats collectifs couvrent les récoltes, la pêche et les prises rares, l’artisanat, la forge, la cuisine et la chasse jusqu’aux poulpes et à Vesper. Les contrats du rang atteint démarrent automatiquement. Chaque victoire compte une fois par guilde participante.
 - Chaque contrat rapporte de l’or au coffre de guilde et de la renommée. Au rang Gardiens (40 points), le butin rapporte 1 or supplémentaire par victoire. Au rang Légendes (100 points), le bonus passe à 2 or.
-- Avec le coffre, la guilde peut acheter une maison au nord-est de Fort-Givre pour 80 or. Elle peut ensuite ouvrir jusqu’à dix chambres à 25 or, un coffre par chambre à 15 or et jusqu’à trois réserves communes à 20 or. Le chef ou un officier attribue chaque chambre. Le dépôt et le retrait se font à l’intérieur de la maison.
+- Dans **U → Trésorerie**, chaque membre peut donner de l’or. Les marchands versent aussi à la guilde 15 % du montant de chaque vente au PNJ, arrondis à l’entier inférieur avec un minimum de 1 or. Le vendeur garde la totalité du prix. Les enchères entre joueurs sont exclues.
+- Dans **U → Maison**, le chef ou un officier peut acheter jusqu’à trois maisons à 45 or chacune. Choisissez **Voir la carte** pour centrer le plan sur le portail rose ⌂, au sud-est de la place, vers (18, 14). Rejoignez les deux bannières puis appuyez sur **E** et choisissez **Entrer**. Une poursuite ou un combat en cours bloque l’entrée.
+- Chaque instance a sa propre réserve commune de 12 emplacements. À l’intérieur, **E** donne accès aux coffres et au bouton **Sortir**. Pour 20 or par extension, la réserve passe à 24 puis 36 emplacements. Le chef ou un officier peut acheter et attribuer jusqu’à dix chambres par maison à 25 or chacune. Un coffre de chambre coûte 15 or. Le titulaire, le chef et les officiers peuvent y accéder. Videz le coffre avant de réattribuer la chambre.
 - Votre départ ou votre déconnexion libère votre place. Si le chef part, un officier ou le premier membre restant prend la relève. Le dernier départ dissout le groupe ou la guilde et efface sa progression.
 - Le nom de guilde s’affiche sous le nom du joueur. Le chat préfixe chaque message par `[Chat]`, `[Groupe]` ou `[Guilde]`.
 
@@ -116,13 +124,23 @@ Les quatre métiers se pratiquent avec le même héros : bûcheron, paysan, pêc
 | Veilleur, route du nord | Achetez ou revendez du duvet, des défenses et des rouages. |
 | Ilwen, au nord-ouest de la fontaine | Commerce de cristaux et de runes, rachat des couronnes et hôtel des ventes entre joueurs. |
 
-**Équipement (K).** Cinq emplacements : tête, torse, jambes, pieds et arme. L’arme doit convenir à la classe : épée ou hache pour le guerrier, baguette, bâton ou sceptre pour le mage, dague pour le voleur, masse, bâton ou sceptre pour le prêtre. Chaque pièce ajoute des statistiques.
+**Équipement (K).** Cinq emplacements : tête, torse, jambes, pieds et arme. L’arme doit convenir à la classe : épée ou hache pour le guerrier, baguette, bâton ou sceptre pour le mage, dague pour le voleur, masse, bâton ou sceptre pour le prêtre. L’onglet Tenue compare les pièces du sac à celles que vous portez. Panoplies indique les bonus de deux et quatre pièces.
 
-**Familier (F).** Un poulpe nommé Boule vous accompagne dès le départ. Vaincre un mini-boss ou Vesper débloque son familier. Invoquez ou révoquez le compagnon, changez de familier débloqué, puis activez ou désactivez ses tâches. L’attaque du monstre que vous visez est active par défaut. La récolte des ressources est désactivée. La garde s’active une fois apprise. Vous pouvez le renommer et lui apprendre à mordre, cueillir et garder. Il n’apparaît sur la carte que pour son propriétaire. S’il tombe, ramenez-le chez Joël.
+**Butin et forge.** Les monstres ordinaires peuvent lâcher une pièce adaptée à votre classe en plus de l’or et des matériaux. Cette chance passe de 12 % en lisière à 30 % dans la zone la plus dangereuse. Les mini-boss et Vesper garantissent une pièce rare. À l’enclume, recyclez des pièces du sac en fragments. Au rang 4 de mineur, combinez une arme rare, quatre fragments et une étoile pour forger l’une des quatre armes légendaires. Les ateliers acceptent jusqu’à 100 fabrications par lot si vous avez les ingrédients.
+
+**Familier (F).** Boule, un poulpe dans une sphère d’eau, vous accompagne dès le départ. Le Poulpe impérial du lac se reconnaît à sa couronne. Il prépare sa frappe puis esquive. Vaincre un mini-boss ou Vesper débloque son familier. Invoquez ou révoquez le compagnon, changez de familier débloqué, puis activez ou désactivez ses tâches. L’attaque du monstre que vous visez est active par défaut. La récolte des ressources est désactivée. La garde s’active une fois apprise. Vous pouvez le renommer et lui apprendre à mordre, cueillir et garder. Il n’apparaît sur la carte que pour son propriétaire. S’il tombe, ramenez-le chez Joël.
 
 **Maître du jeu.** Connectez-vous avec le compte Authentik `akadmin`. Le pseudonyme en jeu peut être modifié. Ce héros porte un nom précédé de ✦ et des particules dorées. Pour ouvrir le panneau réservé, appuyez sur Échap puis choisissez **Maître du jeu**. Le panneau permet d’annoncer un message, de régler l’heure, de soigner tout le monde, de placer tous les héros connectés au niveau 10, d’activer l’invincibilité, de faire apparaître une créature, de se téléporter, d’amener ou d’exclure un joueur. Le passage au niveau maximum remet l’expérience à zéro et restaure la vie. Le serveur refuse ces actions aux autres joueurs. Sans Authentik, personne n’est maître du jeu.
 
 **Couper, moissonner, pêcher ou miner.** Appuyez sur E près d’une ressource. Le curseur traverse la jauge trois fois. À chaque passage, appuyez une fois sur Espace ou E. Visez le vert pour réussir et le centre doré pour un geste parfait.
+
+**Pêche depuis la berge.** Repérez les bancs de truites dans la rivière à l’est ou les ombles au lac. Sur la carte agrandie, repérez le signe ≈ en zoomant. Approchez à 6 m ou moins puis appuyez sur E pour lancer la ligne. Le flotteur plonge quand le poisson mord. Ferrez avec Espace au centre de la jauge. Le ponton près du pont permet de transformer vos prises.
+
+**Collection de poissons (L).** Chaque pêche réussie inscrit un poisson mesuré dans le carnet, en plus des ressources de cuisine. Découvrez six espèces en rivière et six au lac. Apprenez Pêche au lac dans M → Pêcheur → Talents dès 4 XP. Les fiches indiquent le milieu, les horaires, la rareté, votre record de taille et les trophées de chaque espèce. Le jour va de 6 h à 18 h. La perche solaire mord le jour et l’anguille spectrale la nuit.
+
+- Activez les appâts dans le carnet. Achetez-les à Alma ou fabriquez-les au ponton avec du blé. Les ferrages jaunes et les appâts favorisent les espèces rares, épiques et légendaires. Un échec conserve l’appât.
+- Une prise d’au moins 90 % de la taille maximale rapporte un appât. Dès la rareté inhabituelle, vous obtenez aussi un spécimen à vendre à Alma ou aux enchères.
+- Les paliers de 3, 6, 9 et 12 espèces donnent respectivement quatre appâts, trois perles, deux alliages et une étoile. Le carnet reste lié à la session du personnage.
 
 Tous les gestes ratés font échouer la récolte. Une ou deux réussites donnent une unité. Trois verts n’ajoutent aucun bonus. Un mélange avec du jaune ajoute une unité. Trois jaunes ajoutent trois unités.
 
@@ -143,19 +161,24 @@ L’auberge est à l’ouest de la place, au point (-10, -8). Son entrée donne 
 | Orienter le héros | Glisser avec le bouton droit |
 | Avancer à la souris | Maintenir les deux boutons |
 | Zoom | Molette |
-| Cibler ou passer à l’ennemi suivant | Clic gauche ou Tab |
+| Sélectionner une cible | Clic gauche |
+| Cibler le monstre vivant le plus proche à 34 m ou moins | Tab |
+| Attaquer le joueur ciblé ou arrêter l’attaque automatique | P ou bouton JcJ |
 | Attaquer, parler ou récolter | Clic droit |
 | Parler ou récolter à proximité | E |
 | Inventaire, équipement, quêtes, talents, métiers, familier | I, K, J, T, M, F |
+| Collection de poissons | L |
 | Groupe, guilde, carte du monde | G, U, C |
 | Compétences, consommable | 1, 2, 3, 4, 5 ou icônes de la barre |
 | Ouvrir le chat puis envoyer | Entrée |
 | Fermer, annuler le ciblage, ouvrir le menu | Échap |
 | Mesures de rendu et de réseau | F3 |
 
-Le menu permet de régler les graphismes et de retrouver les commandes. Ouvrez [le profil faible](http://localhost:3000/?quality=0) pour démarrer avec une résolution réduite et sans anticrénelage. Les profils 1 et 2 activent respectivement les réglages moyen et élevé. Le menu laisse la partie en cours.
+Le journal, les boutiques, les ateliers, la carte et les menus système utilisent une fenêtre de mêmes dimensions. Les rubriques sont à gauche sur grand écran et en haut sur petit écran. Le menu permet de régler les graphismes et de retrouver les commandes. Ouvrez [le profil faible](http://localhost:3000/?quality=0) pour démarrer avec une résolution réduite et sans anticrénelage. Les profils 1 et 2 activent respectivement les réglages moyen et élevé. Le menu laisse la partie en cours.
 
-Sur un téléphone ou une tablette, un joystick et des boutons remplacent le clavier pour le déplacement, le saut, l’interaction, le ciblage, les compétences et le consommable. Le profil graphique faible s’active alors automatiquement. Un ordinateur avec souris ou pavé tactile conserve le chat et les commandes habituelles, y compris Firefox sous Windows. Dans l’eau, le héros nage. Le bâtiment où vous entrez devient transparent, pour laisser voir l’intérieur et la caméra; les autres maisons restent opaques. Les monstres et habitants trop éloignés ne sont pas affichés.
+**Poulpovort** est le profil le plus léger, accessible par Échap → Graphismes. Il réduit la résolution 3D à 50 % sur chaque axe, limite la vue à 80 m et simplifie la végétation. Il coupe les flocons, les ombres dynamiques et les lumières ponctuelles. Pour désactiver aussi l’anticrénelage dès la création du contexte WebGL, ouvrez [Poulpovort](http://localhost:3000/?quality=poulpovort) avant de rejoindre la partie.
+
+Sur un téléphone ou une tablette, un joystick et des boutons remplacent le clavier pour le déplacement, le saut, l’interaction, le ciblage, les compétences et le consommable. Le profil graphique faible s’active alors automatiquement. Un ordinateur avec souris ou pavé tactile conserve le chat et les commandes habituelles, y compris Firefox sous Windows. Dans l’eau, le héros nage. Les bâtiments ordinaires deviennent transparents à l’intérieur. En maison de guilde, seuls les murs du côté de la caméra s’effacent. Les monstres et habitants trop éloignés ne sont pas affichés.
 
 ## Outils de développement
 

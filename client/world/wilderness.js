@@ -222,15 +222,16 @@ export function wilderness(ctx, mat, shadowMat) {
     ch.ready = true
   }
   return (x, z, quality) => {
+    const { far, treeDetail, treeSilhouette } = graphics[quality]
     let count = 0
     for (const ch of chunks.values()) {
       const dist = Math.hypot(ch.x + 32 - x, ch.z + 32 - z)
-      ch.group.visible = dist < graphics[quality].far + 47
+      ch.group.visible = dist < far + 47
       if (!ch.group.visible) continue
       if (!ch.ready) setup(ch)
       count++
-      const near = dist < 49 + quality * 7
-      if (ch.firs) ch.firs.geometry = near ? tree : dist > 102 + quality * 9 ? silhouette : farTree
+      const near = dist < treeDetail
+      if (ch.firs) ch.firs.geometry = near ? tree : dist > treeSilhouette ? silhouette : farTree
       ch.group.children[ch.group.children.length - 1].visible = near
     }
     return count

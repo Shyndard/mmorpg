@@ -3,10 +3,10 @@ import { element, button, row } from './ui.js'
 import classes from '../config/classes.json' with { type: 'json' }
 import rules from '../config/social.json' with { type: 'json' }
 import { guildRank } from '../shared/social.js'
-import { npcs, canInteract, houseAt } from '../shared/world.js'
+import { npcs, canInteract, atGuildDoor } from '../shared/world.js'
 import { items } from '../shared/items.js'
 
-export function partyFrames(allies,select) {
+export function partyFrames(allies, select) {
   const parent = $('allies')
   while (parent.children.length > allies.length) parent.lastChild.remove()
   allies.forEach((a, i) => {
@@ -23,12 +23,12 @@ export function partyFrames(allies,select) {
         element(bar, 'small')
       }
     }
-    box.onclick=()=>select(a.id)
-    box.title='Cibler '+a.name
+    box.onclick = () => select(a.id)
+    box.title = 'Cibler ' + a.name
     box.querySelector('strong').textContent = classes[a.job].name + ' · Niv. ' + a.level + ' · ' + a.name
     box.classList.toggle('fallen', !a.hp)
     const bars = box.querySelectorAll('.bar')
-    bars[1].style.setProperty('--bar', ['#d4523f', '#307ac6', '#d7ad31','#307ac6'][a.job])
+    bars[1].style.setProperty('--bar', ['#d4523f', '#307ac6', '#d7ad31', '#307ac6'][a.job])
     for (const [j, label, value, max] of [
       [0, 'PV', a.hp, a.maxHp],
       [1, resource, a.resource, a.maxResource],
@@ -39,29 +39,129 @@ export function partyFrames(allies,select) {
   })
 }
 
-function housePage(content, team, p, send, manager, rank, info, profile) {
-  const house = (action, data = {}) => send({ op: 'house', action, ...data })
-  const inside = houseAt(p.x, p.z) >= 0 && Math.hypot(p.x - rules.house.x, p.z - rules.house.z) <= 8
-  const named = (id) => info.players.find((m) => m.id === id)?.name || id
+function treasury(content, team, send, profile) {
+  row(
+    content,
+    'scales',
+    'Fonds disponibles · ' + team.gold + ' or',
+    'Dons reçus ' + team.donations + ' or · Commissions ' + team.commissions + ' or',
+  )
   element(
     content,
     'p',
-    'La maison de guilde se trouve au nord-est de Fort-Givre. Les améliorations se paient avec le coffre (' +
-      (team.gold || 0) +
-      ' or). Entrez dans le bâtiment pour utiliser les coffres.',
-    'greeting',
+    'Les marchands versent à la guilde ' +
+      Math.round(rules.salesShare * 100) +
+      ' % de chaque vente, arrondis à l’or inférieur avec un minimum de 1 or. Votre prix de vente reste entier.',
+    'guide',
   )
-  if (!team.house) {
+  const form = element(content, 'form')
+  const input = element(element(form, 'label', 'Don en or'), 'input')
+  Object.assign(input, {
+    type: 'number',
+    min: 1,
+    max: profile.gold,
+    step: 1,
+    value: Math.min(profile.gold, 5),
+    required: true,
+  })
+  element(form, 'button', 'Verser au coffre').disabled = !profile.gold
+  element(content, 'p', 'Don définitif. Les fonds servent à acheter les maisons et leurs améliorations.')
+  form.onsubmit = (e) => {
+    e.preventDefault()
+    send({ op: 'house', action: 'donate', quantity: input.valueAsNumber })
+  }
+}
+
+function housePage(content, guild, p, send, manager, info, profile, show, choose) {
+  const index = p.homeIndex
+  const house = (action, data = {}) => send({ op: 'house', action, index, ...data })
+  if (!p.instance) {
+    element(
+      content,
+      'h3',
+      'Maisons · ' +
+        guild.homes.length +
+        ' / ' +
+        rules.upgrades.house.max +
+        ' · Coffre ' +
+        guild.gold +
+        ' or',
+    )
+    const { door } = rules.house
+    const here = atGuildDoor(p)
+    const box = row(
+      content,
+      'guild',
+      'Portail des guildes · ' + Math.round(Math.hypot(p.x - door.x, p.z - door.z)) + ' m',
+      here
+        ? 'Choisissez votre maison pour entrer.'
+        : 'Au sud-est de la place, suivez le symbole ⌂ rose. Appuyez sur E sous les bannières.',
+    )
+    button(box, 'Voir la carte', () => show('c', null, door))
+    guild.homes.forEach((home, i) => {
+      const line = row(
+        content,
+        'ward',
+        'Maison ' + (i + 1),
+        home.rooms.length + ' chambre(s) · ' + home.stashes * rules.house.slots + ' emplacements communs',
+      )
+      button(line, 'Entrer', () => house('enter', { index: i }), here)
+    })
     const spec = rules.upgrades.house
-    const box = row(content, 'guild', spec.name, spec.cost + ' or · Rang ' + spec.rank)
-    if (manager) button(box, 'Acheter', () => house('buy', { upgrade: 'house' }), rank >= spec.rank && team.gold >= spec.cost)
+    if (guild.homes.length < spec.max) {
+      const next = row(
+        content,
+        'guild',
+        'Maison ' + (guild.homes.length + 1) + ' · ' + spec.cost + ' or',
+        'Maison privée de guilde et réserve commune incluse.',
+      )
+      if (manager)
+        button(
+          next,
+          'Acheter',
+          () => house('buy', { upgrade: 'house', index: guild.homes.length }),
+          guild.gold >= spec.cost,
+        )
+      if (guild.gold < spec.cost)
+        element(
+          content,
+          'p',
+          'Il manque ' + (spec.cost - guild.gold) + ' or. Les membres peuvent contribuer dans Trésorerie.',
+        )
+    }
     return
   }
+  const team = guild.homes[index]
+  const header = row(
+    content,
+    'guild',
+    'Maison ' + (index + 1),
+    'Seuls les membres de votre guilde peuvent entrer.',
+  )
+  button(header, 'Sortir', () => house('exit'))
+  if (choose('rooms', { common: 'Réserve', personal: 'Chambres' }) === 'common') {
+    const capacity = team.stashes * rules.house.slots
+    element(content, 'h3', 'Réserve commune · ' + Object.keys(team.stash).length + ' / ' + capacity)
+    storage(content, profile, team.stash, house)
+    const spec = rules.upgrades.stash
+    if (manager && team.stashes < spec.max)
+      button(
+        content,
+        'Agrandir · ' + spec.cost + ' or',
+        () => house('buy', { upgrade: 'stash' }),
+        guild.gold >= spec.cost,
+      )
+    return
+  }
+  const named = (id) => info.players.find((m) => m.id === id)?.name || id
   if (manager) {
     const room = rules.upgrades.room
-    button(content, 'Acheter une chambre · ' + room.cost + ' or', () => house('buy', { upgrade: 'room' }), team.rooms.length < room.max && team.gold >= room.cost)
-    const stash = rules.upgrades.stash
-    button(content, 'Ajouter une réserve · ' + stash.cost + ' or', () => house('buy', { upgrade: 'stash' }), team.stashes < stash.max && team.gold >= stash.cost)
+    button(
+      content,
+      'Acheter une chambre · ' + room.cost + ' or',
+      () => house('buy', { upgrade: 'room' }),
+      team.rooms.length < room.max && guild.gold >= room.cost,
+    )
   }
   element(content, 'h3', 'Chambres · ' + team.rooms.length)
   team.rooms.forEach((slot, index) => {
@@ -72,42 +172,56 @@ function housePage(content, team, p, send, manager, rank, info, profile) {
       (slot.owner ? named(slot.owner) : 'Libre') + (slot.chest ? ' · Coffre' : ''),
     )
     if (manager && !slot.chest)
-      button(box, 'Coffre · ' + rules.upgrades.roomStorage.cost + ' or', () => house('buy', { upgrade: 'roomStorage', room: index }))
+      button(box, 'Coffre · ' + rules.upgrades.roomStorage.cost + ' or', () =>
+        house('buy', { upgrade: 'roomStorage', room: index }),
+      )
     if (manager) {
       const select = element(box, 'select')
       select.ariaLabel = 'Attribuer la chambre ' + (index + 1)
       select.add(new Option('Libre', ''))
-      for (const member of team.members) select.add(new Option(named(member.id), member.id))
+      for (const member of guild.members) select.add(new Option(named(member.id), member.id))
       select.value = slot.owner || ''
       select.onchange = () => house('assign', { room: index, target: select.value || null })
     }
-    if (slot.chest && inside && (slot.owner === p.id || manager)) storage(content, profile, slot.bag, house, index)
+    if (slot.chest && (slot.owner === p.id || manager)) storage(content, profile, slot.bag, house, index)
   })
-  if (team.stashes) {
-    element(content, 'h3', 'Réserves communes · ' + team.stashes)
-    if (inside) storage(content, profile, team.stash || {}, house)
-    else element(content, 'p', 'Entrez dans la maison pour ouvrir les réserves.')
-  }
 }
 function storage(content, profile, bag, house, room) {
   const stash = room === undefined
   for (const [item, count] of Object.entries(bag || {})) {
     const box = row(content, items[item]?.icon || 'bag', items[item].name + ' × ' + count, 'Stockage')
-    button(box, 'Retirer', () => house(stash ? 'withdrawStash' : 'withdraw', { item, quantity: 1, room }))
+    const take = (quantity) => house(stash ? 'withdrawStash' : 'withdraw', { item, quantity, room })
+    button(box, 'Retirer', () => take(1))
+    if (count > 1) button(box, 'Tout retirer', () => take(count))
   }
   const held = Object.keys(profile?.bag || {})
   if (!held.length) return
   const form = element(content, 'form')
   const select = element(form, 'select')
-  for (const item of held) select.add(new Option(items[item].name, item))
+  select.ariaLabel = 'Objet à déposer'
+  for (const item of held) select.add(new Option(items[item].name + ' × ' + profile.bag[item], item))
+  const number = element(form, 'input')
+  Object.assign(number, {
+    type: 'number',
+    min: 1,
+    value: 1,
+    step: 1,
+    required: true,
+    ariaLabel: 'Quantité à déposer',
+  })
+  select.onchange = () => {
+    number.max = profile.bag[select.value]
+    number.value = 1
+  }
+  select.onchange()
   element(form, 'button', 'Déposer')
   form.onsubmit = (e) => {
     e.preventDefault()
-    house(stash ? 'depositStash' : 'deposit', { item: select.value, quantity: 1, room })
+    house(stash ? 'depositStash' : 'deposit', { item: select.value, quantity: number.valueAsNumber, room })
   }
 }
 
-export function teamPage(content, kind, info, p, all, send, show, section, profile) {
+export function teamPage(content, kind, info, p, all, send, show, section, profile, choose) {
   const guild = kind === 'guild',
     team = info[kind],
     invite = info[kind + 'Invite']
@@ -148,7 +262,7 @@ export function teamPage(content, kind, info, p, all, send, show, section, profi
     element(
       content,
       'p',
-        'Accomplissez des contrats ensemble pour remplir le coffre de guilde et gagner de la renommée. Vous pouvez accepter une invitation où que vous soyez.',
+      'Accomplissez des contrats ensemble pour remplir le coffre de guilde et gagner de la renommée. Vous pouvez accepter une invitation où que vous soyez.',
     )
     if (here) {
       const form = element(content, 'form')
@@ -165,44 +279,48 @@ export function teamPage(content, kind, info, p, all, send, show, section, profi
         e.preventDefault()
         act('create', { name: input.value })
       }
-    } else button(content, 'Situer le hall', () => show('c'))
+    } else button(content, 'Situer le hall', () => show('c', null, hall))
   }
   if (guild && team) {
     const rank = guildRank(team.renown),
       reward = rules.ranks[rank - 1],
       next = rules.ranks[rank]
-    const banner = row(
-      content,
-      'guild',
-      team.name + ' · ' + reward.name,
-      'Rang ' +
-        rank +
-        ' · ' +
-        team.renown +
-        (next ? ' / ' + next.renown : '') +
-        ' de renommée · ' +
-        (reward.gold ? '+' + reward.gold + ' or par victoire' : 'Prochain rang · +1 or par victoire') +
-        ' · Coffre ' +
-        (team.gold || 0) +
-        ' or',
-    )
-    banner.classList.add('guildBanner')
-    if (next) {
-      const meter = element(banner.querySelector('.copy'), 'progress')
-      meter.max = next.renown
-      meter.value = team.renown
-    }
     const switcher = element(content, 'div', '', 'switcher')
+    if (section === 'u' || section === 'contracts') {
+      const banner = row(
+        content,
+        'guild',
+        team.name + ' · ' + reward.name,
+        'Rang ' +
+          rank +
+          ' · ' +
+          team.renown +
+          (next ? ' / ' + next.renown : '') +
+          ' de renommée · ' +
+          (reward.gold ? '+' + reward.gold + ' or par victoire' : 'Prochain rang · +1 or par victoire') +
+          ' · Coffre ' +
+          (team.gold || 0) +
+          ' or',
+      )
+      banner.classList.add('guildBanner')
+      if (next) {
+        const meter = element(banner.querySelector('.copy'), 'progress')
+        meter.max = next.renown
+        meter.value = team.renown
+      }
+    }
     for (const [key, text] of [
       ['u', 'Membres'],
       ['contracts', 'Contrats'],
+      ['treasury', 'Trésorerie'],
       ['home', 'Maison'],
     ]) {
       const tab = button(switcher, text, () => show(key))
       tab.setAttribute('aria-pressed', String(section === key))
     }
+    if (section === 'treasury') return treasury(content, team, send, profile)
     if (section === 'home') {
-      housePage(content, team, p, send, manager, rank, info, profile)
+      housePage(content, team, p, send, manager, info, profile, show, choose)
       return
     }
     if (section === 'contracts') {
@@ -212,10 +330,14 @@ export function teamPage(content, kind, info, p, all, send, show, section, profi
         hint + '. Le chef ou un officier peut y valider les contrats. L’or rejoint le coffre de guilde.',
         'guide',
       )
+      const view = choose('contracts', { open: 'En cours', locked: 'À débloquer', done: 'Terminés' })
+      let shown = 0
       rules.contracts.forEach((q, index) => {
         const count = team.counts[index],
           done = count === -1,
           locked = rank < q.rank
+        if (view !== (done ? 'done' : locked ? 'locked' : 'open')) return
+        shown++
         const box = row(
           content,
           done ? 'crown' : 'book',
@@ -237,6 +359,7 @@ export function teamPage(content, kind, info, p, all, send, show, section, profi
         element(copy, 'small', q.gold + ' or · +' + q.renown + ' de renommée')
         if (count === q.count && manager) button(box, 'Valider', () => act('claim', { index }), here)
       })
+      if (!shown) element(content, 'p', 'Aucun contrat dans cette rubrique.')
       return
     }
   }

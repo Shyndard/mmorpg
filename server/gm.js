@@ -127,6 +127,7 @@ export function gmAction(sim, p, msg) {
       else sim.disconnect(client)
       return
     }
+    if (other.instance) return sim.error(p, 'Ce joueur est dans une maison privée.')
     if (action === 'goto') {
       if (!place(p, other.x, other.z)) return sim.error(p, 'Position inaccessible.')
       notify(sim, p, 'Téléporté auprès de ' + other.name + '.')

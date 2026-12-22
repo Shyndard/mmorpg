@@ -1,12 +1,14 @@
+import { stats, gearInfo, setsPanel, fishJournal } from './catalog.js'
+import rewards from '../config/rewards.json' with { type: 'json' }
 import { teamPage, partyFrames } from './social.js'
 import { atlas } from './atlas.js'
 import { element, button, row, symbol } from './ui.js'
 import socialRules from '../config/social.json' with { type: 'json' }
 import { $, toast } from './hud.js'
 import { icon, icons } from './icons.js'
-import { canInteract, npcs } from '../shared/world.js'
+import { canInteract, npcs, atGuildDoor } from '../shared/world.js'
 import { canLearn, rank, activeQuest, points } from '../shared/rules.js'
-import { items } from '../shared/items.js'
+import { items, rarity } from '../shared/items.js'
 import { equipment, canWear, gearBonus } from '../shared/equipment.js'
 import { professions, canLearnTrade, knownTrade, unlockedRecipe } from '../shared/professions.js'
 import familiars from '../config/familiars.json' with { type: 'json' }
@@ -15,7 +17,7 @@ import skills from '../config/skills.json' with { type: 'json' }
 import classes from '../config/classes.json' with { type: 'json' }
 import talents from '../config/talents.json' with { type: 'json' }
 import quests from '../config/quests.json' with { type: 'json' }
-import raid from '../config/raid.json' with {type:'json'}
+import raid from '../config/raid.json' with { type: 'json' }
 import bosses from '../config/bosses.json' with { type: 'json' }
 const { trades, shops, recipes, stations } = economy
 const pages = {
@@ -24,12 +26,24 @@ const pages = {
   j: 'Quêtes',
   t: 'Talents',
   m: 'Métiers',
+  l: 'Collection',
   f: 'Familier',
   g: 'Groupe',
   u: 'Guilde',
   c: 'Carte',
 }
-const tools = { i: 'bag', k: 'sword', j: 'book', t: 'talent', m: 'axe', f: 'fur', g: 'group', u: 'guild', c: 'map' }
+const tools = {
+  l: 'fish',
+  i: 'bag',
+  k: 'sword',
+  j: 'book',
+  t: 'talent',
+  m: 'axe',
+  f: 'fur',
+  g: 'group',
+  u: 'guild',
+  c: 'map',
+}
 const npcName = (id) => npcs[Number(id.slice(1))].name
 function direction(p, dest) {
   const x = dest.x - p.x,
@@ -47,6 +61,7 @@ export function journal(app, send, me, all, portrait) {
     panel = $('book')
   let social,
     allies = [],
+    mapTarget,
     drawMap
   $('map').onclick = () => app.book('c')
   $('map').onkeydown = (e) => {
@@ -70,7 +85,7 @@ export function journal(app, send, me, all, portrait) {
   }
   const shortcuts = {}
   for (const [key, name] of Object.entries(pages)) {
-    if (key === 'c') continue
+    if (key === 'c' || key === 'l') continue
     const b = button($('tools'), '', () => app.book(key))
     b.title = b.ariaLabel = name + ' · ' + key.toUpperCase()
     b.innerHTML = icon(tools[key])
@@ -79,6 +94,7 @@ export function journal(app, send, me, all, portrait) {
   }
   function effect(item) {
     const s = items[item]
+    if (s.slot) return ''
     return [
       s.heal ? '+' + s.heal + ' PV' : '',
       s.energy ? '+' + s.energy + ' ' + classes[me().job].resource.toLowerCase() : '',
@@ -86,54 +102,68 @@ export function journal(app, send, me, all, portrait) {
       .filter(Boolean)
       .join(' · ')
   }
+  const filters = new Map()
+  function choose(group, choices) {
+    const key = page + '/' + group
+    const active = Object.hasOwn(choices, filters.get(key)) ? filters.get(key) : Object.keys(choices)[0]
+    const nav = element(content, 'nav', '', 'subnav')
+    for (const [id, title] of Object.entries(choices)) {
+      const tab = button(nav, title, () => {
+        if (group === 'fish' && id === 'collection') return show('l')
+        filters.set(key, id)
+        content.scrollTop = 0
+        render()
+      })
+      tab.setAttribute('aria-pressed', String(active === id))
+    }
+    return active
+  }
   function inventory() {
-    element(
-      content,
-      'p',
-      'Le butin rejoint votre sac automatiquement. Repas espacés de ' + economy.foodDelay + ' s.',
-    )
-    if (!Object.keys(profile.bag).length) element(content, 'h3', 'Votre sac est vide')
+    const category = choose('inventory', {
+      all: 'Tout',
+      food: 'Provisions',
+      gear: 'Équipement',
+      supplies: 'Matériaux',
+      fish: 'Poissons',
+    })
+    let countShown = 0
     for (const [item, count] of Object.entries(profile.bag)) {
       const s = items[item],
-        bonus = effect(item)
+        kind = s.slot ? 'gear' : s.icon === 'fish' ? 'fish' : effect(item) ? 'food' : 'supplies',
+        bonus = kind === 'food' ? effect(item) : ''
+      if (category !== 'all' && kind !== category) continue
+      countShown++
       const box = row(
         content,
         s.icon,
         s.name + ' × ' + count,
         [bonus, npcName(s.npc) + ' · ' + s.value + ' or / unité'].filter(Boolean).join(' · '),
       )
+      if (s.slot) gearInfo(box, item, profile.gear)
+      if (item.startsWith('catch_')) element(box.querySelector('.copy'), 'small', rewards.tiers[rarity(item)])
       if (bonus) button(box, 'Consommer', () => action('eat', { item }))
-      if (bonus) button(box, profile.consumable === item ? 'Assigné · 5' : 'Barre · 5', () => action('bind', { item }))
+      if (bonus)
+        button(box, profile.consumable === item ? 'Assigné · 5' : 'Barre · 5', () => action('bind', { item }))
       if (s.slot && canWear(me().job, item)) button(box, 'Équiper', () => action('equip', { item }))
     }
+    if (!countShown) element(content, 'p', 'Aucun objet dans cette catégorie.', 'guide')
   }
   function gear() {
-    const bonus = gearBonus(profile.gear)
+    const tab = choose('gear', { wear: 'Tenue', sets: 'Panoplies' })
+    if (tab === 'sets') return setsPanel(content, profile.gear)
+    const bonus = stats(gearBonus(profile.gear))
     element(
       content,
       'p',
-      'Les pièces suivent votre classe. L’arme est obligatoire pour le style de combat. Bonus actuels · ' +
-        [
-          bonus.hp ? '+' + bonus.hp + ' PV' : '',
-          bonus.damage ? '+' + bonus.damage + ' dégâts' : '',
-          bonus.armor ? '+' + Math.round(bonus.armor * 100) + ' % armure' : '',
-          bonus.resource ? '+' + bonus.resource + ' ressource' : '',
-          bonus.heal ? '+' + bonus.heal + ' soins' : '',
-          bonus.crit ? '+' + Math.round(bonus.crit * 100) + ' % critique' : '',
-        ]
-          .filter(Boolean)
-          .join(' · ') || 'Aucun bonus d’équipement.',
+      bonus || 'Équipez le butin de vos combats ou rendez visite à Haldor, à la forge.',
+      'guide',
     )
     const doll = element(content, 'div', '', 'gear')
     for (const slot of equipment.slots) {
       const id = profile.gear[slot]
       const spec = id && items[id]
-      const box = row(
-        doll,
-        spec?.icon || 'bag',
-        equipment.slotNames[slot],
-        spec ? spec.name : 'Vide',
-      )
+      const box = row(doll, spec?.icon || 'bag', equipment.slotNames[slot], spec ? spec.name : 'Vide')
+      if (id) gearInfo(box, id)
       if (id) button(box, 'Retirer', () => action('unequip', { slot }))
     }
     element(content, 'h3', 'Dans le sac')
@@ -142,64 +172,96 @@ export function journal(app, send, me, all, portrait) {
     for (const id of wearable) {
       const spec = items[id]
       const box = row(content, spec.icon, spec.name, equipment.slotNames[spec.slot])
+      gearInfo(box, id, profile.gear)
       button(box, 'Équiper', () => action('equip', { item: id }))
     }
   }
   function familiar() {
+    if (me().instance)
+      return row(
+        content,
+        'fur',
+        'Familier en repos',
+        'Les familiers restent dehors pendant la visite. Sortez de la maison pour retrouver votre compagnon.',
+      )
     const pet = [...all.values()].find((e) => e.kind === 'pet' && e.owner === me().id)
     const out = profile.petOut !== false && !!pet
     const tasks = profile.petTasks || { attack: true, gather: false, guard: true }
-    element(
-      content,
-      'p',
-      'Invoquez ou révoquez votre compagnon, puis choisissez ses tâches. L’attaque des monstres que vous visez est active par défaut. La récolte reste désactivée tant que vous ne l’activez pas. S’il tombe, Joël le soigne à l’infirmerie.',
-    )
-    const form = element(content, 'form')
-    const input = element(element(form, 'label', 'Nom du familier'), 'input')
-    Object.assign(input, { value: profile.petName, maxLength: 18, required: true })
-    element(form, 'button', 'Renommer')
-    form.onsubmit = (e) => {
-      e.preventDefault()
-      action('rename', { name: input.value })
+    const tab = choose('pet', { pet: 'Compagnon', tasks: 'Tâches', talents: 'Talents' })
+    if (tab === 'pet') {
+      const form = element(content, 'form')
+      const input = element(element(form, 'label', 'Nom du familier'), 'input')
+      Object.assign(input, { value: profile.petName, maxLength: 18, required: true })
+      element(form, 'button', 'Renommer')
+      form.onsubmit = (e) => {
+        e.preventDefault()
+        action('rename', { name: input.value })
+      }
+      const presence = row(
+        content,
+        'fur',
+        profile.petName || familiars.kinds[profile.familiar].name,
+        out ? 'Présent à vos côtés' : 'Révoqué',
+      )
+      if (out) button(presence, 'Révoquer', () => action('dismiss'))
+      else button(presence, 'Invoquer', () => action('summon', { key: profile.familiar }))
+      if (pet?.dead || pet?.hp === 0)
+        button(
+          content,
+          'Ranimer chez Joël',
+          () => action('revivePet'),
+          all.has('n5') && canInteract(me(), all.get('n5')),
+        )
+    } else if (tab === 'tasks') {
+      for (const [key, title, hint, node] of [
+        ['attack', 'Attaquer', 'Le familier frappe le monstre que vous attaquez.', 0],
+        ['gather', 'Récolter', 'Le familier ramasse une ressource proche.', 1],
+        ['guard', 'Garder', 'Le familier attire un monstre qui vous vise.', 4],
+      ]) {
+        const learned = profile.petLearned.includes(node)
+        const box = row(content, 'talent', title, hint)
+        element(
+          box.querySelector('.copy'),
+          'small',
+          learned ? (tasks[key] ? 'Activée' : 'Désactivée') : 'Talent requis',
+        )
+        button(
+          box,
+          tasks[key] ? 'Désactiver' : 'Activer',
+          () => action('petTask', { task: key, on: !tasks[key] }),
+          learned,
+        )
+      }
+      return
     }
-    const presence = row(
-      content,
-      'fur',
-      profile.petName || familiars.kinds[profile.familiar].name,
-      out ? 'Présent à vos côtés' : 'Révoqué',
-    )
-    if (out) button(presence, 'Révoquer', () => action('dismiss'))
-    else button(presence, 'Invoquer', () => action('summon', { key: profile.familiar }))
-    if (pet?.dead || pet?.hp === 0)
-      button(content, 'Ranimer chez Joël', () => action('revivePet'), all.has('n5') && canInteract(me(), all.get('n5')))
-    element(content, 'h3', 'Tâches')
-    for (const [key, title, hint, node] of [
-      ['attack', 'Attaquer', 'Le familier frappe le monstre que vous attaquez.', 0],
-      ['gather', 'Récolter', 'Le familier ramasse une ressource proche.', 1],
-      ['guard', 'Garder', 'Le familier attire un monstre qui vous vise.', 4],
-    ]) {
-      const learned = profile.petLearned.includes(node)
-      const box = row(content, 'talent', title, hint)
-      element(box.querySelector('.copy'), 'small', learned ? (tasks[key] ? 'Activée' : 'Désactivée') : 'Talent requis')
-      button(box, tasks[key] ? 'Désactiver' : 'Activer', () => action('petTask', { task: key, on: !tasks[key] }), learned)
-    }
-    element(content, 'h3', 'Compagnons')
-    for (const key of profile.familiars) {
-      const spec = familiars.kinds[key]
-      const current = out && key === profile.familiar
-      const box = row(content, 'fur', spec.name, current ? 'Invoqué' : 'Disponible')
-      if (!current) button(box, 'Invoquer', () => action('summon', { key }))
+    if (tab === 'pet') {
+      element(content, 'h3', 'Compagnons')
+      for (const key of profile.familiars) {
+        const spec = familiars.kinds[key]
+        const current = out && key === profile.familiar
+        const box = row(content, 'fur', spec.name, current ? 'Invoqué' : 'Disponible')
+        if (!current) button(box, 'Invoquer', () => action('summon', { key }))
+      }
+      return
     }
     element(content, 'h3', 'Arbre du familier')
     familiars.nodes.forEach((node, index) => {
       const known = profile.petLearned.includes(index)
-      const can = !known && me().level >= node.level && (!node.requires || node.requires.some((id) => profile.petLearned.includes(id)))
+      const can =
+        !known &&
+        me().level >= node.level &&
+        (!node.requires || node.requires.some((id) => profile.petLearned.includes(id)))
       const box = row(content, 'talent', node.name, node.description)
-      element(box.querySelector('.copy'), 'small', known ? 'Acquis' : can ? 'Apprendre' : 'Verrouillé · Niv. ' + node.level)
+      element(
+        box.querySelector('.copy'),
+        'small',
+        known ? 'Acquis' : can ? 'Apprendre' : 'Verrouillé · Niv. ' + node.level,
+      )
       if (can) button(box, 'Apprendre', () => action('learnPet', { index }))
     })
   }
   function tree() {
+    const view = choose('skills', { spells: 'Compétences', passives: 'Passifs' })
     const { learned } = profile,
       job = me().job,
       spells = skills[job]
@@ -209,11 +271,17 @@ export function journal(app, send, me, all, portrait) {
       classes[job].name + ' · Niveau ' + level + ' · Points disponibles ' + points(level, learned),
     )
     const graph = element(content, 'div', '', 'tree')
-    row(graph, icons[job][0], spells[0].name, spells[0].description+' · Touche 1 · Acquis').classList.add('root')
+    if (view === 'spells')
+      row(graph, icons[job][0], spells[0].name, spells[0].description + ' · Touche 1 · Acquis').classList.add(
+        'root',
+      )
     talents.nodes.forEach((node, index) => {
+      if ((view === 'spells') !== !!node.skill) return
       const known = learned.includes(index),
         can = canLearn(level, learned, index)
-      const ability = node.skill ? spells[node.skill] : talents.passives[job][node.passive]
+      const abilityFor = (n) => (n.skill ? spells[n.skill] : talents.passives[job][n.passive])
+      const ability = abilityFor(node)
+      const missing = node.requires && !node.requires.some((id) => learned.includes(id))
       const b = button(graph, '', () => action('learn', { index }), can)
       b.className = known ? 'known' : can ? 'available' : ''
       if (node.skill === 3) b.classList.add('finale')
@@ -226,7 +294,14 @@ export function journal(app, send, me, all, portrait) {
       element(
         b,
         'small',
-        type + ' · Niv. ' + node.level + ' · ' + (known ? 'Acquis' : can ? 'Apprendre' : 'Verrouillé'),
+        type +
+          ' · Niv. ' +
+          node.level +
+          ' · ' +
+          (known ? 'Acquis' : can ? 'Apprendre' : 'Verrouillé') +
+          (missing
+            ? ' · Requiert ' + node.requires.map((i) => abilityFor(talents.nodes[i]).name).join(' ou ')
+            : ''),
       )
     })
     element(
@@ -236,11 +311,18 @@ export function journal(app, send, me, all, portrait) {
     )
   }
   function questList(npc) {
+    const view = npc ? 'active' : choose('quests', { active: 'En cours', boss: 'Boss', history: 'Terminées' })
+    if (view === 'boss') return bossList()
     const relevant = quests
       .map((q, index) => ({ ...q, index, counted: profile.quests[index] }))
       .filter((q) => !npc || q.npc === npc)
     const active = relevant.filter((q) => activeQuest(profile.quests, q.index))
     const done = relevant.filter((q) => q.counted === -1)
+    if (view === 'history') {
+      if (!done.length) element(content, 'p', 'Aucune quête terminée.')
+      for (const q of done) row(content, 'crown', q.name, npcName(q.npc))
+      return
+    }
     if (npc) {
       element(content, 'p', shops[npc].greeting, 'greeting')
       if (!active.length)
@@ -283,7 +365,7 @@ export function journal(app, send, me, all, portrait) {
     if (npc)
       for (const q of relevant.filter((q) => q.counted === 0 && !activeQuest(profile.quests, q.index)))
         row(content, 'book', q.name, 'Après « ' + quests[q.requires].name + ' »').classList.add('later')
-    if (done.length) {
+    if (npc && done.length) {
       const history = element(content, 'details')
       element(history, 'summary', 'Terminées · ' + done.length + ' / ' + relevant.length)
       for (const q of done) element(history, 'p', '✓ ' + q.name)
@@ -296,81 +378,136 @@ export function journal(app, send, me, all, portrait) {
         'Les quêtes sont acceptées automatiquement. Parlez aux habitants pour les valider.',
         'guide',
       )
-    element(content,'h3','Méga-boss · Niveau 5 · Groupe conseillé')
-    row(content,'sun',raid.name,raid.arena+' · '+direction(me(),raid)+' · Trois phases. Évitez les zones rouges.')
+  }
+  function bossList() {
+    element(content, 'h3', 'Méga-boss · Niveau 5 · Groupe conseillé')
+    row(
+      content,
+      'sun',
+      raid.name,
+      raid.arena + ' · ' + direction(me(), raid) + ' · Trois phases. Évitez les zones rouges.',
+    )
     element(content, 'h3', 'Mini-boss · Sortez du cercle rouge avant l’impact')
     for (const boss of bosses.variants)
       row(content, 'crown', boss.name, direction(me(), boss) + ' depuis votre position')
   }
   function tradePage(station) {
-    for (const [key, trade] of Object.entries(professions.trades)) {
-      const furniture = Object.values(stations).find((s) => s.trade === key)
-      if (station && stations[station].trade !== key) continue
-      const xp = profile.trades[key],
-        r = rank(xp),
-        next = professions.ranks[r - 1]
+    const key = station
+      ? stations[station].trade
+      : choose('job', Object.fromEntries(Object.entries(professions.trades).map(([id, t]) => [id, t.name])))
+    const trade = professions.trades[key]
+    const furniture = stations[trade.station] || Object.values(stations).find((s) => s.trade === key)
+    const views = { recipes: 'Recettes', talents: 'Talents' }
+    if (key === 'mine')
+      Object.assign(views, { forge: 'Équipement', ...(station ? { salvage: 'Recycler' } : {}) })
+    if (key === 'fish') views.collection = 'Collection'
+    const view = choose(key, views)
+    const xp = profile.trades[key],
+      r = rank(xp),
+      next = professions.ranks[r - 1]
+    element(
+      content,
+      'h3',
+      trade.name + ' · Rang ' + r + (next ? ' · ' + xp + ' / ' + next + ' XP' : ' · Récolte bonifiée'),
+    )
+    if (!station)
       element(
         content,
-        'h3',
-        trade.name + ' · Rang ' + r + (next ? ' · ' + xp + ' / ' + next + ' XP' : ' · Récolte bonifiée'),
+        'p',
+        trade.hint + ' ' + furniture.name + ' ' + furniture.location + ' · ' + direction(me(), furniture),
       )
-      element(content, 'p', trade.hint + ' ' + furniture.name + ' ' + furniture.location + ' · ' + direction(me(), furniture))
-      const graph = element(content, 'div', '', 'tree')
+    if (view === 'salvage') {
+      const gear = Object.keys(profile.bag).filter((id) => items[id].slot)
+      if (!gear.length) element(content, 'p', 'Le sac ne contient aucune pièce à recycler.')
+      for (const id of gear) {
+        const box = row(
+          content,
+          items[id].icon,
+          items[id].name + ' × ' + profile.bag[id],
+          rewards.salvage[rarity(id)] + ' fragment(s) · Recyclage définitif',
+        )
+        gearInfo(box, id, profile.gear)
+        button(box, 'Recycler', (ev) => {
+          const b = ev.currentTarget
+          b.textContent = 'Confirmer'
+          b.onclick = () => action('salvage', { item: id })
+        })
+      }
+      return
+    }
+    if (view === 'talents') {
+      const graph = element(content, 'div', '', 'tree tradeTree')
       professions.nodes[key].forEach((node, index) => {
         const known = knownTrade(profile, key).includes(index)
         const can = canLearnTrade(profile, key, index)
         const b = button(graph, '', () => action('learnTrade', { trade: key, index }), can)
         b.className = known ? 'known' : can ? 'available' : ''
         const top = element(b, 'div', '', 'branch')
-        symbol(top, node.unlock ? 'wheat' : 'axe')
+        symbol(top, key === 'fish' ? 'fish' : node.unlock ? 'wheat' : 'axe')
         element(top, 'b', node.name)
         element(b, 'p', node.description)
-        element(b, 'small', (known ? 'Acquis' : can ? 'Apprendre' : 'Verrouillé') + ' · ' + node.xp + ' XP')
-      })
-      for (const [item, recipe] of Object.entries(recipes)) {
-        if (recipe.trade !== key) continue
-        const s = items[item],
-          cost = Object.entries(recipe.cost)
-        const locked = !unlockedRecipe(profile, item)
-        const box = row(
-          content,
-          s.icon,
-          s.name + ' · Rang ' + recipe.rank,
-          locked
-            ? 'Recette verrouillée dans l’arbre du métier.'
-            : cost.map(([k, n]) => items[k].name + ' ' + (profile.bag[k] || 0) + '/' + n).join(' · '),
-        )
+        const prereq =
+          !known && node.requires && !node.requires.some((i) => knownTrade(profile, key).includes(i))
         element(
-          box.querySelector('.copy'),
+          b,
           'small',
-          [effect(item), 'Revente ' + s.value + ' or'].filter(Boolean).join(' · '),
+          known
+            ? 'Acquis'
+            : can
+              ? 'Apprendre'
+              : node.xp +
+                ' XP' +
+                (prereq ? ' · ' + node.requires.map((i) => professions.nodes[key][i].name).join(' ou ') : ''),
         )
-        if (station)
-          button(
-            box,
-            'Fabriquer',
-            () => action('craft', { item }),
-            !locked && r >= recipe.rank && cost.every(([k, n]) => profile.bag[k] >= n),
-          )
-      }
-      if (key === 'mine') {
-        element(content, 'h3', 'Forge d’équipement')
-        for (const [item, recipe] of Object.entries(equipment.recipes)) {
-          const s = items[item],
-            cost = Object.entries(recipe.cost)
-          const box = row(
-            content,
-            s.icon,
-            s.name + ' · Rang ' + recipe.rank,
-            cost.map(([k, n]) => items[k].name + ' ' + (profile.bag[k] || 0) + '/' + n).join(' · '),
-          )
-          if (station === 'forge' || stations[station]?.trade === 'mine')
-            button(
-              box,
-              'Forger',
-              () => action('forge', { item }),
-              r >= recipe.rank && cost.every(([k, n]) => profile.bag[k] >= n),
-            )
+      })
+      return
+    }
+    const forge = view === 'forge'
+    const showAll = forge && choose('forgeFilter', { compatible: 'Ma classe', all: 'Tout' }) === 'all'
+    const list = Object.entries(forge ? equipment.recipes : recipes).filter(
+      ([id, s]) => s.trade === key && (!forge || showAll || canWear(me().job, id)),
+    )
+    for (const [item, recipe] of list.sort((a, b) => a[1].rank - b[1].rank)) {
+      const s = items[item],
+        cost = Object.entries(recipe.cost)
+      const locked = forge ? r < recipe.rank : !unlockedRecipe(profile, item)
+      const max = Math.min(
+        economy.maxQuantity,
+        ...cost.map(([id, n]) => Math.floor((profile.bag[id] || 0) / n)),
+      )
+      const double = item === 'bait' && knownTrade(profile, 'fish').includes(4)
+      const box = row(
+        content,
+        s.icon,
+        s.name + (double ? ' × 2' : '') + ' · Rang ' + recipe.rank,
+        cost.map(([id, n]) => items[id].name + ' ' + (profile.bag[id] || 0) + '/' + n).join(' · '),
+      )
+      const copy = box.querySelector('.copy')
+      if (forge) gearInfo(box, item, profile.gear)
+      const skill = professions.nodes[key].find((node) => node.recipe === item)
+      if (locked)
+        element(copy, 'small', r < recipe.rank ? 'Rang insuffisant' : 'Talent requis · ' + skill?.name)
+      else if (!forge)
+        element(copy, 'small', [effect(item), 'Revente ' + s.value + ' or'].filter(Boolean).join(' · '))
+      if (!station) continue
+      const submit = (quantity) => action(forge ? 'forge' : 'craft', { item, quantity })
+      button(box, forge ? 'Forger' : 'Fabriquer', () => submit(1), !locked && max > 0)
+      if (!locked && max > 1) {
+        const batch = element(box, 'form', '', 'batch')
+        const count = element(batch, 'input')
+        Object.assign(count, {
+          type: 'number',
+          step: 1,
+          min: 1,
+          max,
+          value: max,
+          required: true,
+          ariaLabel: 'Quantité de fabrications · ' + s.name,
+        })
+        element(batch, 'button', 'Créer le lot')
+        batch.onsubmit = (event) => {
+          event.preventDefault()
+          submit(count.valueAsNumber)
         }
       }
     }
@@ -391,11 +528,16 @@ export function journal(app, send, me, all, portrait) {
       for (const item of sale) {
         const s = items[item]
         const box = row(content, s.icon, s.name + ' × ' + profile.bag[item], effect(item))
+        if (s.slot) gearInfo(box, item, profile.gear)
         button(box, 'Vendre · ' + s.value + ' or', () => action('sell', { item }))
       }
       return
     }
+    const stockView =
+      merchant === 'n6' ? choose('shop', { mine: 'Ma classe', materials: 'Minerais', all: 'Tout' }) : 'all'
     for (const item of shops[merchant].stock) {
+      if (stockView === 'mine' && !canWear(me().job, item)) continue
+      if (stockView === 'materials' && items[item].slot) continue
       const s = items[item],
         price = s.value * economy.shopMarkup
       const box = row(
@@ -403,13 +545,14 @@ export function journal(app, send, me, all, portrait) {
         s.icon,
         s.name,
         [
-          effect(item),
+          s.slot ? '' : effect(item),
           items[item].slot ? equipment.slotNames[items[item].slot] : '',
           'En sac · ' + (profile.bag[item] || 0),
         ]
           .filter(Boolean)
           .join('   ·   '),
       )
+      if (s.slot) gearInfo(box, item, profile.gear)
       button(box, 'Acheter · ' + price + ' or', () => action('buy', { item }), profile.gold >= price)
     }
   }
@@ -501,35 +644,44 @@ export function journal(app, send, me, all, portrait) {
     const top = content.scrollTop
     $('gold').textContent = profile.gold + ' or'
     const shopInfo = shops[merchant]
-    const station=stations[merchant]
-    const title = station?station.name:merchant ? npcName(merchant) : 'Carnet de voyage'
+    const station = stations[merchant]
+    const title = station ? station.name : merchant ? npcName(merchant) : pages[page] || 'Guilde'
     $('bookTitle').textContent = title
-    $('bookSection').textContent = station?trades[station.trade].name+' · Fort-Givre': merchant
-      ? shopInfo.name + ' · Fort-Givre'
-      : classes[me().job].name + ' · Niveau ' + level
-    $('resident').hidden = !merchant||!!station
-    if (merchant&&!station) {
+    $('bookSection').textContent = station
+      ? trades[station.trade].name + ' · Atelier'
+      : merchant
+        ? shopInfo.name + ' · Fort-Givre'
+        : classes[me().job].name + ' · Niveau ' + level
+    $('resident').hidden = !merchant || !!station
+    if (merchant && !station) {
       if (!portraits.has(merchant)) portraits.set(merchant, portrait(npcs[Number(merchant.slice(1))]))
       $('resident').src = portraits.get(merchant)
     }
-    const tabs = station?{craft:'Atelier'}:!merchant
-      ? pages
-      : {
-          quests: 'Quêtes',
-          buy: 'Boutique',
-          ...(merchant === 'n2' ? { market: 'Hôtel des ventes', reset: 'Talents' } : {}),
-          ...(merchant === 'n5' ? { familiar: 'Familier' } : {}),
-        }
-    const section =
-      page === 'contracts' || page === 'home' ? 'u' : page === 'sell' ? 'buy' : page === 'deposit' ? 'market' : page
+    const tabs = station
+      ? {}
+      : !merchant
+        ? pages
+        : {
+            quests: 'Quêtes',
+            buy: 'Boutique',
+            ...(merchant === 'n2' ? { market: 'Hôtel des ventes', reset: 'Talents' } : {}),
+            ...(merchant === 'n5' ? { familiar: 'Familier' } : {}),
+          }
+    const section = ['contracts', 'home', 'treasury'].includes(page)
+      ? 'u'
+      : page === 'sell'
+        ? 'buy'
+        : page === 'deposit'
+          ? 'market'
+          : page
     panel.dataset.section = section
+    panel.classList.toggle('journal', !merchant)
     $('pages').replaceChildren()
     const symbols = {
       ...tools,
       quests: 'book',
       buy: 'bag',
       market: 'scales',
-      craft: station?.trade === 'lumber' ? 'axe' : 'wheat',
       reset: 'talent',
       familiar: 'fur',
     }
@@ -537,19 +689,24 @@ export function journal(app, send, me, all, portrait) {
       const tab = button($('pages'), '', () => show(key, merchant))
       tab.innerHTML = icon(symbols[key])
       element(tab, 'span', name)
+      if (!merchant) element(tab, 'kbd', key.toUpperCase())
       tab.setAttribute('aria-pressed', String(key === section))
       if (key === 'quests') tab.classList.toggle('ready', readyFor(merchant))
       tab.ariaLabel = name
     }
+    const activeTab = $('pages').querySelector('[aria-pressed=true]')
+    activeTab?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     content.replaceChildren()
     drawMap = null
-    const guild = () => teamPage(content, 'guild', social, me(), all, send, show, page, profile)
+    const guild = () => teamPage(content, 'guild', social, me(), all, send, show, page, profile, choose)
     const draw = {
       g: () => teamPage(content, 'party', social, me(), all, send, show, page, profile),
       u: guild,
       contracts: guild,
+      treasury: guild,
+      l: () => fishJournal(content, profile, choose, action),
       c: () => {
-        drawMap = atlas(content, me, () => allies, all)
+        drawMap = atlas(content, me, () => allies, all, mapTarget)
       },
       i: inventory,
       k: gear,
@@ -578,10 +735,11 @@ export function journal(app, send, me, all, portrait) {
     draw[page]()
     content.scrollTop = top
   }
-  function show(key, npc = null) {
+  function show(key, npc = null, point = null) {
     if (!profile || !me()?.hp || (app.menu && app.menu !== 'book')) return
     app.open('book')
     page = key
+    mapTarget = point
     merchant = npc
     content.scrollTop = 0
     $('feedback').textContent = ''
@@ -591,7 +749,7 @@ export function journal(app, send, me, all, portrait) {
     const p = me()
     if (msg.allies) {
       allies = msg.allies
-      partyFrames(allies,app.ally)
+      partyFrames(allies, app.ally)
     }
     if (msg.social) {
       social = msg.social
@@ -619,7 +777,7 @@ export function journal(app, send, me, all, portrait) {
         }
     }
     if (!panel.hidden) {
-      const teamView = ['u', 'g', 'contracts', 'home'].includes(page)
+      const teamView = ['u', 'g', 'contracts', 'home', 'treasury'].includes(page)
       if (page === 'c') {
         if (msg.social && msg.allies) render()
       } else if (teamView) {
@@ -629,17 +787,26 @@ export function journal(app, send, me, all, portrait) {
             typing = field === document.activeElement
           render()
           const input = content.querySelector('input')
-          if (input && field) {
+          if (input && field && (typing || page !== 'home')) {
             input.value = name
             if (typing) input.focus()
           }
         }
       } else if (msg.profile || changed || (msg.lots && page === 'market')) render()
     }
+    if (p.instance || atGuildDoor(p)) {
+      near = { kind: 'door' }
+      $('near').hidden = !!app.menu || !p.hp
+      $('near').disabled = false
+      $('near').textContent = p.instance
+        ? 'E · Maison ' + (p.homeIndex + 1) + ' · Coffres et sortie'
+        : 'E · Portail des guildes'
+      return
+    }
     near = null
     let best = Infinity
     for (const e of all.values()) {
-      if (e.cutter || !e.hp || !['npc', 'node','station'].includes(e.kind) || !canInteract(p, e)) continue
+      if (e.cutter || !e.hp || !['npc', 'node', 'station'].includes(e.kind) || !canInteract(p, e)) continue
       const d = Math.hypot(p.x - e.x, p.z - e.z)
       if (d < best) {
         best = d
@@ -651,11 +818,13 @@ export function journal(app, send, me, all, portrait) {
       $('near').disabled = near.kind === 'node' && p.gathering > 0
       const text =
         ($('near').disabled ? p.gathering.toFixed(1) + ' s · ' : 'E · ') +
-        (near.kind==='station'?'Atelier · '+near.name:near.kind === 'npc'
-          ? shops[near.id].name + ' · ' + near.name
-          : (({ lumber: 'Couper · ', farm: 'Moissonner · ', fish: 'Pêcher · ', mine: 'Miner · ' }[
-              economy.fields[near.item].trade
-            ] || 'Récolter · ') + near.name))
+        (near.kind === 'station'
+          ? 'Atelier · ' + near.name
+          : near.kind === 'npc'
+            ? shops[near.id].name + ' · ' + near.name
+            : ({ lumber: 'Couper · ', farm: 'Moissonner · ', fish: 'Pêcher · ', mine: 'Miner · ' }[
+                economy.fields[near.item].trade
+              ] || 'Récolter · ') + near.name)
       if ($('near').textContent !== text) $('near').textContent = text
     }
   }
@@ -663,6 +832,7 @@ export function journal(app, send, me, all, portrait) {
     if (near && $('near').disabled) return
     if (near) {
       app.stopMoving()
+      if (near.kind === 'door') return show('home')
       send({ op: 'auto', target: near.id })
     } else toast('Approchez-vous d’un habitant ou d’une ressource.')
   }
@@ -687,7 +857,7 @@ export function journal(app, send, me, all, portrait) {
       else show(key)
     },
     visit(npc) {
-      if(stations[npc])return show('craft',npc)
+      if (stations[npc]) return show('craft', npc)
       if (npc === socialRules.hall) return show(social.guild ? 'contracts' : 'u')
       if (npc === 'n5') return show(readyFor(npc) ? 'quests' : 'familiar', npc)
       show(readyFor(npc) || npc === 'n3' ? 'quests' : npc === 'n2' ? 'market' : 'buy', npc)
@@ -697,6 +867,7 @@ export function journal(app, send, me, all, portrait) {
       allies = []
       partyFrames(allies)
       marketFilter = ''
+      filters.clear()
       content.replaceChildren()
     },
   }

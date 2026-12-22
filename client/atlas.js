@@ -1,5 +1,5 @@
 import { element, button } from './ui.js'
-import { trees, sites, places, limit, river, npcs } from '../shared/world.js'
+import { trees, sites, places, limit, river, npcs, cityRadius } from '../shared/world.js'
 import zones from '../config/zones.json' with { type: 'json' }
 import social from '../config/social.json' with { type: 'json' }
 import bosses from '../config/bosses.json' with { type: 'json' }
@@ -7,15 +7,15 @@ import world from '../config/world.json' with { type: 'json' }
 import { dangerTier } from '../shared/rules.js'
 
 const hall = npcs[Number(social.hall.slice(1))]
-export function atlas(parent, me, party, all) {
+export function atlas(parent, me, party, all, target) {
   const layout = element(parent, 'div', '', 'atlas')
   const canvas = element(layout, 'canvas')
   canvas.ariaLabel = 'Carte du monde · Faites glisser pour explorer et utilisez la molette pour zoomer.'
   const legend = element(layout, 'div', '', 'legend')
   const ctx = canvas.getContext('2d')
   const far = Math.hypot(me().x, me().z) > 200
-  let center = far ? { x: 0, z: 0 } : { x: me().x, z: me().z },
-    span = far ? limit * 2 : 220,
+  let center = target || (far ? { x: 0, z: 0 } : { x: me().x, z: me().z }),
+    span = target ? 60 : far ? limit * 2 : 220,
     drag
   const clamp = (value) => Math.max(-limit, Math.min(limit, value))
   function focus(point, range) {
@@ -29,6 +29,7 @@ export function atlas(parent, me, party, all) {
   button(controls, '+', () => focus(center, Math.max(58, span / 1.5)))
   button(legend, 'Ma position', () => focus(me(), 120))
   button(legend, 'Hall des aventuriers', () => focus(hall, 65))
+  button(legend, 'Maisons de guilde', () => focus(social.house.door, 60))
   const status = element(legend, 'p')
   for (const ring of zones) {
     const line = element(legend, 'div', 'Niv. ' + ring.level + ' · ' + ring.name, 'zoneLine')
@@ -38,8 +39,11 @@ export function atlas(parent, me, party, all) {
   const key = element(legend, 'div', '', 'atlasKey')
   for (const [glyph, name, color] of [
     ['◆', 'Hall', '#e6bdff'],
+    ['⌂', 'Maisons', '#ffb4eb'],
     ['★', 'Mini-boss', '#ffbe56'],
-    ['▲', 'Céréales', '#ffd674'],
+    ['▲', 'Récolte', '#ffd674'],
+    ['≈', 'Pêche', '#abeaff'],
+    ['□', 'Zone gardée', '#91c4ff'],
   ]) {
     const entry = element(key, 'span')
     element(entry, 'b', glyph).style.color = color
@@ -124,6 +128,9 @@ export function atlas(parent, me, party, all) {
       if (X(x) < 0 || X(x) > w || Z(z) < 0 || Z(z) > h || all.get('f' + i)?.hp === 0) return
       dot(x, z, Math.max(0.9, r * 0.16 * scale), '#6abaa476')
     })
+    ctx.strokeStyle = '#91c4ff'
+    ctx.lineWidth = 1.5
+    ctx.strokeRect(X(-cityRadius), Z(-cityRadius), 2 * cityRadius * scale, 2 * cityRadius * scale)
     ctx.fillStyle = '#c9996c'
     for (const [x, z] of world.houses) ctx.fillRect(X(x - 3.5), Z(z - 3.5), 7 * scale, 7 * scale)
     if (span >= 250 && span < 650) {
@@ -134,7 +141,17 @@ export function atlas(parent, me, party, all) {
     }
     if (span < 250) {
       for (const [i, s] of sites.entries())
-        if (all.get('r' + i)?.hp !== 0) text(s.tree ? '●' : '▲', s.x, s.z, s.tree ? '#69ffc5' : '#ffd674', 11)
+        if (all.get('r' + i)?.hp !== 0) {
+          const fish = s.item === 'fish' || s.item === 'lakefish'
+          text(
+            fish ? '≈' : s.tree ? '●' : '▲',
+            s.x,
+            s.z,
+            fish ? '#abeaff' : s.tree ? '#69ffc5' : '#ffd674',
+            fish ? 17 : 11,
+          )
+        }
+      for (const e of all.values()) if (e.kind === 'guard') dot(e.x, e.z, 4, '#91c4ff')
       for (const npc of npcs)
         if (npc !== hall)
           text(npc.name.startsWith('Le ') ? npc.name : npc.name.split(' ')[0], npc.x, npc.z, '#ffecbe', 11)
@@ -143,6 +160,8 @@ export function atlas(parent, me, party, all) {
     for (const boss of bosses.variants) text('★', boss.x, boss.z, '#ffbe56', 16)
     if (span >= 125)
       for (const loc of places) text(loc.short ?? loc.name, loc.x, loc.z - 11 / scale, '#f8edd5', 12)
+    text('⌂', social.house.door.x, social.house.door.z, '#ffb4eb', 21)
+    if (span < 95) text('Maisons de guilde', social.house.x, social.house.z + 3, '#ffcfef', 12)
     text('◆', hall.x, hall.z, '#e6bdff', 20)
     if (span < 100) text('Hall', hall.x, hall.z + 12 / scale, '#f2d2ff', 12)
     const pins = [p, hall, { x: p.x + 24 / scale, z: p.z }]

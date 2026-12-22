@@ -299,6 +299,22 @@ function hero(root, e) {
       jewel(gem, 0, 0.346, 0.469, 0.067, 0.102, 0.034)
       oval(gold, 0.419, 0.672, -0.171, 0.054, 0.072, 0.054)
     }
+    if (e.kind === 'guard') {
+      loft(steel, [
+        [0.09, 0.44, 0.43],
+        [0.16, 0.47, 0.45, 0, 0, gold],
+        [0.36, 0.41, 0.4],
+        [0.52, 0.26, 0.25],
+        [0.56, 0.1, 0.1],
+      ])
+      rod(gold, [0, 0.1, 0.42], [0, 0.51, 0.23], 0.04)
+      loft(red, [
+        [0.49, 0.06, 0.08],
+        [0.72, 0.1, 0.26, 0, -0.1],
+        [0.8, 0.07, 0.22, 0, -0.25],
+        [0.74, 0.01, 0.01, 0, -0.62],
+      ])
+    }
     if (priest) {
       loft(
         gold,
@@ -529,6 +545,14 @@ function hero(root, e) {
         for (const side of sides) oval(gold, side * 0.078, -0.69, 0, 0.018, 0.044, 0.044)
       })
     }
+    if (i === 1 && e.kind === 'guard') {
+      paint(part(arm, 'shield', 0.17, -0.43, 0.32), ({ oval, jewel }) => {
+        oval(gold, 0, 0, 0, 0.42, 0.49, 0.095)
+        oval(navy, 0, 0, 0.028, 0.38, 0.45, 0.092)
+        jewel(gold, 0, 0, 0.12, 0.16, 0.39, 0.055)
+        jewel(ice, 0, 0, 0.17, 0.26, 0.1, 0.048)
+      })
+    }
     if (i === 1 && !rogue) continue
     const weapon = part(arm, 'weapon' + i, i * 0.124, -0.628, 0.19)
     weapon.rotation.set(
@@ -594,32 +618,109 @@ function hero(root, e) {
     })
   }
 }
-function aquatic(root, type) {
-  const fish = type === 5
-  const fur = fish ? 0x6eb7d8 : 0xc45b8a
-  const belly = fish ? 0xe8f7ff : 0xffd0e4
-  const body = part(root, 'body', 0, fish ? 0.28 : 0.42, 0)
-  const head = part(body, 'head', 0, 0.04, fish ? 0.38 : 0.22)
-  paint(body, ({ oval, rod, loft }) => {
-    if (fish) {
-      oval(fur, 0, 0, 0, 0.22, 0.18, 0.52)
-      oval(belly, 0, -0.04, 0.04, 0.16, 0.12, 0.4)
-      rod(fur, [0, 0.02, -0.42], [0, 0.08, -0.78], 0.08, 0.01)
-      rod(0x3d7ea0, [0, 0.16, 0.02], [0, 0.38, -0.08], 0.04, 0.01)
-    } else {
-      oval(fur, 0, 0.08, 0, 0.34, 0.3, 0.32)
-      oval(belly, 0, -0.02, 0.08, 0.24, 0.18, 0.22)
+function octopus(root, pet, royal = false) {
+  const body = part(root, 'body', 0, pet ? 0.57 : 0.54, 0)
+  const head = part(body, 'head', 0, 0.07, 0.02)
+  const skin = royal ? 0x8051b9 : 0xe6577d
+  const blush = royal ? 0x4a2d78 : 0xab2b62
+  paint(head, ({ oval, rod }) => {
+    oval(skin, 0, 0, 0, 0.325, 0.313, 0.3, 12)
+    oval(0xffa080, 0, -0.09, 0.16, 0.21, 0.16, 0.14)
+    for (const s of sides) {
+      oval(white, s * 0.126, 0.008, 0.26, 0.096, 0.115, 0.053)
+      oval(black, s * 0.126, 0.005, 0.298, 0.062, 0.083, 0.03)
+      oval(white, s * 0.14, 0.04, 0.324, 0.024, 0.03, 0.012)
+      oval(blush, s * 0.225, -0.074, 0.215, 0.041, 0.021, 0.017)
+      if (!pet) rod(blush, [s * 0.028, 0.067, 0.304], [s * 0.226, 0.15, 0.228], 0.032, 0.016)
+    }
+    oval(blush, 0, -0.115, 0.3, 0.06, 0.053, 0.046)
+    oval(black, 0, -0.115, 0.341, 0.033, 0.032, 0.009)
+    if (royal)
       for (let i = 0; i < 8; i++) {
         const a = (i * pi) / 4
-        rod(fur, [Math.sin(a) * 0.12, -0.08, Math.cos(a) * 0.12], [Math.sin(a) * 0.42, -0.38, Math.cos(a) * 0.42], 0.055, 0.018)
+        rod(
+          gold,
+          [0.19 * Math.sin(a), 0.23, 0.19 * Math.cos(a)],
+          [0.25 * Math.sin(a), 0.4, 0.25 * Math.cos(a)],
+          0.087,
+          0.012,
+        )
       }
+  })
+  for (let i = 0; i < 8; i++) {
+    const a = (pi * i) / 4
+    const base = part(body, 'limb' + i, 0.12 * Math.sin(a), -0.1, 0.12 * Math.cos(a))
+    base.rotation.y = a
+    const reach = pet ? 0.24 : 0.57
+    paint(base, ({ rod, oval }) => {
+      rod(skin, [0, 0, 0], [0, -0.17, reach * 0.5], 0.1, 0.075)
+      rod(skin, [0, -0.17, reach * 0.5], [0, -0.18, reach], 0.077, 0.045)
+      rod(skin, [0, -0.18, reach], [0, -0.075, reach * 1.12], 0.048, 0.012)
+      for (let j = 0; j < 3; j++) oval(0xffcb95, 0, -0.24, reach * (0.52 + j * 0.17), 0.03, 0.019, 0.03)
+    })
+  }
+  for (const s of sides) {
+    part(body, 'leg' + s, 0, 0, 0)
+    part(body, 'arm' + s, 0, 0, 0)
+  }
+  if (!pet) {
+    if (royal) root.scale.setScalar(1.48)
+    return
+  }
+  const bowl = part(body, 'bowl', 0, 0, 0)
+  const liquid = part(bowl, 'liquid', 0, 0, 0)
+  const surface = 0.335,
+    radius = 0.505
+  const glass = new T.MeshPhongMaterial({
+    color: 0xb9f9ff,
+    transparent: true,
+    opacity: 0.16,
+    depthWrite: false,
+    shininess: 100,
+  })
+  const water = new T.MeshBasicMaterial({
+    color: 0x10c9ff,
+    transparent: true,
+    opacity: 0.22,
+    depthWrite: false,
+    side: T.DoubleSide,
+  })
+  const start = Math.acos(surface / radius)
+  liquid.add(new T.Mesh(new T.SphereGeometry(radius, 28, 18, 0, 2 * pi, start, pi - start), water))
+  const disk = new T.Mesh(new T.CircleGeometry(Math.sqrt(radius ** 2 - surface ** 2), 28), water)
+  disk.rotation.x = -pi / 2
+  disk.position.y = surface
+  liquid.add(disk)
+  bowl.add(new T.Mesh(new T.SphereGeometry(0.52, 28, 18), glass))
+  paint(bowl, ({ oval }) => {
+    for (const s of sides) {
+      oval(white, s * 0.28, 0.316, s * 0.302, 0.077, 0.039, 0.05)
+      oval(white, s * 0.366, 0.244, s * 0.262, 0.031, 0.033, 0.028)
     }
   })
+  for (let i = 0; i < 5; i++) {
+    const bubble = part(liquid, 'bubble' + i, 0, 0, 0)
+    paint(bubble, ({ oval }) => oval(0xcbffff, 0, 0, 0, 0.027, 0.027, 0.027, 6))
+  }
+}
+
+function aquatic(root, type) {
+  if (type !== 5) return octopus(root, false, type === 7)
+  const fur = 0x6eb7d8,
+    belly = 0xe8f7ff
+  const body = part(root, 'body', 0, 0.28, 0)
+  const head = part(body, 'head', 0, 0.04, 0.38)
+  paint(body, ({ oval, rod }) => {
+    oval(fur, 0, 0, 0, 0.22, 0.18, 0.52)
+    oval(belly, 0, -0.04, 0.04, 0.16, 0.12, 0.4)
+    rod(fur, [0, 0.02, -0.42], [0, 0.08, -0.78], 0.08, 0.01)
+    rod(0x3d7ea0, [0, 0.16, 0.02], [0, 0.38, -0.08], 0.04, 0.01)
+  })
   paint(head, ({ oval }) => {
-    oval(fur, 0, 0, 0, fish ? 0.16 : 0.22, fish ? 0.14 : 0.2, fish ? 0.18 : 0.2)
+    oval(fur, 0, 0, 0, 0.16, 0.14, 0.18)
     for (const i of sides) {
-      oval(black, i * 0.08, 0.04, fish ? 0.12 : 0.16, 0.045, 0.05, 0.03)
-      oval(white, i * 0.08, 0.04, fish ? 0.14 : 0.18, 0.03, 0.034, 0.02)
+      oval(black, i * 0.08, 0.04, 0.12, 0.045, 0.05, 0.03)
+      oval(white, i * 0.08, 0.04, 0.14, 0.03, 0.034, 0.02)
     }
   })
   for (const i of sides) {
@@ -628,30 +729,7 @@ function aquatic(root, type) {
   }
 }
 function petModel(root, e) {
-  if (e.type === 'octopus' || !e.type) {
-    const body = part(root, 'body', 0, 0.42, 0)
-    const head = part(body, 'head', 0, 0.08, 0.06)
-    paint(body, ({ oval, rod }) => {
-      oval(0xd7f4ff, 0, 0, 0, 0.4, 0.4, 0.4, 12)
-      oval(0x8fd4ef, 0, 0, 0, 0.34, 0.34, 0.34, 12)
-      oval(0xc45b8a, 0, -0.02, 0.04, 0.22, 0.2, 0.2)
-      for (let i = 0; i < 6; i++) {
-        const a = (i * pi) / 3
-        rod(0xc45b8a, [Math.sin(a) * 0.08, -0.08, Math.cos(a) * 0.08], [Math.sin(a) * 0.2, -0.22, Math.cos(a) * 0.2], 0.04, 0.016)
-      }
-    })
-    paint(head, ({ oval }) => {
-      for (const i of sides) {
-        oval(black, i * 0.08, 0.02, 0.16, 0.04, 0.046, 0.028)
-        oval(white, i * 0.08, 0.02, 0.18, 0.026, 0.03, 0.018)
-      }
-    })
-    for (const i of sides) {
-      part(body, 'leg' + i, i * 0.1, 0, 0)
-      part(body, 'arm' + i, i * 0.16, 0.02, 0.06)
-    }
-    return
-  }
+  if (e.type === 'octopus' || !e.type) return octopus(root, true)
   const type = e.type === 'vesper' ? 4 : Number(String(e.type).replace('boss', '')) || 0
   creature(root, type)
   root.scale.setScalar(e.type === 'vesper' ? 0.55 : 0.68)
@@ -663,14 +741,14 @@ function stationModel(root, e) {
     iron = 0x34425b,
     fire = 0xff7a32
   paint(body, ({ loft, rod }) => {
-    if (e.trade === 'oven') {
+    if (e.trade === 'farm') {
       loft(0x8a5a3a, [
         [-0.5, 0.7, 0.55],
         [0.1, 0.78, 0.6],
         [0.55, 0.5, 0.42],
       ])
       rod(fire, [0, 0.05, 0.42], [0, 0.28, 0.42], 0.16, 0.08)
-    } else if (e.trade === 'forge') {
+    } else if (e.trade === 'mine') {
       rod(iron, [-0.55, -0.5, 0], [0.55, -0.5, 0], 0.12)
       loft(iron, [
         [-0.42, 0.42, 0.28],
@@ -678,9 +756,26 @@ function stationModel(root, e) {
         [0.08, 0.22, 0.18],
       ])
     } else if (e.trade === 'fish') {
-      rod(wood, [-0.8, -0.48, 0], [0.8, -0.48, 0], 0.08)
-      rod(wood, [-0.7, -0.48, 0.2], [-0.7, 0.1, 0.2], 0.05)
-      rod(wood, [0.7, -0.48, 0.2], [0.7, 0.1, 0.2], 0.05)
+      // Timber jetty with rope lashings, a rack of silver fish and a bait tub.
+      for (let i = -3; i <= 3; i++)
+        rod(i % 2 ? wood : strap, [i * 0.29, -0.39, -0.56], [i * 0.29, -0.39, 0.56], 0.16, 0.16, 8)
+      for (const i of sides) {
+        rod(leather, [i * 0.86, -0.55, -0.37], [i * 0.86, 1.03, -0.37], 0.095)
+        for (const y of [0.64, 0.74, 0.85]) rod(gold, [i * 0.86, y, -0.37], [i * 0.86, y + 0.07, -0.37], 0.11)
+      }
+      rod(wood, [-1, 0.78, -0.37], [1, 0.78, -0.37], 0.072)
+      for (const x of [-0.55, -0.16, 0.24, 0.56]) {
+        rod(shine, [x, 0.78, -0.37], [x, 0.54, -0.31], 0.012)
+        rod(light, [x, 0.56, -0.31], [x, 0.25, -0.31], 0.04, 0.12)
+        rod(steel, [x, 0.25, -0.31], [x, 0.08, -0.31], 0.12, 0.03)
+        for (const i of sides) rod(ice, [x, 0.55, -0.31], [x + i * 0.09, 0.66, -0.31], 0.045, 0.015)
+      }
+      loft(wood, [
+        [-0.26, 0.21, 0.21, -0.52, 0.18],
+        [0.08, 0.25, 0.25, -0.52, 0.18],
+        [0.14, 0.26, 0.26, -0.52, 0.18, gold],
+        [0.14, 0.21, 0.21, -0.52, 0.18, navy],
+      ])
     } else {
       loft(wood, [
         [-0.5, 0.85, 0.42],
@@ -697,7 +792,7 @@ function stationModel(root, e) {
   }
 }
 function creature(root, type) {
-  if (type === 5 || type === 6) return aquatic(root, type)
+  if (type >= 5) return aquatic(root, type)
   const marmot = type === 0,
     boar = type === 1,
     wolf = type === 2,
@@ -908,15 +1003,46 @@ export function disposeModels() {
   cache.clear()
   mat.dispose()
 }
+function makeRod(hand) {
+  const pole = part(hand, 'pole', -0.124, -0.628, 0.19)
+  pole.visible = false
+  paint(pole, ({ rod, oval }) => {
+    rod(leather, [0, 0.38, 0], [0, -0.28, 0], 0.058, 0.044)
+    rod(0xcb6933, [0, -0.28, 0], [0, -1.23, 0], 0.046, 0.025)
+    for (const y of [0.38, 0.15, -0.21, -0.37, -0.79, -1.15])
+      rod(gold, [0, y, 0], [0, y - 0.055, 0], y > -0.3 ? 0.062 : 0.044)
+    rod(steel, [0, -0.18, 0], [0, -0.18, -0.15], 0.034)
+    rod(gold, [-0.09, -0.18, -0.16], [0.09, -0.18, -0.16], 0.118)
+    for (const side of sides) oval(navy, side * 0.094, -0.18, -0.16, 0.025, 0.09, 0.09)
+  })
+  const crank = part(pole, 'crank', 0.118, -0.18, -0.16)
+  paint(crank, ({ rod }) => {
+    rod(gold, [0, 0, 0], [0, 0.105, 0], 0.019)
+    rod(leather, [0, 0.105, 0], [0.09, 0.105, 0], 0.032)
+  })
+  const flex = part(pole, 'flex', 0, -1.2, 0)
+  paint(flex, ({ rod }) => {
+    rod(navy, [0, 0, 0], [0, -0.63, -0.035], 0.03, 0.022)
+    rod(navy, [0, -0.63, -0.035], [0, -1.16, -0.16], 0.022, 0.014)
+    rod(gold, [0, -1.09, -0.14], [0, -1.18, -0.16], 0.026)
+    rod(gold, [0, -0.58, -0.03], [0, -0.65, -0.04], 0.031)
+  })
+  part(flex, 'lineTip', 0, -1.18, -0.16)
+}
+
 export function model(e) {
   const key =
     e.kind === 'mob'
-      ? (e.mega ? 'mega' : 'm' + e.type)
+      ? e.mega
+        ? 'mega'
+        : 'm' + e.type
       : e.kind === 'pet'
         ? 'p' + e.type
         : e.kind === 'station'
           ? 's' + (e.trade || e.id)
-          : [e.race, e.job, e.color].join('/')
+          : e.kind === 'guard'
+            ? 'guard'
+            : [e.kind, e.race, e.job, e.color].join('/')
   if (!cache.has(key)) {
     const template = new T.Group()
     if (e.kind === 'mob') {
@@ -926,6 +1052,7 @@ export function model(e) {
     else if (e.kind === 'station') stationModel(template, e)
     else hero(template, e)
     template.userData.height = new T.Box3().setFromObject(template, true).max.y
+    if (e.kind === 'player') makeRod(template.getObjectByName('arm-1'))
     cache.set(key, template)
   }
   const group = cache.get(key).clone()
@@ -959,16 +1086,28 @@ export function animate(group, e, t, dt) {
     attack = anim === 'attack'
   const chopping = anim === 'chop',
     reaping = anim === 'reap',
-    working = chopping || reaping
+    fishing = anim === 'fish' || anim === 'landFish',
+    working = chopping || reaping || fishing
+  if (b.pole) b.pole.visible = fishing
   if (b.sickle) b.sickle.visible = reaping
   if (b.axe) b.axe.visible = chopping
   // Accelerate into the impact, then ease back to the starting pose.
   const elapsed = cutting.swing - (e.toolSwing || 0)
-  const stroke = working
-    ? elapsed < cutting.impact
-      ? (elapsed / cutting.impact) ** 2
-      : Math.cos((((elapsed - cutting.impact) / (cutting.swing - cutting.impact)) * pi) / 2) ** 2
-    : 0
+  const stroke =
+    anim === 'landFish'
+      ? Math.sin(Math.PI * Math.min(1, r.age / cutting.fall))
+      : working
+        ? elapsed < cutting.impact
+          ? (elapsed / cutting.impact) ** 2
+          : Math.cos((((elapsed - cutting.impact) / (cutting.swing - cutting.impact)) * pi) / 2) ** 2
+        : 0
+  const backswing =
+    anim === 'fish' && e.castLine != null ? Math.max(0, 1 - e.castLine / (cutting.castTime * 0.63)) : 0
+  if (fishing) {
+    b.pole.rotation.x = -0.67 - backswing * 0.78 - stroke * 0.14
+    b.flex.rotation.x = 0.1 + 0.35 * stroke + 0.04 * Math.sin(t * 7)
+    b.crank.rotation.x += dt * (e.toolSwing ? 20 : 2)
+  }
   const strength = Math.sin(pi * Math.min(1, r.age / (cast ? 0.75 : 0.46)))
   const hit = attack ? strength : 0,
     spell = cast ? 0.54 + strength * 0.46 : 0
@@ -978,6 +1117,22 @@ export function animate(group, e, t, dt) {
   r.swing += ((run ? 0.71 : walk ? 0.371 : 0) - r.swing) * ease
   const stride = r.swing * Math.sin(r.phase),
     bounce = r.swing * Math.abs(Math.cos(r.phase))
+  if (b.limb0) {
+    for (let i = 0; i < 8; i++) b['limb' + i].rotation.x = 0.25 * Math.sin(t * 5 + i * 1.8) - hit * 0.52
+    b.head.position.y = 0.07 + 0.026 * pulse
+    if (b.bowl) {
+      b.liquid.rotation.z = 0.09 * Math.sin(t * 3)
+      b.liquid.rotation.x = 0.08 * Math.sin(t * 5) + r.swing * 0.15
+      for (let i = 0; i < 5; i++) {
+        const a = (i * 2 * pi) / 5 + t * 0.36
+        b['bubble' + i].position.set(
+          Math.sin(a) * 0.358,
+          ((t * 0.26 + i * 0.13) % 0.59) - 0.29,
+          Math.cos(a) * 0.358,
+        )
+      }
+    }
+  }
   const windup = attack ? Math.sin(2 * pi * Math.min(1, r.age / 0.46)) : 0
   const whirl = !mob && attack && ((e.job === 0 && e.skill === 2) || (e.job === 2 && e.skill === 3))
   const wave =
@@ -999,20 +1154,26 @@ export function animate(group, e, t, dt) {
   blend(
     b.body.position,
     'y',
-    dead ? 0.244 : swim ? base - 0.18 + 0.05 * pulse : base + 0.008 * pulse + 0.076 * bounce - 0.151 * stride * stride,
+    dead
+      ? 0.244
+      : swim
+        ? base - 0.18 + 0.05 * pulse
+        : base + 0.008 * pulse + 0.076 * bounce - 0.151 * stride * stride,
   )
   blend(
     b.body.rotation,
     'x',
     dead
       ? -1.48
-      : reaping
-        ? 0.26 + 0.27 * stroke
-        : chopping
-          ? -0.07 + stroke * 0.31
-          : hurt
-            ? -0.39
-            : hit * 0.285 + r.swing * 0.197,
+      : fishing
+        ? 0.055 - stroke * 0.2 - backswing * 0.16
+        : reaping
+          ? 0.26 + 0.27 * stroke
+          : chopping
+            ? -0.07 + stroke * 0.31
+            : hurt
+              ? -0.39
+              : hit * 0.285 + r.swing * 0.197,
   )
   blend(b.body.rotation, 'z', dead ? 0.267 : strafe ? -0.157 : stride * 0.061)
   if (!whirl && b.body.rotation.y > pi) b.body.rotation.y -= pi * 2
@@ -1027,7 +1188,11 @@ export function animate(group, e, t, dt) {
   for (const i of sides) {
     const arm = b['arm' + i].rotation,
       leg = b['leg' + i].rotation
-    blend(leg, 'x', air ? 0.521 * i : strafe ? 0 : stride * i * (!mob && (e.job === 1 || e.job === 3) ? 0.58 : 1))
+    blend(
+      leg,
+      'x',
+      air ? 0.521 * i : strafe ? 0 : stride * i * (!mob && (e.job === 1 || e.job === 3) ? 0.58 : 1),
+    )
     blend(leg, 'z', strafe ? i * (0.255 + stride * 0.286) : i * 0.075)
     const action = four
       ? -0.42 * hit
@@ -1052,7 +1217,13 @@ export function animate(group, e, t, dt) {
           : i * (0.071 + (air ? 0.812 : 0) + (dead ? 0.344 : 0) + spell * 0.322 + hit * 0.209),
     )
     blend(arm, 'y', i * (hit * 0.47 + spell * 0.433))
-    if (reaping) {
+    if (fishing) {
+      const reel = Math.sin(b.crank.rotation.x)
+      arm.x = -1.12 - 0.6 * backswing - 0.36 * stroke + (i > 0 ? 0.12 * reel : pulse * 0.025)
+      arm.y = i > 0 ? -0.62 : 0.23
+      arm.z = i > 0 ? -0.49 : 0.18
+      leg.x = i * 0.2
+    } else if (reaping) {
       // Draw the sickle across the stalks while gathering them with the free hand.
       const speed = e.toolSwing ? 1 : ease
       arm.x += ((i < 0 ? -1.54 - 0.18 * stroke : -1.17 - 0.27 * stroke) - arm.x) * speed
