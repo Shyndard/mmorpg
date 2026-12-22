@@ -236,6 +236,8 @@ async function until(condition) {
 test('Live WebSocket synchronization, combat and saved player restore', { timeout: 15000 }, async (t) => {
   const { port, proc, saveDir } = await launch(t)
   const base = 'http://127.0.0.1:' + port
+  assert.equal((await fetch(base + '/healthz')).status, 200)
+  assert.equal(await (await fetch(base + '/healthz')).text(), 'ok')
   assert.equal((await fetch(base + '/config/game.json')).status, 200)
   assert.equal((await fetch(base + '/vendor/build/three.module.js')).status, 200)
   assert.equal((await fetch(base + '/server/index.js')).status, 404)
