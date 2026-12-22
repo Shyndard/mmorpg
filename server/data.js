@@ -7,6 +7,7 @@ import monsters from '../config/monsters.json' with { type: 'json' }
 import spawns from '../config/spawns.json' with { type: 'json' }
 import experience from '../config/experience.json' with { type: 'json' }
 import { height, blocked } from '../shared/world.js'
+import { gearBonus } from '../shared/equipment.js'
 export { game, server, classes, races, skills, monsters, spawns, experience }
 export const dt = 1 / server.tickRate
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
@@ -14,30 +15,44 @@ export const face = (a, b) => {
   a.yaw = Math.atan2(b.x - a.x, b.z - a.z)
 }
 export const living = (e) => e && e.hp > 0
-export function clearLine(a, b) {
-  const count = Math.ceil(distance(a, b) / 0.42)
-  for (let i = 1; i < count; i++) {
-    const f = i / count
-    if (blocked(a.x + (b.x - a.x) * f, a.z + (b.z - a.z) * f, 0.12)) return false
-  }
-  return true
-}
-export function place(x, z) {
+export { clearLine } from '../shared/world.js'
+export function place(x, z, aquatic = false) {
   for (let ring = 0; ring <= 18; ring++) {
     for (let i = 0; i <= ring * 6; i++) {
       const t = (i * 2 * Math.PI) / (ring * 6 + 1)
       const px = x + Math.sin(t) * ring,
         pz = z + Math.cos(t) * ring
-      if (!blocked(px, pz)) return { x: px, y: height(px, pz), z: pz }
+      if (!blocked(px, pz, 0.36, false, aquatic)) return { x: px, y: height(px, pz), z: pz }
     }
   }
   return null
 }
+export function applyStats(p, fill = false) {
+  const cls = classes[p.job]
+  const gear = gearBonus(p.profile?.gear)
+  const ratio = p.maxHp ? p.hp / p.maxHp : 1
+  p.maxHp = cls.hp + (p.level - 1) * experience.hpPerLevel + gear.hp
+  p.maxResource = cls.maxResource + (p.level - 1) * experience.resourcePerLevel + gear.resource
+  p.damage = cls.damage + gear.damage
+  p.armor = (cls.armor || 0) + gear.armor
+  p.crit = (cls.crit ?? game.criticalChance) + gear.crit
+  p.healPower = (cls.healPower || 1) + gear.heal * 0.04
+  if (fill) {
+    p.hp = p.maxHp
+    p.resource = p.maxResource
+  } else {
+    p.hp = Math.min(p.maxHp, Math.max(p.hp > 0 ? 1 : 0, Math.round(p.maxHp * ratio) || p.hp))
+    p.resource = Math.min(p.maxResource, p.resource)
+  }
+}
 export function setLevel(p, level) {
+  if (level < p.level) {
+    p.profile.learned = []
+    p.profileDirty = true
+  }
   p.level = level
   p.nextXp = experience.thresholds[level - 1] ?? 0
-  p.hp = p.maxHp = classes[p.job].hp + (level - 1) * experience.hpPerLevel
-  p.resource = p.maxResource = classes[p.job].maxResource
+  applyStats(p, true)
 }
 export function act(e, anim, duration, skill = -1) {
   e.anim = anim
@@ -51,16 +66,19 @@ export function resetPlayer(p) {
     speed: game.speed,
     input: null,
     auto: null,
-    cd: [0, 0, 0],
+    cd: skills[p.job].map(() => 0),
     cast: 0,
     swing: 0,
     gcd: 0,
     sprint: 0,
+    ward: 0,
+    wardUntil: 0,
     charge: null,
     hp: p.maxHp,
     resource: p.maxResource,
     recovery: 0,
     jump: false,
+    swim: false,
   })
   act(p, 'idle', 0)
 }

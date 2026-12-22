@@ -2,7 +2,7 @@
   [
     {
       "name": "Frappe brutale",
-      "description": "Une frappe puissante à l’épée.",
+      "description": "Inflige 26 dégâts de base à la cible.",
       "cost": 15,
       "damage": 26,
       "range": 3.6,
@@ -11,24 +11,26 @@
     },
     {
       "name": "Charge",
-      "description": "Fonce sur l’ennemi et frappe au contact.",
+      "description": "Charge un ennemi, attire son attention et rend un peu de rage.",
       "cost": 0,
       "damage": 18,
       "range": 20,
       "cd": 7,
       "cast": 0,
       "chargeSpeed": 44,
-      "gain": 18
+      "gain": 18,
+      "taunt": true
     },
     {
       "name": "Tourbillon",
-      "description": "Balaye tous les ennemis à moins de 5 m.",
+      "description": "Frappe et provoque les ennemis dans un rayon de 5 m.",
       "cost": 30,
       "damage": 33,
       "range": 5,
       "cd": 6,
       "cast": 0,
-      "area": true
+      "area": true,
+      "taunt": true
     },
     {
       "name": "Verdict du nord",
@@ -64,13 +66,15 @@
     },
     {
       "name": "Onde glaciale",
-      "description": "Gèle l’air dans un rayon de 9 m.",
+      "description": "Une vague de glace de 9 m ralentit les ennemis de 40 % pendant 3 s.",
       "cost": 35,
       "damage": 39,
       "range": 9,
       "cd": 8,
       "cast": 0.55,
-      "area": true
+      "area": true,
+      "slow": 0.4,
+      "duration": 3
     },
     {
       "name": "Comète boréale",
@@ -89,7 +93,7 @@
       "name": "Entaille rapide",
       "description": "Porte une estocade éclair.",
       "cost": 14,
-      "damage": 17,
+      "damage": 19,
       "range": 3.4,
       "cd": 0.95,
       "cast": 0
@@ -97,7 +101,7 @@
     {
       "name": "Coup sournois",
       "description": "Plante les deux lames dans la cible.",
-      "cost": 35,
+      "cost": 28,
       "damage": 44,
       "range": 3.1,
       "cd": 5,
@@ -124,6 +128,49 @@
       "cast": 0,
       "area": true,
       "refund": 15
+    }
+  ],
+  [
+    {
+      "name": "Lueur",
+      "description": "Soigne un allié ou vous-même sans cible. Sur un ennemi, inflige de faibles dégâts.",
+      "cost": 10,
+      "damage": 12,
+      "restore": 28,
+      "range": 24,
+      "cd": 1.6,
+      "cast": 0.4
+    },
+    {
+      "name": "Grâce",
+      "description": "Rend 58 PV de base à un allié ciblé ou à vous-même.",
+      "cost": 24,
+      "restore": 58,
+      "range": 26,
+      "cd": 4,
+      "cast": 0.65
+    },
+    {
+      "name": "Chœur de l’aube",
+      "description": "Soigne tous les aventuriers dans un rayon de 10 m pour 34 PV de base.",
+      "cost": 32,
+      "restore": 34,
+      "range": 10,
+      "cd": 7,
+      "cast": 0.6,
+      "area": true
+    },
+    {
+      "name": "Sanctuaire",
+      "description": "Soigne les alliés dans un rayon de 12 m et réduit leurs dégâts subis de 35 % pendant 5 s.",
+      "cost": 48,
+      "restore": 46,
+      "range": 12,
+      "cd": 18,
+      "cast": 0.8,
+      "area": true,
+      "ward": 0.35,
+      "duration": 5
     }
   ]
 ]

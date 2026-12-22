@@ -1,11 +1,16 @@
 {
-  "hpMultiplier":3.2, "damageMultiplier":1.45, "xpMultiplier":3, "goldMultiplier":4, "respawn":65,
-  "scale":1.46, "shockwave":{"threshold":0.5,"radius":6,"windup":2,"power":2.2},
-  "variants":[
-    {"name":"Dame Ronflette","x":16,"z":-40},
-    {"name":"Groin d’acier","x":-10,"z":-73},
-    {"name":"Hurle-Aurore","x":114,"z":14},
-    {"name":"Le Baron Grelot","x":-133,"z":-8},
-    {"name":"Colosse des Échos","x":0,"z":-257}
+  "hpMultiplier": 3.2,
+  "damageMultiplier": 1.45,
+  "xpMultiplier": 3,
+  "goldMultiplier": 4,
+  "respawn": 65,
+  "scale": 1.46,
+  "shockwave": { "threshold": 0.5, "radius": 6, "windup": 2, "power": 2.2 },
+  "variants": [
+    { "name": "Dame Ronflette", "x": 16, "z": -40 },
+    { "name": "Groin d’acier", "x": -10, "z": -73 },
+    { "name": "Hurle-Aurore", "x": 114, "z": 14 },
+    { "name": "Le Baron Grelot", "x": -133, "z": -8 },
+    { "name": "Colosse des Échos", "x": 0, "z": -257 }
   ]
 }

@@ -79,5 +79,37 @@
     "loot": "rune",
     "gold": 11,
     "bonusChance": 0.25
+  },
+  {
+    "name": "Truite givrée",
+    "level": 2,
+    "hp": 54,
+    "damage": 6,
+    "range": 1.6,
+    "period": 1.7,
+    "speed": 4.1,
+    "aggro": 5,
+    "wander": 5,
+    "xp": 28,
+    "loot": "fish",
+    "gold": 3,
+    "bonusChance": 0.3,
+    "aquatic": true
+  },
+  {
+    "name": "Poulpe des brumes",
+    "level": 3,
+    "hp": 98,
+    "damage": 10,
+    "range": 2.2,
+    "period": 1.5,
+    "speed": 3.6,
+    "aggro": 7,
+    "wander": 4,
+    "xp": 48,
+    "loot": "pearl",
+    "gold": 6,
+    "bonusChance": 0.28,
+    "aquatic": true
   }
 ]

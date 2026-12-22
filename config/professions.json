@@ -1,0 +1,59 @@
+{
+  "ranks": [4, 10, 18],
+  "trades": {
+    "lumber": {
+      "name": "Bûcheron",
+      "station": "bench",
+      "hint": "Les sapins hors du village se coupent. Les cèdres rouges poussent au nord."
+    },
+    "farm": {
+      "name": "Paysan",
+      "station": "oven",
+      "hint": "Sortez à l’est pour le blé ou à l’ouest pour le seigle."
+    },
+    "fish": {
+      "name": "Pêcheur",
+      "station": "dock",
+      "hint": "Pêchez au bord du lac Frissonnant ou le long de la rivière."
+    },
+    "mine": {
+      "name": "Mineur",
+      "station": "forge",
+      "hint": "Les filons de cuivre bordent la mine, le fer se trouve plus au fond."
+    }
+  },
+  "nodes": {
+    "lumber": [
+      { "id": 0, "name": "Sapin d’argent", "xp": 0, "unlock": "log", "description": "Autorise la coupe des sapins hors du village." },
+      { "id": 1, "name": "Cèdre rouge", "xp": 4, "requires": [0], "unlock": "cedar", "description": "Débloque la coupe des cèdres rouges." },
+      { "id": 2, "name": "Sciage", "xp": 0, "requires": [0], "recipe": "plank", "description": "Permet de tailler des planches à l’établi." },
+      { "id": 3, "name": "Charpente", "xp": 10, "requires": [2], "recipe": "handle", "description": "Façonne des manches d’armes et des cadres d’armure." },
+      { "id": 4, "name": "Ébénisterie", "xp": 10, "requires": [1, 2], "recipe": "frame", "description": "Assemble un cadre de cèdre pour les pièces d’équipement." },
+      { "id": 5, "name": "Luge et totem", "xp": 18, "requires": [3], "recipe": "sled", "description": "Ouvre les ouvrages de prestige du bûcheron." }
+    ],
+    "farm": [
+      { "id": 0, "name": "Blé solaire", "xp": 0, "unlock": "wheat", "description": "Autorise la moisson du blé." },
+      { "id": 1, "name": "Seigle bleu", "xp": 0, "requires": [0], "unlock": "rye", "description": "Débloque la moisson du seigle." },
+      { "id": 2, "name": "Boulangerie", "xp": 0, "requires": [0], "recipe": "bread", "description": "Cuit le pain du refuge." },
+      { "id": 3, "name": "Infusions", "xp": 0, "requires": [1], "recipe": "tea", "description": "Prépare l’infusion d’aurore." },
+      { "id": 4, "name": "Herboristerie", "xp": 10, "requires": [1], "unlock": "herb", "description": "Récolte les simples des lisières." },
+      { "id": 5, "name": "Banquet", "xp": 10, "requires": [2, 3], "recipe": "pie", "description": "Prépare la tourte des cimes." }
+    ],
+    "fish": [
+      { "id": 0, "name": "Ligne de rivière", "xp": 0, "unlock": "fish", "description": "Pêche les truites près des berges." },
+      { "id": 1, "name": "Pêche au lac", "xp": 4, "requires": [0], "unlock": "lakefish", "description": "Pêche les ombles du Lac Frissonnant." },
+      { "id": 2, "name": "Grillade", "xp": 0, "requires": [0], "recipe": "grill", "description": "Grille un poisson pour restaurer des PV." },
+      { "id": 3, "name": "Huile de poisson", "xp": 10, "requires": [1], "recipe": "oil", "description": "Extrait une huile qui rend de la ressource." },
+      { "id": 4, "name": "Appât nacré", "xp": 10, "requires": [1], "unlock": "pearl", "description": "Permet de ramasser les nacres laissées par les poulpes." },
+      { "id": 5, "name": "Festin marin", "xp": 18, "requires": [2, 3], "recipe": "chowder", "description": "Prépare une chaudrée revigorante." }
+    ],
+    "mine": [
+      { "id": 0, "name": "Cuivre", "xp": 0, "unlock": "copper", "description": "Extrait le minerai de cuivre." },
+      { "id": 1, "name": "Fer", "xp": 4, "requires": [0], "unlock": "ironore", "description": "Extrait le minerai de fer." },
+      { "id": 2, "name": "Fonte", "xp": 0, "requires": [0], "recipe": "copperbar", "description": "Fond le cuivre en lingots." },
+      { "id": 3, "name": "Forge du fer", "xp": 10, "requires": [1, 2], "recipe": "ironbar", "description": "Fond le fer en lingots." },
+      { "id": 4, "name": "Cristaux", "xp": 10, "requires": [1], "unlock": "shard", "description": "Extrait les éclats de la mine." },
+      { "id": 5, "name": "Alliage", "xp": 18, "requires": [3], "recipe": "alloy", "description": "Combine fer et cristal pour les armes de maître." }
+    ]
+  }
+}

@@ -1,5 +1,5 @@
 import { Vector3, MathUtils } from 'three'
-import { cameraBlocked, move, height } from '../shared/world.js'
+import { cameraBlocked, move, height, houseAt, swimming } from '../shared/world.js'
 import server from '../config/server.json' with { type: 'json' }
 import game from '../config/game.json' with { type: 'json' }
 const { clamp, damp } = MathUtils
@@ -7,14 +7,56 @@ export class Controls {
   constructor(canvas, camera, app) {
     this.camera = camera
     this.keys = new Set()
+    this.stick = { x: 0, y: 0 }
     this.reset()
+    const locked = () => document.pointerLockElement === canvas
+    const follow = (active) => {
+      this.follow = active
+      document.getElementById('crosshair').hidden = !active
+      canvas.style.cursor = active ? 'none' : ''
+      this.buttons = 0
+      this.both = false
+    }
+    this.release = () => {
+      follow(false)
+      if (locked()) document.exitPointerLock()
+    }
+    document.addEventListener('pointerlockchange', () => {
+      if (locked() && !this.follow) document.exitPointerLock()
+      else follow(locked())
+    })
+    document.addEventListener('pointerlockerror', () => {
+      if (this.follow) app.hint('Rotation limitée aux bords de la fenêtre. V pour libérer la souris.')
+    })
     window.addEventListener('blur', () => this.stop())
     window.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()))
     window.addEventListener('keydown', (e) => {
       if (!app.playing) return
+      if (app.cutter.active && !app.typing && !app.menu) {
+        if (e.key === 'Escape') return app.cutter.cancel()
+        if (e.code === 'Space' || e.key.toLowerCase() === 'e') {
+          e.preventDefault()
+          if (!e.repeat) app.cutter.strike()
+          return
+        }
+        if (e.key === 'Enter' || e.key.toLowerCase() === 'v') return
+      }
       if (e.key === 'Escape') {
+        if (this.follow) return this.release()
         app.escape()
         return
+      }
+      const k = e.key.toLowerCase()
+      if (
+        !app.typing &&
+        !e.repeat &&
+        (!app.menu || app.menu === 'book') &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey
+      ) {
+        if (!e.target.matches('input,select,textarea') && ['i', 'j', 't', 'm', 'g', 'u', 'c', 'k', 'f'].includes(k))
+          return app.book(k)
       }
       if (app.menu) return
       if (e.key === 'Enter') {
@@ -22,15 +64,21 @@ export class Controls {
         e.preventDefault()
         return
       }
-      if (app.typing) return
+      if (app.typing || e.ctrlKey || e.metaKey || e.altKey) return
       if (['Space', 'Tab', 'F3', 'NumLock'].includes(e.code)) e.preventDefault()
       if (e.repeat) return
+      if (k === 'e') app.interact()
+      if (k === 'v') {
+        if (this.follow) return this.release()
+        follow(true)
+        canvas.requestPointerLock?.()?.catch(() => {})
+      }
       if (e.code === 'Tab') app.next()
       if (e.code === 'F3') app.debug()
       if (e.code === 'Space') this.jump = true
       if (e.code === 'NumLock') this.auto = !this.auto
-      if (/^(Digit|Numpad)[1-3]$/.test(e.code)) app.skill(Number(e.code.at(-1)) - 1)
-      const k = e.key.toLowerCase()
+      if (/^(Digit|Numpad)[1-4]$/.test(e.code)) app.skill(Number(e.code.at(-1)) - 1)
+      if (e.code === 'Digit5' || e.code === 'Numpad5') app.consume?.()
       if ('zws'.includes(k)) this.auto = false
       this.keys.add(k)
     })
@@ -44,21 +92,25 @@ export class Controls {
       this.startY = e.clientY
     }
     window.addEventListener('mousemove', (e) => {
-      if (!this.buttons) return
-      const x = e.clientX - this.startX,
-        y = e.clientY - this.startY
+      if ((!this.buttons && !this.follow) || app.menu || app.typing) return
+      const x = this.follow ? e.movementX : e.clientX - this.startX,
+        y = this.follow ? e.movementY : e.clientY - this.startY
       this.startX = e.clientX
       this.startY = e.clientY
       this.delta += Math.abs(x) + Math.abs(y)
       if (app.playing) {
         this.az -= x * 0.006
         this.pitch = clamp(this.pitch + y * 0.005, -0.4, 1.34)
-        if (this.buttons & 2) this.yaw = this.az
+        if (this.follow || this.buttons & 2) this.yaw = this.az
       } else app.rotate(x * 0.013)
     })
     window.addEventListener('mouseup', (e) => {
       if (this.buttons && app.playing && !app.menu && !this.both && this.delta < 5 && e.target === canvas)
-        app.pick(e.clientX, e.clientY, e.button === 2)
+        app.pick(
+          this.follow ? innerWidth / 2 : e.clientX,
+          this.follow ? innerHeight / 2 : e.clientY,
+          e.button === 2,
+        )
       this.buttons = e.buttons
       if (!e.buttons) this.both = false
     })
@@ -67,14 +119,22 @@ export class Controls {
     }
   }
   stop() {
+    this.release?.()
     this.keys.clear()
+    this.stick ||= { x: 0, y: 0 }
+    this.stick.x = this.stick.y = 0
     this.buttons = 0
     this.auto = this.jump = this.both = false
   }
   reset() {
+    this.stick ||= { x: 0, y: 0 }
     this.stop()
     this.az = this.yaw = game.spawn.yaw
-    this.pitch = 0.33
+    this.cutView = false
+    this.cropYaw = null
+    this.holdView = 0
+    this.viewWeight = 0
+    this.pitch = 0.42
     this.zoom = this.arm = 6.9
     this.focus = new Vector3()
     this.seq = 0
@@ -83,8 +143,9 @@ export class Controls {
   }
   input() {
     const pressed = (...keys) => (keys.some((k) => this.keys.has(k)) ? 1 : 0)
-    const forward = (this.buttons === 3 || this.auto ? 1 : pressed('z', 'w')) - pressed('s')
-    const side = pressed('d') - pressed('q', 'a')
+    const stick = this.stick || { x: 0, y: 0 }
+    const forward = (this.buttons === 3 || this.auto ? 1 : pressed('z', 'w')) - pressed('s') + stick.y
+    const side = pressed('d') - pressed('q', 'a') + stick.x
     if (forward || side) this.yaw = this.az
     const s = Math.sin(this.az),
       c = Math.cos(this.az),
@@ -110,7 +171,7 @@ export class Controls {
   }
   // Replay a bounded set of unacknowledged directions from the authoritative position.
   predict(e, dt, ping) {
-    const pos = { x: e.x, z: e.z },
+    const pos = { x: e.x, z: e.z, kind: 'player' },
       input = this.input()
     const lead = Math.min(0.135, ping / 2000 + 0.032)
     if (e.hp > 0) {
@@ -124,21 +185,34 @@ export class Controls {
     const a = delta > 4 ? 1 : 1 - Math.exp(-dt * 32)
     p.x += (pos.x - p.x) * a
     p.z += (pos.z - p.z) * a
-    const h = height(p.x, p.z)
+    const h = swimming(p.x, p.z) ? 0.12 : height(p.x, p.z)
     p.y = Math.max(h, delta > 4 ? e.y : damp(p.y, e.y + e.vy * lead, 32, dt))
   }
   update(p, dt, height) {
-    const { camera, az, pitch, focus } = this
+    const { camera, focus } = this
+    this.holdView = Math.max(0, this.holdView - dt)
+    const weight = (this.viewWeight = damp(this.viewWeight, this.cutView || this.holdView ? 1 : 0, 10, dt))
+    const az = this.az + (this.cutOffset || 0) * weight
+    this.viewAngle = az
+    const farm = this.cropYaw !== null
+    const pitch = this.pitch + ((farm ? 0.32 : 0.24) - this.pitch) * weight
+    const zoom = this.zoom + ((farm ? 3.65 : 4.85) - this.zoom) * weight
     const target = new Vector3(p.x, p.y + Math.min(1.62, height * 0.68), p.z)
+    if (farm) {
+      // Frame the low sweep halfway between the hero and the crop.
+      target.x += Math.sin(this.cropYaw) * 0.6 * weight
+      target.z += Math.cos(this.cropYaw) * 0.6 * weight
+      target.y += (p.y + 0.88 - target.y) * weight
+    }
     focus.lerp(target, focus.distanceTo(target) > 4 ? 1 : 1 - Math.exp(-dt * 35))
     const back = new Vector3(
       -Math.sin(az) * Math.cos(pitch),
       Math.sin(pitch),
       -Math.cos(az) * Math.cos(pitch),
     )
-    let distance = this.zoom
-    for (let d = 0.2; d < this.zoom; d += 0.14) {
-      if (cameraBlocked(focus.x + d * back.x, focus.y + d * back.y, focus.z + d * back.z)) {
+    let distance = zoom
+    for (let d = 0.2; d < zoom; d += 0.14) {
+      if (cameraBlocked(focus.x + d * back.x, focus.y + d * back.y, focus.z + d * back.z, houseAt(p.x, p.z))) {
         distance = Math.max(0.24, d - 0.17)
         break
       }
@@ -147,6 +221,6 @@ export class Controls {
     camera.position.copy(focus).addScaledVector(back, this.arm)
     camera.lookAt(focus)
     camera.updateMatrixWorld()
-    return this.arm > 0.92
+    return this.arm > 2.45
   }
 }

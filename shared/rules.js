@@ -1,0 +1,39 @@
+import raid from '../config/raid.json' with { type: 'json' }
+import talents from '../config/talents.json' with { type: 'json' }
+import experience from '../config/experience.json' with { type: 'json' }
+import bosses from '../config/bosses.json' with { type: 'json' }
+import monsters from '../config/monsters.json' with { type: 'json' }
+import quests from '../config/quests.json' with { type: 'json' }
+import zones from '../config/zones.json' with { type: 'json' }
+import { tradeRank } from './professions.js'
+
+export const maxLevel = experience.thresholds.length + 1
+export const dangerTier = (x, z) => zones.findLastIndex((zone) => Math.hypot(x, z) >= zone.from)
+export function killXp(level, mob) {
+  if (mob.mega) return raid.xp
+  const scale = 1 + (mob.level - level) * experience.levelAdjustment
+  const factor = Math.min(experience.maxMultiplier, Math.max(experience.minMultiplier, scale))
+  return Math.round(
+    monsters[mob.type].xp * (zones[mob.tier]?.xp ?? 1) * factor * (mob.boss ? bosses.xpMultiplier : 1),
+  )
+}
+
+export const points = (level, learned) => level - 1 - learned.length
+export function canLearn(level, learned, index) {
+  const node = Number.isInteger(index) && talents.nodes[index]
+  return (
+    !!node &&
+    !learned.includes(index) &&
+    level >= node.level &&
+    points(level, learned) > 0 &&
+    (!node.requires || node.requires.some((id) => learned.includes(id)))
+  )
+}
+export function unlocked(learned, skill) {
+  return skill === 0 || learned.some((id) => talents.nodes[id].skill === skill)
+}
+export const rank = (xp) => tradeRank(xp)
+export const activeQuest = (progress, i) => {
+  const required = quests[i].requires
+  return progress[i] !== -1 && (required === undefined || progress[required] === -1)
+}

@@ -3,28 +3,33 @@
   "size": 1000,
   "places": [
     { "name": "Fort-Givre", "x": 0, "z": 0 },
-    { "name": "La Forêt des Sapins Ronfleurs", "x": 0, "z": -110 },
-    { "name": "Le Lac Frissonnant", "x": 120, "z": 0 },
-    { "name": "Les Ruines de Barbe-Fendue", "x": -120, "z": 0 },
-    { "name": "La Mine des Échos", "x": 0, "z": -225 }
+    { "name": "La Forêt des Sapins Ronfleurs", "short": "Forêt", "x": 0, "z": -110 },
+    { "name": "Le Lac Frissonnant", "short": "Lac", "x": 120, "z": 0 },
+    { "name": "Les Ruines de Barbe-Fendue", "short": "Ruines", "x": -120, "z": 0 },
+    { "name": "La Mine des Échos", "short": "Mine", "x": 0, "z": -225 }
   ],
   "npcs": [
     { "name": "Alma l’aubergiste", "x": -10, "z": -8.8, "race": 0, "job": 2, "color": "#b7432b", "yaw": 1.2 },
     { "name": "Borin Pied-de-Fer", "x": 5, "z": -5, "race": 2, "job": 0, "color": "#ea833d", "yaw": -0.8 },
     { "name": "Ilwen", "x": -4.1, "z": -2.8, "race": 1, "job": 1, "color": "#17ac99", "yaw": 0.55 },
-    { "name": "Le veilleur", "x": 3.8, "z": -20, "race": 0, "job": 0, "color": "#447ad4", "yaw": 2.5 }
+    { "name": "Le veilleur", "x": 3.8, "z": -20, "race": 0, "job": 0, "color": "#447ad4", "yaw": 2.5 },
+    { "name": "Solveig", "x": -5.7, "z": 10.9, "race": 1, "job": 0, "color": "#5357a3", "yaw": 1.65 },
+    { "name": "Joël l’herboriste", "x": -20.4, "z": 13.6, "race": 0, "job": 3, "color": "#3f9a62", "yaw": 0.9 },
+    { "name": "Haldor le forgeron", "x": 11.2, "z": -6.4, "race": 2, "job": 0, "color": "#8a4a2a", "yaw": -1.1 }
   ],
   "houses": [
     [-10, -8, 1, "inn"],
     [10, -9, 3, "forge"],
-    [-10, 11, 1, "cottage"],
+    [-10, 11, 1, "hall"],
     [10, 12, 3, "stable"],
     [-12, -21, 0, "cottage"],
     [15, -21, 0, "cottage"],
     [-7, 25, 2, "cottage"],
     [9, 25, 2, "cottage"],
     [-24, -8, 0, "cottage"],
-    [24, 8, 2, "cottage"]
+    [24, 8, 2, "cottage"],
+    [-22, 14, 1, "clinic"],
+    [18, 18, 2, "guildhall"]
   ],
   "lamps": [
     [-3.2, 7],

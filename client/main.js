@@ -1,4 +1,7 @@
 import * as T from 'three'
+import { cutting } from './cutting.js'
+import { journal } from './book.js'
+import { unlocked } from '../shared/rules.js'
 import { buildWorld } from './world.js'
 import { createHero } from './creation.js'
 import { sky } from './sky.js'
@@ -6,6 +9,8 @@ import { Controls } from './control.js'
 import { connect } from './network.js'
 import { roster } from './entities.js'
 import { $, line, toast, menu, initHUD, updateHUD, map } from './hud.js'
+import { mobile, mountMobile } from './mobile.js'
+import raid from '../config/raid.json' with { type: 'json' }
 import graphics from '../config/graphics.json' with { type: 'json' }
 import game from '../config/game.json' with { type: 'json' }
 import skills from '../config/skills.json' with { type: 'json' }
@@ -27,7 +32,7 @@ const software = hardware && /SwiftShader|llvmpipe/.test(gl.getParameter(hardwar
 const renderer = new T.WebGLRenderer({ canvas, context: gl, alpha: true })
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(54, innerWidth / innerHeight, 0.055, 1100)
-let quality = /^[012]$/.test(preset) ? Number(preset) : software ? 0 : 1,
+let quality = /^[012]$/.test(preset) ? Number(preset) : software || mobile ? 0 : 1,
   playing = false,
   hour = 16.95
 function resize() {
@@ -56,6 +61,7 @@ function send(data) {
 }
 function select(key, right = false) {
   target = key || null
+  if (right && selected()?.kind === 'node') controls.stop()
   if (right || !key || (me()?.auto && me().auto !== target))
     send({ op: 'auto', target: right ? target : null })
 }
@@ -73,9 +79,24 @@ function next() {
 }
 function skill(skill) {
   const p = me()
-  if (!p || !p.hp || dialog) return
+  if (!p || !p.hp || dialog || cutter.active) return
+  if (!unlocked(book.profile.learned, skill)) return
   const spec = skills[p.job][skill]
-  if (!spec.area && !spec.sprint && (!selected()?.hp || selected().kind !== 'mob')) next()
+  if(spec.restore){
+    const ally=selected()?.kind==='player'?target:null
+    send({op:'skill',skill,target:spec.damage&&selected()?.kind==='mob'?target:ally})
+    return
+  }
+  if (!spec.area && !spec.sprint) {
+    if (!selected()?.hp || selected().kind !== 'mob') {
+      toast('Sélectionnez un ennemi à portée.')
+      return
+    }
+    if (Math.hypot(p.x - selected().x, p.z - selected().z) > spec.range + 0.4) {
+      toast('Cible trop loin.')
+      return
+    }
+  }
   send({ op: 'skill', skill, target })
 }
 const say = $('say')
@@ -96,7 +117,26 @@ const app = {
     quality = i
     resize()
   },
+  hint: toast,
+  get cutter() {
+    return cutter
+  },
+  book: (key) => book.toggle(key),
+  interact: () => book.interact(),
+  ally: (key)=>{if(entities.all.has(key))select(key);else toast('Allié hors de portée.') },
+  stopMoving: () => controls.stop(),
   skill,
+  consume: () => send({ op: 'action', action: 'use' }),
+  get isGm() {
+    return !!me()?.gm
+  },
+  gmAction: (data) => send({ op: 'gm', ...data }),
+  get roster() {
+    return book.players
+  },
+  get self() {
+    return me()
+  },
   next,
   rotate: creator.rotate,
   debug() {
@@ -109,6 +149,7 @@ const app = {
     say.blur()
   },
   pick(x, y, right) {
+    if (cutter.active) return
     select(entities.pick(x, y, me()), right)
   },
   escape() {
@@ -117,15 +158,17 @@ const app = {
       return
     }
     if (dialog === 'dead' || dialog === 'lost') return
-    if (dialog) this.open(['settings', 'help', 'confirm'].includes(dialog) ? 'pause' : '')
+    if (dialog) this.open(['settings', 'help', 'confirm', 'gm'].includes(dialog) ? 'pause' : '')
     else if (target) select(null)
     else this.open('pause')
   },
   open(mode) {
+    if (mode && cutter.active) cutter.cancel()
     controls.stop()
     say.blur()
     dialog = mode
-    menu(mode, app)
+    $('book').hidden = mode !== 'book'
+    menu(mode === 'book' ? '' : mode, app)
   },
   revive() {
     send({ op: 'respawn' })
@@ -148,12 +191,56 @@ const app = {
     creator.group.visible = true
     say.value = ''
     app.open('')
+    cutter.clear()
+    book.clear()
     entities.clear()
     controls.reset()
   },
 }
 const controls = new Controls(canvas, camera, app)
-const entities = roster(scene, camera, controls)
+mountMobile(app, controls)
+const entities = roster(scene, camera, controls, world.replaceFir)
+const cutter = cutting(send, controls, entities.all)
+const book = journal(app, send, me, entities.all, creator.portrait)
+async function initializeAuthentication() {
+  const panel = $('auth-required')
+  const creatorForm = $('creator')
+  const logout = $('logout')
+  try {
+    const response = await fetch('/auth/session', { cache: 'no-store' })
+    if (!response.ok) throw Error('État de connexion indisponible.')
+    const session = await response.json()
+    if (
+      typeof session.enabled !== 'boolean' ||
+      typeof session.authenticated !== 'boolean' ||
+      (session.username !== null && typeof session.username !== 'string')
+    )
+      throw Error('Réponse d’authentification invalide.')
+    if (session.enabled && session.authenticated && session.username)
+      $('name').value = session.username
+    creatorForm.hidden = session.enabled && !session.authenticated
+    panel.hidden = !session.enabled || session.authenticated
+    logout.hidden = !session.enabled || !session.authenticated
+    $('auth-login').onclick = () => location.assign('/auth/login')
+    logout.onclick = async () => {
+      try {
+        const result = await fetch('/auth/logout', { method: 'POST' })
+        if (!result.ok) throw Error('Déconnexion impossible.')
+        location.reload()
+      } catch (error) {
+        console.error(error)
+        toast('Déconnexion impossible. Réessayez.')
+      }
+    }
+  } catch (error) {
+    console.error(error)
+    creatorForm.hidden = true
+    panel.hidden = false
+    $('auth-description').textContent = 'Impossible de vérifier la connexion au serveur.'
+    $('auth-login').hidden = true
+  }
+}
+initializeAuthentication()
 say.onfocus = () => controls.stop()
 $('pause').onclick = () => app.open('pause')
 function join(data) {
@@ -171,6 +258,22 @@ function join(data) {
 function failed(reason) {
   app.leave()
   $('invalid').textContent = reason
+}
+function raidHud(p) {
+  const mega = [...entities.all.values()].find((e) => e.mega && e.hp)
+  const panel = $('raid')
+  if (!mega || Math.hypot(p.x - mega.x, p.z - mega.z) > raid.radius + 8) {
+    panel.hidden = true
+    return
+  }
+  panel.hidden = false
+  panel.querySelector('strong').textContent = mega.name + ' · ' + raid.phases[mega.phase || 0].name
+  const bar = panel.querySelector('.bar')
+  bar.firstElementChild.style.width = (100 * mega.hp) / mega.maxHp + '%'
+  bar.lastElementChild.textContent = mega.hp + ' / ' + mega.maxHp
+  panel.querySelector('b').textContent = mega.pattern
+    ? raid.attacks[mega.pattern.key].hint + ' · ' + mega.pattern.left.toFixed(1) + ' s'
+    : 'Évitez les zones rouges.'
 }
 function receive(msg) {
   switch (msg.op) {
@@ -196,21 +299,38 @@ function receive(msg) {
         camera.clearViewOffset()
         camera.fov = 55
         resize()
-        initHUD(p, skill)
+        initHUD(p, skill, app.consume)
       }
       if (!p.hp && dialog !== 'dead') app.open('dead')
       if (p.hp && dialog === 'dead') app.open('')
-      if (target && !selected()?.hp) target = null
-      updateHUD(p, selected())
+      if (target && (!selected()||(!selected().hp&&selected().kind!=='player'))) target = null
+      cutter.sync(msg.cut, ping, p.yaw)
+      book.sync(msg)
+      if (msg.allies) entities.setParty([id, ...msg.allies.map((ally) => ally.id)])
+      else if (!book.allies.length) entities.setParty([id])
+      updateHUD(p, selected(), book.profile)
+      raidHud(p)
       break
     }
+    case 'shop':
+      book.visit(msg.target)
+      break
+    case 'log':
+      line(msg.text)
+      toast(msg.text, dialog === 'book' ? 'feedback' : 'alert', 2500)
+      break
     case 'chat':
-      line(msg.text, msg.name)
+      line(msg.text, msg.name, msg.channel)
       break
     case 'error':
       if (!id) failed(msg.text)
-      else toast(msg.text)
+      else toast(msg.text, dialog === 'book' ? 'feedback' : 'alert')
       break
+    case 'impact':
+    case 'eruption':
+    case 'heal':
+    case 'cropHit':
+    case 'woodHit':
     case 'fx':
     case 'level':
     case 'xp':
@@ -244,7 +364,8 @@ function frame(now) {
   else {
     entities.update(p, selected(), t, dt, ping)
     if (now - previousMap > 85) {
-      map(p, entities.all, controls.az, hour)
+      map(p, entities.all, controls.viewAngle, hour, book.allies)
+      book.refreshMap()
       const area = $('location').textContent
       if (area !== lastZone) {
         toast(area, 'notice', 2400)
@@ -254,7 +375,7 @@ function frame(now) {
     }
   }
   const day = illuminate(t, hour, camera, quality)
-  world.update(camera.position.x, camera.position.z, t, dt, day, quality)
+  world.update(playing && p ? p.x : camera.position.x, playing && p ? p.z : camera.position.z, t, dt, day, quality)
   renderer.render(scene, camera)
   if (software) {
     fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)

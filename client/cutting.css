@@ -1,0 +1,169 @@
+#game.cutting :is(#actions, #near, #crosshair, #tools, #pause) {
+  display: none;
+}
+#cutting {
+  position: absolute;
+  bottom: 4%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(94vw, 29em);
+  padding: 1em 1.25em;
+  pointer-events: auto;
+  font-size: clamp(13px, 1.8vh, 18px);
+}
+#cutting header,
+#cutting footer,
+#beats {
+  display: flex;
+  align-items: center;
+  gap: 0.65em;
+}
+#toolIcon {
+  color: var(--gold);
+}
+#cutTitle {
+  font: 1.04em var(--title);
+  color: var(--pale);
+}
+#cutScore {
+  font-size: 0.85em;
+  color: #abc6db;
+  margin-left: auto;
+}
+#cutTime {
+  min-width: 2.8em;
+  text-align: right;
+  font-size: 0.88em;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+#beats i {
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  width: 1.55em;
+  height: 1.55em;
+  border-radius: 50%;
+  font-size: 0.88em;
+  color: #97acbd;
+  border: 1px solid #6f839a;
+  background: #112437;
+}
+#beats .current {
+  color: #ffe7a4;
+  border-color: #ffc85d;
+  box-shadow: 0 0 0.45em #eca85270;
+}
+#beats .good,
+#cutHint.good {
+  color: #85ffd9;
+  border-color: #51d8ae;
+}
+#beats .perfect,#cutHint.perfect{
+ color:#ffdf75;
+ border-color:#ffcf56;
+ text-shadow:0 0 7px #ffae2366;
+}
+#beats .perfect{background:#634818}
+#beats .bad,
+#cutHint.bad {
+  color: #ff9979;
+  border-color: #db634f;
+}
+#rhythm {
+  position: relative;
+  height: 1.25em;
+  border-radius: 0.32em;
+  margin: 1.2em 0.45em 1em;
+  background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), #50647a 10%), #030e1c;
+  box-shadow:
+    inset 0 0 0.35em #010711,
+    0 0 0 1px #52667b;
+}
+#rhythm span {
+  position: absolute;
+  inset: 0 auto 0 var(--center);
+  width: var(--width);
+  transform: translateX(-50%);
+  background: repeating-linear-gradient(120deg, #1d8d73 0 5px, #28ae84 5px 9px);
+  border-inline: 2px solid #88ffcb;
+  display: grid;
+  justify-items: center;
+}
+#rhythm span:after {
+  content: '';
+  width: var(--perfect);
+  background: linear-gradient(#ffeda1, #e99c2a);
+  border-inline: 1px solid #ffebac;
+}
+#needle {
+  position: absolute;
+  left: 0;
+  top: -0.32em;
+  bottom: -0.32em;
+  width: 0.26em;
+  background: white;
+  transform: translateX(-50%);
+  box-shadow:
+    0 0 3px #162134,
+    0 0 0.36em white;
+}
+#needle:before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -0.18em;
+  transform: translateX(-50%) rotate(45deg);
+  width: 0.65em;
+  height: 0.65em;
+  background: white;
+  box-shadow: 1px 1px 2px #121e32;
+}
+#rhythm.bullseye #needle {
+  background: #ffe895;
+}
+#rhythm.onBeat {
+  box-shadow: 0 0 0.85em #5ffaca82;
+}
+#strike {
+  padding: 0.45em 0.7em;
+  background: linear-gradient(#ffdf93, #d49a48);
+  color: #281c14;
+  border-radius: 0.25em;
+}
+#strike:disabled {
+  opacity: 0.72;
+  cursor: default;
+}
+#cutHint {
+  color: #fcecc7;
+  font-size: 0.95em;
+}
+#stopCut {
+  margin-left: auto;
+  color: #b1c8db;
+  font-size: 0.86em;
+}
+@media (max-width: 980px) {
+  #game.cutting #chat {
+    visibility: hidden;
+  }
+  #cutting {
+    bottom: 2%;
+    width: min(96vw, 28em);
+  }
+}
+@media (max-width: 390px) {
+  #cutting {
+    padding: 0.72em;
+  }
+  #cutHint {
+    font-size: 0.83em;
+  }
+  #toolIcon {
+    display: none;
+  }
+  #cutting footer {
+    gap: 0.4em;
+  }
+}

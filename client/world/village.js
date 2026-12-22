@@ -1,6 +1,7 @@
+import * as T from 'three'
 import data from '../../config/world.json' with { type: 'json' }
 import { height, random } from '../../shared/world.js'
-import { tint, snow, ice, beam, wood, gold, iron, stone } from './geometry.js'
+import { Batch, tint, snow, ice, beam, wood, gold, iron, stone } from './geometry.js'
 
 const amber = 0xffbf55,
   cream = 0xffdfa0,
@@ -111,6 +112,20 @@ function house(ctx, [x, z, q, type], index) {
     lantern(b, l, s * 2.4, 3.48, 1, 0.85)
     glow(...b.point([s * 2.4, 3.48, 1]), 1.4)
   }
+  if (type === 'hall') {
+    // Paired pennants with the guild's gold compass.
+    for (const side of [-1, 1]) {
+      const u = side * 2.52
+      b.box(u, 3.8, d + 0.38, 1.52, 0.12, 0.14, gold)
+      b.box(u, 2.65, d + 0.4, 1.22, 2.2, 0.06, 0x35336f)
+      b.tri([u - 0.61, 1.55, d + 0.43], [u + 0.61, 1.55, d + 0.43], [u, 1.04, d + 0.43], 0x35336f)
+      for (const sign of [-1, 1]) {
+        b.tri([u - 0.32, 2.64, d + 0.45], [u + 0.32, 2.64, d + 0.45], [u, 2.64 + sign * 0.81, d + 0.45], gold)
+        b.tri([u, 2.39, d + 0.46], [u, 2.89, d + 0.46], [u + sign * 0.53, 2.64, d + 0.46], gold)
+      }
+      b.gem(u, 2.64, d + 0.5, 0.15, 0.38, ice)
+    }
+  }
   b.box(0, 3.2, d, 2 * w, 0.28, 0.52, beam)
   b.box(0, 3.88, d + 0.36, 3.34, 0.18, 1.56, wood)
   b.box(0, 4.02, d + 0.36, 3.39, 0.16, 1.58, snow)
@@ -186,8 +201,19 @@ function tower({ b, l, shadow }) {
   l.pose()
 }
 export function village(ctx) {
-  const { b, l, glow, shadow, smoke, flames } = ctx
-  data.houses.forEach((v, i) => house(ctx, v, i))
+  const { b, l, glow, shadow, smoke, flames, scene, mat, lit } = ctx
+  ctx.houses = []
+  data.houses.forEach((v, i) => {
+    const local = { ...ctx, b: new Batch(), l: new Batch() }
+    house(local, v, i)
+    const group = new T.Group()
+    const walls = local.b.mesh(group, mat.clone())
+    const lights = local.l.mesh(group, lit.clone(), false)
+    if (walls) walls.userData.house = i
+    if (lights) lights.userData.house = i
+    scene.add(group)
+    ctx.houses.push(group)
+  })
   tower(ctx)
   for (const [x, z] of data.lamps) {
     const y = height(x, z),

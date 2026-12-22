@@ -1,4 +1,30 @@
 const drawings = {
+  sun:'<circle cx="32" cy="32" r="13"/><path fill="none" stroke-width="5" d="M32 3v9m0 40v9M3 32h9m40 0h9M11 11l7 7m28 28 7 7M11 53l7-7m28-28 7-7"/>',
+  heal:'<path d="M24 7h16v17h17v16H40v17H24V40H7V24h17Z"/>',
+  hymn:'<path fill="none" stroke-width="4" d="M32 6v52M7 39q25 29 50 0M3 26q29 34 58 0"/><path d="m32 3 10 13-10 13-10-13z"/>',
+  ward:'<path fill="none" stroke-width="4" d="M32 4 7 13v13q0 20 25 34 25-14 25-34V13zM32 15v27M20 28h24"/>',
+  group:
+    '<circle cx="32" cy="18" r="10"/><circle cx="10" cy="25" r="6"/><circle cx="54" cy="25" r="6"/><path d="M17 56V46a15 15 0 0 1 30 0v10ZM2 49V41q2-9 12-6l-3 14ZM62 49V41q-2-9-12-6l3 14Z"/>',
+  guild:
+    '<path fill="none" stroke-width="4" d="M8 7h48M13 8v38l19 13 19-13V8Z"/><path d="m32 14 4 12 10 5-10 4-4 12-4-12-10-4 10-5z"/>',
+  map: '<path fill="none" stroke-width="4" d="m4 15 18-7 20 7 18-7v41l-18 7-20-7-18 7zM22 8v41m20-34v41"/>',
+  scales:
+    '<path fill="none" stroke-width="4" d="M32 6v50M8 16h48M16 57h32M15 16 4 38h22L15 16Zm34 0L38 38h22L49 16Z"/><path d="M4 38a11 10 0 0 0 22 0zm34 0a11 10 0 0 0 22 0z"/><circle cx="32" cy="14" r="6"/>',
+  bag: '<path fill="none" stroke-width="4" d="M22 14V9q10-8 20 0v5M10 31v21q0 6 6 6h32q6 0 6-6V31M7 30V19q0-5 5-5h40q5 0 5 5v11l-25 9z"/><path d="M27 29h10v15H27z"/>',
+  book: '<path fill="none" stroke-width="4" d="M32 17Q18 7 5 11v40q14-4 27 5 13-9 27-5V11q-13-4-27 6v39M12 22l13 3m-13 6 13 3m14-9 13-3m-13 12 13-3"/>',
+  talent:
+    '<path fill="none" stroke-width="4" d="M32 16v9H12v14m20-14h20v14"/><path d="m32 3 8 8-8 8-8-8zM12 36l9 9-9 9-9-9zm40 0 9 9-9 9-9-9z"/>',
+  tree: '<path d="M32 3 14 26h10L9 40h13L6 52h22v9h8v-9h22L42 40h13L40 26h10z"/>',
+  wheat:
+    '<path fill="none" stroke-width="4" d="M32 60V20"/><path d="M32 3Q19 17 32 23 45 17 32 3ZM12 14q0 16 16 19Q28 19 12 14ZM52 14Q36 19 36 33q16-3 16-19ZM12 33q0 16 16 19Q28 38 12 33ZM52 33Q36 38 36 52q16-3 16-19Z"/>',
+  wood: '<path fill="none" stroke-width="4" d="M4 35 40 6l20 12v12L24 59 4 47zm0 0 20 12 36-29M24 47v12M14 41l36-29"/>',
+  crown: '<path d="M6 17 21 32 32 7 43 32 58 17 51 46H13zM14 51h36v5H14z"/>',
+  potion:
+    '<path d="M22 6h20v6H22zM20 33h24q18 23-12 24T20 33Z"/><path fill="none" stroke-width="4" d="M25 14v8C4 36 7 59 32 59S60 36 39 22v-8"/>',
+  bread:
+    '<path fill="none" stroke-width="5" d="M8 49Q0 26 20 19l17-6q21-5 21 19v4L15 52zM19 20l5 8M31 16l5 8M43 14l5 8"/>',
+  fur: '<path d="M13 8 26 16h12L51 8l7 14-9 7v9l8 13-15 6-10-8-10 8-15-6 8-13v-9l-9-7z"/>',
+  axe: '<path d="M10 56 41 6l5 4-29 50zM42 20l9-5 10 11-9 15-14-12zM30 16 17 6 6 20l17 6z"/>',
   sword:
     '<path d="M22 35 46 7l12-2-2 12-29 23z"/><path d="M54 9 25 37M23 39 10 53m-6 2 6-7 6 6-7 6z"/><path d="M11 27h7l19 19v7l-6-2-2-5-12-12-5-2z"/>',
   staff:
@@ -18,9 +44,10 @@ const drawings = {
   menu: '<path stroke-width="5" d="M10 15h44M10 32h44M10 49h44"/>',
 }
 export const icons = [
-  ['sword', 'charge', 'spin'],
-  ['fire', 'ice', 'flake'],
-  ['slash', 'knives', 'sprint'],
+  ['sword', 'charge', 'spin', 'crown'],
+  ['fire', 'ice', 'flake', 'staff'],
+  ['slash', 'knives', 'sprint', 'spin'],
+  ['sun','heal','hymn','ward'],
 ]
 export function icon(name) {
   return (

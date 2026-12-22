@@ -2,7 +2,7 @@
 
 ## Inclus dans le prototype
 
-Le serveur unique, le village, les quatre territoires alentour, les neuf combinaisons de race et classe, les animations, le chat, les combats partagés et les cinq niveaux constituent la boucle de jeu. Le monde est commun à toutes les connexions. Il n’existe aucun client solo.
+Le serveur unique, le village, les quatre territoires alentour, les douze combinaisons de race et de classe, dont le prêtre, les animations, le chat, les combats partagés, les dix niveaux, les arbres de talents, les mini-boss, le méga-boss, les quatre métiers, l’équipement, les familiers, les quêtes, l’hôtel des ventes, les groupes, les guildes, la maison de guilde, la nage, la carte des zones, l’interface tactile, l’authentification Authentik facultative et le maître du jeu du compte `akadmin`, y compris le passage de tous les héros au niveau maximum, constituent la boucle de jeu. Le monde est commun à toutes les connexions. Il n’existe aucun client solo.
 
 ## Prochaines vérifications
 
@@ -13,4 +13,4 @@ Le serveur unique, le village, les quatre territoires alentour, les neuf combina
 
 ## À envisager après le prototype
 
-Inventaire, équipement, butin, quêtes, boss, groupes, guildes, commerce, montures, nage, météo, audio spatialisé, nouveaux territoires, comptes et persistance restent hors périmètre. Leur introduction demanderait des décisions de conception distinctes.
+Équipement visible sur le modèle, montures, météo, audio spatialisé, nouveaux territoires, comptes et persistance restent hors périmètre. Leur introduction demanderait des décisions de conception distinctes.

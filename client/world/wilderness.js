@@ -3,9 +3,9 @@ import { Batch, tint, snow, ice, beam, wood, stone } from './geometry.js'
 import { height, random, limit, trees, rocks, clamp, water } from '../../shared/world.js'
 import graphics from '../../config/graphics.json' with { type: 'json' }
 
-function conifer(near) {
+export function conifer(near, base = -0.12) {
   const b = new Batch()
-  b.tube(0, -0.12, 0, 0.043, 0.015, 0.97, beam, near ? 7 : 4)
+  b.tube(0, base, 0, 0.043, 0.015, 0.85 - base, beam, near ? 7 : 4)
   const shades = [0x123f4a, 0x19555b, 0x186462, 0x277973, 0x39847b]
   // An irregular scalloped outline on each skirt. Snow overhangs its lower boughs.
   for (let j = 0; j < (near ? 5 : 3); j++) {
@@ -167,7 +167,21 @@ export function wilderness(ctx, mat, shadowMat) {
   for (let x = origin; x < limit; x += 64)
     for (let z = origin; z < limit; z += 64)
       chunks.set(key(x, z), { x, z, group: new T.Group(), trees: [], rocks: [] })
-  for (const v of trees) chunks.get(key(v[0], v[1])).trees.push(v)
+  const replaced = new Set(),
+    instances = new Map()
+  ctx.replaceFir = (index, active) => {
+    if (active) replaced.add(index)
+    else replaced.delete(index)
+    const entry = instances.get(index)
+    if (!entry) return
+    const { mesh, i, matrix, dots, shadow } = entry
+    mesh.setMatrixAt(i, active ? hidden : matrix)
+    mesh.instanceMatrix.needsUpdate = true
+    dots.setMatrixAt(i, active ? hidden : shadow)
+    dots.instanceMatrix.needsUpdate = true
+  }
+  const hidden = new T.Matrix4().makeScale(0, 0, 0)
+  trees.forEach(([x, z, r], index) => chunks.get(key(x, z)).trees.push([x, z, r, index]))
   for (const v of rocks) chunks.get(key(v[0], v[1])).rocks.push(v)
   function setup(ch) {
     const { group, x, z } = ch,
@@ -186,18 +200,20 @@ export function wilderness(ctx, mat, shadowMat) {
       const mesh = new T.InstancedMesh(geo, mat, list.length)
       mesh.castShadow = mesh.receiveShadow = true
       if (geo === farTree) ch.firs = mesh
-      list.forEach(([u, v, r], i) => {
+      list.forEach(([u, v, r, index], i) => {
         const h = height(u, v),
           small = geo === farTree ? 0.3 : 1.55
         tmp.position.set(u, h, v)
         tmp.rotation.set(0, rng() * Math.PI * 2, 0)
         tmp.scale.set(r, r, r)
         tmp.updateMatrix()
-        mesh.setMatrixAt(i, tmp.matrix)
+        if (index !== undefined) instances.set(index, { mesh, i, matrix: tmp.matrix.clone(), dots })
+        mesh.setMatrixAt(i, replaced.has(index) ? hidden : tmp.matrix)
         tmp.scale.set(r * small * 1.26, 1, r * small * 1.07)
         tmp.position.y += 0.048
         tmp.updateMatrix()
-        dots.setMatrixAt(id++, tmp.matrix)
+        if (index !== undefined) instances.get(index).shadow = tmp.matrix.clone()
+        dots.setMatrixAt(id++, replaced.has(index) ? hidden : tmp.matrix)
       })
       group.add(mesh)
     }

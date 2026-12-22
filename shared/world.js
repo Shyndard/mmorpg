@@ -1,6 +1,13 @@
+import raid from '../config/raid.json' with {type:'json'}
 import data from '../config/world.json' with { type: 'json' }
-export const { places, npcs } = data
+import economy from '../config/economy.json' with { type: 'json' }
+import game from '../config/game.json' with { type: 'json' }
+export const sites = Object.entries(economy.fields).flatMap(([item, field]) =>
+  field.sites.map(([x, z]) => ({ item, x, z, name: field.name, tree: field.trade === 'lumber' })),
+)
+export const { places, npcs, houses } = data
 export const limit = data.size / 2
+export const cityRadius = 32
 export function random(seed = data.seed) {
   let i = seed
   return () => (i = (Math.imul(i, 1664525) + 1013904223) >>> 0) / 4294967296
@@ -13,7 +20,9 @@ function smooth(t) {
   t = clamp(t)
   return t * t * (3 - 2 * t)
 }
+const arenaDistance=(x,z)=>Math.hypot(x-raid.x,z-raid.z)-raid.radius
 export function zone(x, z) {
+  if(arenaDistance(x,z)<=0)return raid.arena
   if (abs(x) < 38 && z < -191 && z > -272) return places[4].name
   if (x > 65 && abs(z) < 94) return places[2].name
   if (x < -75 && abs(z) < 73) return places[3].name
@@ -30,7 +39,7 @@ export function height(x, z) {
   const lake = Math.max(65 - x, x - 165, -73 - z, z - 97)
   const ruins = Math.max(abs(x + 120) - 25, abs(z) - 22)
   const mine = Math.max(abs(x) - 37, abs(z + 230) - 46)
-  const f = smooth(Math.min(lake, ruins, mine, d - 32) / 40)
+  const f = smooth(Math.min(lake, ruins, mine, d - 32,arenaDistance(x,z)-4) / 40)
   const terrain = waves * (6 + smooth((d - 150) / 150) * 13)
   return (
     f * (terrain * (0.2 + 0.8 * smooth(Math.min(abs(x), abs(z)) / 38)) + smooth((-z - 57) / 120) * 5) +
@@ -46,6 +55,29 @@ export function water(x, z) {
     ((x - 119) / 42) ** 2 + ((z + 31) / 28) ** 2 < 1
   )
 }
+export function onBridge(x, z) {
+  return x > 69 && x < 83 && abs(z) < 2.2
+}
+export function swimming(x, z) {
+  return water(x, z) && !onBridge(x, z)
+}
+export function cityTree(x, z) {
+  return Math.max(abs(x), abs(z)) < cityRadius
+}
+export function houseAt(x, z) {
+  for (let i = 0; i < houses.length; i++) {
+    const [hx, hz, q] = houses[i]
+    const a = (q * Math.PI) / 2,
+      c = Math.round(cos(a)),
+      s = Math.round(sin(a))
+    const dx = x - hx,
+      dz = z - hz
+    const u = c * dx - s * dz,
+      v = s * dx + c * dz
+    if (abs(u) < 3.35 && abs(v) < 3.05) return i
+  }
+  return -1
+}
 export const obstacles = [],
   trees = [],
   rocks = [],
@@ -54,8 +86,8 @@ const cells = new Map()
 function key(x, z) {
   return Math.floor(x / 12) * 2048 + Math.floor(z / 12)
 }
-function obstacle(x, z, w, d, h, base = height(x, z), round = false) {
-  const b = { x, z, w, d, h: h + base, base, round }
+function obstacle(x, z, w, d, h, base = height(x, z), round = false, house = -1) {
+  const b = { x, z, w, d, h: h + base, base, round, house }
   obstacles.push(b)
   for (let u = Math.floor((x - w - 1) / 12); u <= Math.floor((x + w + 1) / 12); u++)
     for (let v = Math.floor((z - d - 1) / 12); v <= Math.floor((z + d + 1) / 12); v++) {
@@ -76,30 +108,53 @@ function hits(x, z, r, y) {
   }
   return false
 }
-export function blocked(x, z, r = 0.36) {
-  if (abs(x) > limit - r || abs(z) > limit - r || hits(x, z, r, height(x, z) + 0.45)) return true
-  if (x > 65 && x < 165 && abs(z) > 1.95 - r && water(x, z) && z > -42) return true
+export function solid(x, z, r = 0.36) {
+  return abs(x) > limit - r || abs(z) > limit - r || hits(x, z, r, height(x, z) + 0.45)
+}
+export function blocked(x, z, r = 0.36, swim = false, aquatic = false) {
+  if (solid(x, z, r)) return true
+  const wet = x > 65 && x < 165 && abs(z) > 1.95 - r && water(x, z) && z > -42
+  if (aquatic) return !swimming(x, z)
+  if (!swim && wet) return true
   return false
 }
-export function cameraBlocked(x, y, z) {
-  return height(x, z) > y - 0.16 || hits(x, z, 0.2, y)
+export function cameraBlocked(x, y, z, ignoreHouse = -1) {
+  if (height(x, z) > y - 0.16) return true
+  const near = cells.get(key(x, z))
+  if (!near) return false
+  for (const a of near) {
+    if (ignoreHouse >= 0 && a.house === ignoreHouse) continue
+    if (y > a.h || y < a.base - 0.2) continue
+    const dx = abs(a.x - x),
+      dz = abs(a.z - z)
+    if (a.round ? dx * dx + dz * dz < (0.2 + a.w) ** 2 : dx < 0.2 + a.w && dz < 0.2 + a.d) return true
+  }
+  return false
 }
 export function move(e, dx, dz) {
   const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.24))
   dx /= n
   dz /= n
+  const swim = e.kind === 'player' || e.kind === 'pet'
+  const aquatic = !!e.aquatic
   for (let i = 0; i < n; i++) {
     const y = height(e.x, e.z)
-    if (dx && !blocked(e.x + dx, e.z) && height(e.x + dx, e.z) - y <= abs(dx) * 0.91) e.x += dx
-    if (dz && !blocked(e.x, e.z + dz) && height(e.x, e.z + dz) - height(e.x, e.z) <= abs(dz) * 0.91) e.z += dz
+    if (dx && !blocked(e.x + dx, e.z, 0.36, swim, aquatic) && height(e.x + dx, e.z) - y <= abs(dx) * 0.91)
+      e.x += dx
+    if (
+      dz &&
+      !blocked(e.x, e.z + dz, 0.36, swim, aquatic) &&
+      height(e.x, e.z + dz) - height(e.x, e.z) <= abs(dz) * 0.91
+    )
+      e.z += dz
   }
 }
 circle(0, 0, 2.25, 4)
-for (const [x, z, q, kind] of data.houses) {
+for (const [index, [x, z, q, kind]] of data.houses.entries()) {
   const c = Math.round(cos((q * Math.PI) / 2)),
     s = Math.round(sin((q * Math.PI) / 2))
   function wall(u, v, w, d, h = 4.8, b = 0) {
-    obstacle(x + c * u + s * v, z + c * v - s * u, q % 2 ? d : w, q % 2 ? w : d, h, b)
+    obstacle(x + c * u + s * v, z + c * v - s * u, q % 2 ? d : w, q % 2 ? w : d, h, b, false, index)
   }
   wall(0, -3.35, 3.8, 0.22)
   for (const side of [-1, 1]) {
@@ -108,10 +163,13 @@ for (const [x, z, q, kind] of data.houses) {
     else wall(side * 3.5, 3.35, 0.22, 0.2)
   }
   wall(0, 0, 4.4, 4.1, 3.9, 4.25)
+  // The roof extends past the walls. Keep the camera clear of beams and icicles.
+  for (const side of [-1, 1]) wall(side * 4.48, 0, 0.77, 4.59, 2.4, 2.65)
   wall(0, 3.35, 1.17, 0.23, 1.55, 3.05)
   wall(0, -2.2, 2.8, 0.5, 1.12)
   if (kind === 'forge') wall(2.2, 4.6, 0.68, 0.53, 1.2)
 }
+for(const {x,z} of Object.values(economy.stations))obstacle(x,z,1.05,0.52,1.35)
 for (const [x, z] of data.lamps) circle(x, z, 0.18, 3.5)
 for (const [x, z] of data.fires) circle(x, z, 0.82, 1.2)
 circle(8.7, -24.4, 2.65, 14)
@@ -134,9 +192,10 @@ obstacle(3.21, -227, 1.1, 1.74, 2)
 obstacle(119, -61, 16, 5.25, 15)
 for (const edge of [-1, 1]) obstacle(76, edge * 2.08, 6.12, 0.105, 1.4)
 for (const [x, z, h] of data.trees) {
-  trees.push([x, z, h])
+  trees.push([x, z, h, true])
   circle(x, z, h * 0.045, h * 0.85)
 }
+for (const site of sites) if (site.tree) circle(site.x, site.z, 0.28, 0.6)
 const rng = random()
 for (let i = 0; i < data.forestDensity + data.wildDensity; i++) {
   const dense = i < data.forestDensity
@@ -145,7 +204,8 @@ for (let i = 0; i < data.forestDensity + data.wildDensity; i++) {
   if (
     Math.min(abs(x), abs(z)) < 4.6 ||
     Math.max(abs(x), abs(z)) < 28 ||
-    water(x, z) ||
+    water(x, z) || arenaDistance(x,z)<4 ||
+    (Math.abs(x) < 50 && Math.abs(z) < 110 && sites.some((s) => Math.hypot(s.x - x, s.z - z) < 2.6)) ||
     blocked(x, z, 0.85) ||
     (x < -89 && x > -148 && abs(z) < 19) ||
     (abs(x) < 33 && z < -190 && z > -269) ||
@@ -158,7 +218,27 @@ for (let i = 0; i < data.forestDensity + data.wildDensity; i++) {
     circle(x, z, r * 0.89, r * 1.17)
   } else {
     const h = 4 + 8 * rng()
-    trees.push([x, z, h])
+    trees.push([x, z, h, cityTree(x, z)])
     circle(x, z, 0.042 * h, h * 0.83)
   }
+}
+
+export function clearLine(a, b, endMargin = 0) {
+  const length = Math.hypot(a.x - b.x, a.z - b.z)
+  const steps = Math.ceil(length / 0.42)
+  for (let i = 1; i < steps; i++) {
+    const f = i / steps
+    if (length * (1 - f) <= endMargin) break
+    if (solid(a.x + (b.x - a.x) * f, a.z + (b.z - a.z) * f, 0.12)) return false
+  }
+  return true
+}
+
+export function canInteract(p, e) {
+  if(e.kind==='station')return Math.hypot(p.x-e.x,p.y-e.y,p.z-e.z)<=economy.stationRange&&clearLine(p,e,1.38)
+  const range = e.kind === 'node' ? economy.gatherDistance : game.interactionDistance
+  return (
+    Math.hypot(p.x - e.x, p.y - e.y, p.z - e.z) <= range &&
+    clearLine(p, e, e.fir !== undefined ? 0.68 : e.kind === 'node' ? 0.45 : 0)
+  )
 }

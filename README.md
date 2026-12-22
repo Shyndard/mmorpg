@@ -1,6 +1,6 @@
 # Frostvale
 
-Prototype de jeu de rôle 3D multijoueur pour navigateur. Un serveur autoritaire réunit jusqu’à dix personnes dans la même vallée. Chaque personnage appartient à une connexion WebSocket. Aucune sauvegarde, aucun compte, aucun mode hors ligne.
+Prototype de jeu de rôle 3D multijoueur pour navigateur. Un serveur autoritaire réunit jusqu’à dix personnes dans la même vallée. Chaque personnage appartient à une connexion WebSocket. Aucune sauvegarde ni compte de jeu persistant; authentification externe Authentik facultative.
 
 ## Démarrer une partie
 
@@ -20,19 +20,115 @@ La première commande télécharge les dépendances. Laissez le terminal ouvert 
 
 Une actualisation ou une coupure de connexion supprime le héros. La mort permet de revenir au village en conservant le niveau. Arrêtez le serveur avec Ctrl+C pour réinitialiser intégralement le monde.
 
-Le port TCP 3000 doit être joignable sur le réseau privé. Le prototype utilise HTTP et WebSocket sans authentification. Réservez-le à un réseau de confiance. Il ne comprend aucun hébergement public. `HOST` et `PORT` permettent de changer l’adresse d’écoute et le port.
+Le port TCP 3000 doit être joignable sur le réseau privé. Sans configuration Authentik, le prototype n’exige pas d’authentification : réservez-le à un réseau de confiance. `HOST` et `PORT` permettent de changer l’adresse d’écoute et le port.
+
+### Authentification Authentik
+
+Le serveur peut protéger l’accès au jeu par OpenID Connect. Dans Authentik, créez un fournisseur **OAuth2/OpenID Provider** avec le flux **Authorization Code**, puis liez-le à une application dont le slug est `frostvale`. Ajoutez comme URI de redirection exacte :
+
+```text
+http://192.168.1.25:3000/auth/callback
+```
+
+Configurez les variables suivantes sur le serveur avec les valeurs du fournisseur (ne placez pas le secret dans le dépôt) :
+
+```sh
+export AUTHENTIK_ISSUER="https://auth.cloud.maelchauvet.fr/application/o/frostvale/"
+export AUTHENTIK_CLIENT_ID="identifiant-fourni-par-authentik"
+export AUTHENTIK_CLIENT_SECRET="secret-fourni-par-authentik"
+export AUTHENTIK_REDIRECT_URI="http://192.168.1.25:3000/auth/callback"
+npm run dev
+```
+
+Le fournisseur doit autoriser les scopes `openid`, `profile` et `email`. Le nom d’utilisateur Authentik (`preferred_username`) est proposé comme pseudonyme initial; le joueur peut toujours le modifier dans le formulaire. Le compte Authentik `akadmin` reçoit le rôle de maître du jeu, quel que soit le pseudonyme choisi ensuite. La connexion utilise PKCE et des sessions temporaires conservées en mémoire; un redémarrage du serveur invalide les sessions. Le serveur refuse les WebSocket non authentifiés. L’adresse HTTP convient au réseau local indiqué, mais ne chiffre pas le trafic ni le cookie de session sur le réseau; pour un accès Internet ou un réseau non fiable, utilisez une URL HTTPS stable et remplacez cette URI par `https://votre-domaine/auth/callback`.
 
 ## Première expédition
 
-Depuis Fort-Givre, contournez la fontaine par la droite puis reprenez la route du nord. Les premières marmottes se trouvent à environ 45 m du départ. Le nord est en haut de la mini-carte. Les points rouges indiquent les ennemis, les points jaunes les habitants et les points turquoise les autres joueurs.
+Depuis Fort-Givre, contournez la fontaine par la droite puis reprenez la route du nord. Les premières marmottes se trouvent à environ 45 m du départ. Le nord est en haut de la mini-carte. Les points rouges indiquent les ennemis, les points jaunes les habitants et les points turquoise les autres joueurs. Dans le lac et la rivière, le héros nage. Les truites givrées et les poulpes des brumes restent dans l’eau.
 
-Pour combattre ensemble, ciblez la même créature, entrez à portée et attaquez tous les deux. Chaque participant vivant ayant infligé des dégâts durant les 16 dernières secondes dans un rayon de 40 m à la mort de la cible gagne la récompense complète. Atteignez le niveau 5 en affrontant ensuite les sangliers, loups, gobelins et golems.
+Pour combattre ensemble, ciblez la même créature, entrez à portée et attaquez tous les deux. Chaque participant vivant ayant infligé des dégâts durant les 16 dernières secondes dans un rayon de 40 m à la mort de la cible gagne la récompense complète. Le niveau 5 ouvre la compétence finale. Continuez ensuite jusqu’au niveau 10 en affrontant les sangliers, loups, gobelins et golems.
 
-| Classe | Ressource | Touche 1 | Touche 2 | Touche 3 |
-| --- | --- | --- | --- | --- |
-| Guerrier | Rage | Frappe brutale | Charge | Tourbillon |
-| Mage | Mana | Projectile incandescent | Éclat de givre | Onde glaciale |
-| Voleur | Énergie | Entaille rapide | Coup sournois | Sprint |
+Chaque victoire rapporte de l’or et un objet de l’espèce, parfois deux. Le butin est individuel et va dans le sac même au niveau maximal. Une marmotte rapporte 30 XP au niveau 1. Chaque niveau d’écart modifie l’XP de 15 % en faveur des combats difficiles. Les cinq mini-boss portent une couronne, rapportent trois fois plus d’XP et laissent une couronne revendable à Ilwen. À mi-vie, sortez du cercle rouge avant la fin des deux secondes d’incantation.
+
+**Talents.** La première compétence est acquise à la création. La barre d’action affiche seulement les compétences apprises et conserve leur raccourci d’origine. L’arbre montre le nom et la description de chaque talent, même verrouillé. Chaque passage de niveau confère 26 PV, 5 points de ressource maximale, un bonus de dégâts et un point de talent. Au niveau 2, choisissez une compétence de branche. Au niveau 3, son passif devient accessible. Au niveau 5, un passif appris ouvre l’accès à la quatrième compétence. Les niveaux 6 à 10 ouvrent ensuite cinq passifs : deux branches après la compétence finale, puis un talent de niveau 10 qui demande l’une de ces deux branches. Neuf points pour dix talents permettent plusieurs combinaisons. Ilwen peut rendre tous vos points hors combat.
+
+Les seuils d’expérience sont 60, 125, 210, 315, 440, 590, 765, 965 puis 1 190. Au niveau 10, la barre affiche « Niveau maximum ».
+
+Les compétences contre un monstre restent grisées tant qu’aucun ennemi n’est sélectionné ou que la cible est trop loin. La touche 5 utilise le consommable assigné depuis le sac.
+
+| Classe | Ressource | Rôle | Touche 1 | Touche 2 | Touche 3 | Touche 4 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Guerrier | Rage | Défense | Frappe brutale | Charge | Tourbillon | Verdict du nord |
+| Mage | Mana | Dégâts | Projectile incandescent | Éclat de givre | Onde glaciale | Comète boréale |
+| Voleur | Énergie | Assaut | Entaille rapide | Coup sournois | Sprint | Danse des ombres |
+| Prêtre | Mana | Soutien | Lueur | Grâce | Chœur de l’aube | Sanctuaire |
+
+Le prêtre soigne un allié, ou lui-même sans cible, et inflige peu de dégâts. Les attaques de zone affichent un anneau au sol et une animation dédiée.
+
+Au sud de Fort-Givre, Vesper le Brise-Astre attend dans le Cirque des aurores. Ce méga-boss change de phase à 70 % puis 35 % de vie. Lisez l’indice au-dessus de sa tête et quittez les zones rouges avant l’impact.
+
+**Quêtes.** Ouvrez le journal avec J. Trois premières missions démarrent automatiquement. Tuez deux marmottes, fabriquez deux planches ou cuisez un pain. Les objectifs accomplis se valident près du personnage indiqué par un point d’interrogation. Les missions suivantes s’ouvrent après validation. Le journal indique aussi la direction des cinq repaires.
+
+**Dialogues des habitants.** Avec E ou un clic droit, ouvrez le portrait du personnage. **Quêtes** affiche ses objectifs, leur progression et les récompenses. Cet onglet s’ouvre automatiquement si vous pouvez valider une quête. Dans **Boutique**, choisissez **Acheter** pour voir le stock ou **Vendre** pour proposer les objets de votre sac. Les ateliers s’ouvrent auprès des meubles : établi, four, ponton et enclume. Chez Ilwen, l’hôtel des ventes et la redistribution des talents ont chacun leur onglet. Haldor, à la forge, vend les armures et armes de base adaptées à chaque classe. Joël, à l’infirmerie, soigne les familiers tombés.
+
+## Carte et difficulté
+
+Appuyez sur **C** ou cliquez sur la mini-carte. Glissez la grande carte pour explorer, zoomez à la molette ou avec les boutons et recentrez la vue sur le hall, un allié ou votre personnage. Loin de Fort-Givre, notamment dans les Confins, la carte s’ouvre sur l’ensemble du monde. Les étoiles indiquent les repaires des mini-boss. En zoomant, vous verrez aussi les habitants, les parcelles et les ennemis proches.
+
+Les zones de difficulté forment cinq cercles autour de la fontaine de Fort-Givre. La mini-carte indique le niveau minimal du secteur. Les adversaires conservent au moins le niveau de leur espèce. Leur puissance dépend de leur point d’apparition, même si vous les attirez dans une autre zone.
+
+| Zone | Distance du centre | Niveau minimal | PV | Dégâts | XP avant écart de niveau |
+| --- | --- | --- | --- | --- | --- |
+| Lisière | Moins de 55 m | 1 | ×1 | ×1 | ×1 |
+| Bois sauvages | 55 à moins de 95 m | 2 | ×1,12 | ×1,08 | ×1,12 |
+| Terres gelées | 95 à moins de 140 m | 3 | ×1,25 | ×1,16 | ×1,25 |
+| Hautes neiges | 140 à moins de 200 m | 4 | ×1,38 | ×1,24 | ×1,40 |
+| Confins | Dès 200 m | 5 | ×1,55 | ×1,32 | ×1,60 |
+
+## Groupes et guildes
+
+**Groupe (G).** Créez un groupe de quatre héros au maximum, puis invitez les aventuriers connectés. Les invitations expirent après une minute. Chaque allié a un numéro sur les deux cartes et une fiche avec son niveau, ses PV et sa ressource de classe. Un repère en bordure de la mini-carte indique la direction d’un allié éloigné. Utilisez `/p message` pour parler au groupe.
+
+Si un membre obtient le butin d’un combat, ses alliés vivants à 15 m ou moins du monstre à sa mort gagnent aussi l’XP complète adaptée à leur niveau. Chaque héros reçoit l’XP une seule fois. Cette aide ne donne ni butin ni progression de quête individuelle. Les combattants gardent leurs propres règles de participation. La fiche de groupe indique la classe de chaque allié. Le nom d’un membre du même groupe s’affiche en vert.
+
+**Hall des aventuriers (U).** Repérez les fanions violets au sud-ouest de la place et parlez à Solveig avec E pour fonder gratuitement une guilde de dix membres au maximum. Vous pouvez accepter une invitation et consulter les contrats depuis toute la carte. Utilisez `/g message` pour le canal de guilde.
+
+- Le chef peut recruter, promouvoir des officiers, les rétrograder, exclure un membre et transmettre sa fonction. Les officiers peuvent recruter et valider les contrats au hall.
+- Six contrats collectifs couvrent le bois, les céréales, la cuisine, la chasse, les mini-boss et les créatures de niveau 5. Les contrats du rang atteint démarrent automatiquement. Chaque victoire compte une fois par guilde participante.
+- Chaque contrat rapporte de l’or au coffre de guilde et de la renommée. Au rang Gardiens (40 points), le butin rapporte 1 or supplémentaire par victoire. Au rang Légendes (100 points), le bonus passe à 2 or.
+- Avec le coffre, la guilde peut acheter une maison au nord-est de Fort-Givre pour 80 or. Elle peut ensuite ouvrir jusqu’à dix chambres à 25 or, un coffre par chambre à 15 or et jusqu’à trois réserves communes à 20 or. Le chef ou un officier attribue chaque chambre. Le dépôt et le retrait se font à l’intérieur de la maison.
+- Votre départ ou votre déconnexion libère votre place. Si le chef part, un officier ou le premier membre restant prend la relève. Le dernier départ dissout le groupe ou la guilde et efface sa progression.
+- Le nom de guilde s’affiche sous le nom du joueur. Le chat préfixe chaque message par `[Chat]`, `[Groupe]` ou `[Guilde]`.
+
+## Récoltes et commerce
+
+Les quatre métiers se pratiquent avec le même héros : bûcheron, paysan, pêcheur et mineur. Chaque récolte et chaque fabrication donnent un point dans le métier. L’arbre de métier (M) débloque les ressources à récolter et les recettes. Les rangs 2, 3 et 4 demandent 4, 10 puis 18 points. Au dernier rang, chaque récolte donne une unité supplémentaire. Les ressources sont partagées et repoussent après 32 secondes. Les arbres du village ne peuvent pas être coupés.
+
+| Où aller | Que faire |
+| --- | --- |
+| Forêt, hors du village | Les triangles verts signalent les sapins d’argent et les cèdres rouges. |
+| Établi, devant la forge | Polissez deux bois de sapin en une planche, puis fabriquez manches, cadres, luge ou totem. |
+| Champs et lisières | Le blé pousse à l’est, le seigle à l’ouest, les simples plus loin. |
+| Four, devant l’auberge | Cuisez du pain, une infusion ou une tourte. |
+| Lac et rivière | Pêchez les truites puis les ombles, et cuisinez au ponton. |
+| Mine, au nord | Extrayez cuivre, fer et éclats, puis fondez les lingots à l’enclume. |
+| Haldor, à la forge | Achetez l’équipement de base, ou forgez les pièces de maître avec les crafts des métiers. |
+| Veilleur, route du nord | Achetez ou revendez du duvet, des défenses et des rouages. |
+| Ilwen, au nord-ouest de la fontaine | Commerce de cristaux et de runes, rachat des couronnes et hôtel des ventes entre joueurs. |
+
+**Équipement (K).** Cinq emplacements : tête, torse, jambes, pieds et arme. L’arme doit convenir à la classe : épée ou hache pour le guerrier, baguette, bâton ou sceptre pour le mage, dague pour le voleur, masse, bâton ou sceptre pour le prêtre. Chaque pièce ajoute des statistiques.
+
+**Familier (F).** Un poulpe nommé Boule vous accompagne dès le départ. Vaincre un mini-boss ou Vesper débloque son familier. Invoquez ou révoquez le compagnon, changez de familier débloqué, puis activez ou désactivez ses tâches. L’attaque du monstre que vous visez est active par défaut. La récolte des ressources est désactivée. La garde s’active une fois apprise. Vous pouvez le renommer et lui apprendre à mordre, cueillir et garder. Il n’apparaît sur la carte que pour son propriétaire. S’il tombe, ramenez-le chez Joël.
+
+**Maître du jeu.** Connectez-vous avec le compte Authentik `akadmin`. Le pseudonyme en jeu peut être modifié. Ce héros porte un nom précédé de ✦ et des particules dorées. Pour ouvrir le panneau réservé, appuyez sur Échap puis choisissez **Maître du jeu**. Le panneau permet d’annoncer un message, de régler l’heure, de soigner tout le monde, de placer tous les héros connectés au niveau 10, d’activer l’invincibilité, de faire apparaître une créature, de se téléporter, d’amener ou d’exclure un joueur. Le passage au niveau maximum remet l’expérience à zéro et restaure la vie. Le serveur refuse ces actions aux autres joueurs. Sans Authentik, personne n’est maître du jeu.
+
+**Couper, moissonner, pêcher ou miner.** Appuyez sur E près d’une ressource. Le curseur traverse la jauge trois fois. À chaque passage, appuyez une fois sur Espace ou E. Visez le vert pour réussir et le centre doré pour un geste parfait.
+
+Tous les gestes ratés font échouer la récolte. Une ou deux réussites donnent une unité. Trois verts n’ajoutent aucun bonus. Un mélange avec du jaune ajoute une unité. Trois jaunes ajoutent trois unités.
+
+Pendant la récolte, vous avez l’exclusivité de l’arbre ou de la parcelle. Un déplacement, des dégâts, Échap ou l’ouverture d’un menu interrompent l’action. En cas d’échec, la ressource reste disponible et vous pouvez réessayer tout de suite.
+
+À l’hôtel des ventes, ouvrez Déposer, choisissez un objet, une quantité et le prix total en or. Le lot est réservé jusqu’au retrait ou à l’achat intégral. Les offres sont filtrables par objet et triées par prix unitaire. Le vendeur reçoit l’or immédiatement. Chaque héros peut déposer dix lots. Une déconnexion supprime le personnage, son inventaire, ses quêtes et ses offres restantes. Une mort conserve ces données.
 
 L’auberge est à l’ouest de la place, au point (-10, -8). Son entrée donne sur la place. Le pont vers le lac se trouve à l’est, les ruines à l’ouest et la mine au-delà de la forêt, tout au nord. Le relief continue jusqu’aux limites du monde de 1 km². Les lieux et les rencontres se concentrent sur les axes principaux.
 
@@ -42,18 +138,24 @@ L’auberge est à l’ouest de la place, au point (-10, -8). Son entrée donne 
 | --- | --- |
 | Avancer, se décaler, reculer | Z, Q, D, S ou W, A, D, S |
 | Marcher, sauter, course automatique | Maj maintenue, Espace, Verr Num |
+| Tourner en suivant la souris, libérer le curseur | V, puis V ou Échap pour sortir |
 | Regarder autour du héros | Glisser avec le bouton gauche |
 | Orienter le héros | Glisser avec le bouton droit |
 | Avancer à la souris | Maintenir les deux boutons |
 | Zoom | Molette |
 | Cibler ou passer à l’ennemi suivant | Clic gauche ou Tab |
-| Attaque automatique ou saluer un habitant | Clic droit |
-| Compétences | 1, 2, 3 ou icônes de la barre |
+| Attaquer, parler ou récolter | Clic droit |
+| Parler ou récolter à proximité | E |
+| Inventaire, équipement, quêtes, talents, métiers, familier | I, K, J, T, M, F |
+| Groupe, guilde, carte du monde | G, U, C |
+| Compétences, consommable | 1, 2, 3, 4, 5 ou icônes de la barre |
 | Ouvrir le chat puis envoyer | Entrée |
 | Fermer, annuler le ciblage, ouvrir le menu | Échap |
 | Mesures de rendu et de réseau | F3 |
 
 Le menu permet de régler les graphismes et de retrouver les commandes. Ouvrez [le profil faible](http://localhost:3000/?quality=0) pour démarrer avec une résolution réduite et sans anticrénelage. Les profils 1 et 2 activent respectivement les réglages moyen et élevé. Le menu laisse la partie en cours.
+
+Sur un téléphone ou une tablette, un joystick et des boutons remplacent le clavier pour le déplacement, le saut, l’interaction, le ciblage, les compétences et le consommable. Le profil graphique faible s’active alors automatiquement. Un ordinateur avec souris ou pavé tactile conserve le chat et les commandes habituelles, y compris Firefox sous Windows. Dans l’eau, le héros nage. Le bâtiment où vous entrez devient transparent, pour laisser voir l’intérieur et la caméra; les autres maisons restent opaques. Les monstres et habitants trop éloignés ne sont pas affichés.
 
 ## Outils de développement
 
@@ -63,9 +165,9 @@ Sur la machine hôte, avec une connexion directe à localhost ou 127.0.0.1, entr
 | --- | --- |
 | `/teleport 0` à `/teleport 4` | Village, forêt, lac, ruines, mine |
 | `/teleport -10 -8` | Aller aux coordonnées X et Z si elles sont accessibles |
-| `/level 5` | Choisir le niveau, de 1 à 5 |
+| `/level 10` | Choisir le niveau, de 1 à 10 |
 | `/heal` | Restaurer la vie et la ressource |
-| `/spawn 0` à `/spawn 4` | Faire apparaître un monstre, de la marmotte au golem |
+| `/spawn 0` à `/spawn 6` | Faire apparaître un monstre, de la marmotte au poulpe |
 | `/time 22` | Régler l’heure de tous les joueurs |
 | `/god` | Basculer l’invincibilité du personnage local |
 
@@ -78,3 +180,5 @@ npm run test:browser
 ```
 
 Les tests démarrent leurs propres serveurs temporaires. Chromium est requis uniquement pour la suite Playwright. La variable `CHROMIUM_PATH` permet d’utiliser un exécutable existant. Consultez PROGRESS.md pour les vérifications, ARCHITECTURE.md pour les données et le protocole et ASSETS.md pour les ressources.
+
+Le flux OIDC est testé avec un fournisseur simulé; l’application Authentik réelle doit encore être créée et ses identifiants configurés avant de valider la connexion de bout en bout.

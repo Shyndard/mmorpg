@@ -3,6 +3,7 @@
   "tickRate": 25,
   "maxPlayers": 10,
   "viewRange": 130,
+  "treeRange": 12,
   "heartbeatSeconds": 15,
   "maxPacketsPerSecond": 120,
   "inputTimeout": 1.2,

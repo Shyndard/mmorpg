@@ -1,5 +1,6 @@
 import { places, limit, blocked, height } from '../shared/world.js'
-import { monsters, server, resetPlayer, setLevel, experience, game } from './data.js'
+import { monsters, server, resetPlayer, setLevel, game } from './data.js'
+import { maxLevel } from '../shared/rules.js'
 
 export function command(sim, c, p, text) {
   if (!c.dev) return sim.error(p, 'Commandes réservées au développement local.')
@@ -8,7 +9,7 @@ export function command(sim, c, p, text) {
   const feedback = (text) => c.send({ op: 'chat', name: 'Frostvale', text })
   switch (cmd) {
     case '/level':
-      if (!Number.isInteger(a) || a < 1 || a > experience.thresholds.length + 1) break
+      if (!Number.isInteger(a) || a < 1 || a > maxLevel) break
       setLevel(p, a)
       p.xp = 0
       sim.emit({ op: 'level', id: p.id, level: p.level }, p)
@@ -42,7 +43,7 @@ export function command(sim, c, p, text) {
         args.length === 1 && Number.isInteger(a) ? (a === 0 ? game.spawn : places[a]) : { x: a, z: b }
       if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.z)) break
       const { x, z } = point
-      if (Math.max(Math.abs(x), Math.abs(z)) >= limit || blocked(x, z))
+      if (Math.max(Math.abs(x), Math.abs(z)) >= limit || blocked(x, z, 0.36, true))
         return sim.error(p, 'Position inaccessible.')
       Object.assign(p, {
         x,
@@ -59,5 +60,5 @@ export function command(sim, c, p, text) {
       return
     }
   }
-  sim.error(p, 'Commandes : /teleport x z, /level 1–5, /heal, /spawn 0–4, /time 0–24, /god')
+  sim.error(p, 'Commandes : /teleport x z, /level 1–' + maxLevel + ', /heal, /spawn 0–6, /time 0–24, /god')
 }

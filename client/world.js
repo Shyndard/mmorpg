@@ -3,7 +3,7 @@ import { Batch } from './world/geometry.js'
 import { village } from './world/village.js'
 import { wilderness } from './world/wilderness.js'
 import { landmarks } from './world/landmarks.js'
-import { height, random } from '../shared/world.js'
+import { height, random, houseAt } from '../shared/world.js'
 import graphics from '../config/graphics.json' with { type: 'json' }
 
 function softSpot() {
@@ -44,6 +44,8 @@ export function buildWorld(scene) {
     tmp = new T.Object3D()
   const ctx = {
     scene,
+    mat,
+    lit,
     b: new Batch(),
     l: new Batch(),
     shadow(x, z, w, d) {
@@ -108,12 +110,34 @@ export function buildWorld(scene) {
   const pos = new T.Vector3()
   let prevX = Infinity,
     prevZ = Infinity,
-    last = -1
+    last = -1,
+    faded = -1
+  const fadeHouse = (group, on) => {
+    group.traverse((obj) => {
+      const material = obj.material
+      if (!material) return
+      material.transparent = on
+      material.opacity = on ? 0.32 : 1
+      material.depthWrite = !on
+      material.needsUpdate = true
+    })
+  }
   return {
     chunks: 0,
+    replaceFir: ctx.replaceFir,
+    houses: ctx.houses,
     update(x, z, t, dt, daylight, quality) {
       const dist = Math.hypot(x, z),
         far = graphics[quality].far
+      const inside = houseAt(x, z)
+      ctx.houses?.forEach((group) => {
+        group.visible = dist < far + 33
+      })
+      if (inside !== faded) {
+        if (faded >= 0) fadeHouse(ctx.houses[faded], false)
+        if (inside >= 0) fadeHouse(ctx.houses[inside], true)
+        faded = inside
+      }
       if (Math.abs(x - prevX) + Math.abs(z - prevZ) > 1 || quality !== last) {
         this.chunks = chunks(x, z, quality)
         prevX = x

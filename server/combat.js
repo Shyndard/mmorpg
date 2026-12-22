@@ -1,78 +1,109 @@
-import {
-  game,
-  classes,
-  skills,
-  monsters,
-  experience,
-  distance,
-  face,
-  living,
-  clearLine,
-  setLevel,
-  act,
-  dt,
-} from './data.js'
+import { endCut } from './woodcutting.js'
+import raid from '../config/raid.json' with { type: 'json' }
+import social from '../config/social.json' with { type: 'json' }
+import { contribute } from './social.js'
+import { unlocked, killXp } from '../shared/rules.js'
+import bosses from '../config/bosses.json' with { type: 'json' }
+import talents from '../config/talents.json' with { type: 'json' }
 import { height, move } from '../shared/world.js'
+import { act, classes, clearLine, distance, dt, experience, face, game, living, skills } from './data.js'
+import { rewardKill, grantXp } from './progression.js'
+
+function ownerOf(sim, entity) {
+  if (entity.kind === 'player') return entity
+  if (entity.kind === 'pet') return sim.players.get(entity.owner)
+  return null
+}
 
 function reward(sim, mob) {
-  const amount = monsters[mob.type].xp
+  const recipients = new Set(),
+    guilds = new Set()
   for (const [id, last] of mob.participants) {
     const p = sim.players.get(id)
-    if (
-      !living(p) ||
-      sim.time - last > game.participationWindow ||
-      distance(p, mob) > game.rewardRadius ||
-      !p.nextXp
-    )
+    if (!living(p) || sim.time - last > game.participationWindow || distance(p, mob) > game.rewardRadius)
       continue
-    p.xp += amount
-    sim.emit({ op: 'xp', id, amount }, p)
-    while (p.nextXp && p.xp >= p.nextXp) {
-      p.xp -= p.nextXp
-      setLevel(p, p.level + 1)
-      if (!p.nextXp) p.xp = 0
-      sim.emit({ op: 'level', id }, p)
+    rewardKill(sim, p, mob)
+    recipients.add(p)
+    if (p.guild) guilds.add(p.guild)
+    for (const member of p.party?.members || []) {
+      const ally = sim.players.get(member)
+      if (living(ally) && distance(ally, mob) <= social.xpRadius) recipients.add(ally)
     }
+  }
+  for (const p of recipients) grantXp(sim, p, killXp(p.level, mob))
+  for (const team of guilds) {
+    contribute(sim, team, 'kill')
+    if (mob.boss) contribute(sim, team, 'boss')
+    if (mob.level >= 5) contribute(sim, team, 'elite')
   }
   mob.participants.clear()
 }
 
 export function hit(sim, source, target, base, skill = -1) {
-  if (
-    !living(target) ||
-    !living(source) ||
-    source.kind === target.kind ||
-    target.kind === 'npc' ||
-    target.god
-  )
-    return
-  const attacking = source.kind === 'player'
-  const crit = Math.random() < game.criticalChance
-  const scaling = attacking ? 1 + (source.level - 1) * experience.damagePerLevel : 1
+  if (!living(target) || !living(source) || target.kind === 'npc' || target.god) return
+  if (source.kind === target.kind) return
+  if (source.kind === 'player' && target.kind === 'pet') return
+  if (source.kind === 'pet' && target.kind === 'player') return
+  const attacker = ownerOf(sim, source)
+  const victim = ownerOf(sim, target)
+  const attackingPlayer = !!attacker && target.kind === 'mob'
+  const crit = !source.mega && Math.random() < (attacker?.crit ?? game.criticalChance)
+  if (victim) base *= 1 - (victim.armor || 0) * (target.kind === 'pet' ? 0.4 : 1)
+  if (victim && victim.wardUntil > sim.time) base *= 1 - victim.ward
+  const scaling = attackingPlayer ? 1 + (attacker.level - 1) * experience.damagePerLevel : 1
+  if (source.kind === 'player' && skill >= 0) {
+    const effects = [skills[source.job][skill]]
+    for (const id of source.profile.learned) {
+      const effect = talents.passives[source.job][talents.nodes[id].passive]
+      if (
+        effect?.skill === skill &&
+        (!effect.slowed || target.slowTime) &&
+        (!effect.sprinting || source.sprint) &&
+        (!effect.below || target.hp < target.maxHp * effect.below)
+      )
+        effects.push(effect)
+    }
+    for (const effect of effects) {
+      base *= 1 + (effect.bonus || 0)
+      source.hp = Math.min(source.maxHp, source.hp + (effect.heal || 0))
+      source.resource = Math.min(source.maxResource, source.resource + (effect.refund || 0))
+    }
+    base += source.damage - classes[source.job].damage
+  }
   const amount = Math.round(base * scaling * (crit ? game.criticalMultiplier : 1))
-  const p = attacking ? source : target
-  p.recovery = game.recoveryDelay
+  if (victim) {
+    if (victim.cut) endCut(sim, victim, 'Une attaque interrompt la récolte !')
+    victim.recovery = game.recoveryDelay
+  }
   target.hp = Math.max(0, target.hp - amount)
-  if (attacking) {
-    target.participants.set(p.id, sim.time)
-    if (!target.aggro || !living(sim.players.get(target.aggro))) target.aggro = p.id
-  } else {
-    p.resource = Math.min(p.maxResource, p.resource + (classes[p.job].onHurt || 0))
+  if (attackingPlayer) {
+    attacker.recovery = game.recoveryDelay
+    target.participants.set(attacker.id, sim.time)
+    if (skills[source.job]?.[skill]?.taunt || !target.aggro || !living(sim.players.get(target.aggro)))
+      target.aggro = attacker.id
+  } else if (victim?.kind === 'player') {
+    victim.resource = Math.min(victim.maxResource, victim.resource + (classes[victim.job].onHurt || 0))
   }
   sim.emit({ op: 'hit', from: source.id, target: target.id, amount, crit, skill }, target)
   if (!target.hp) {
     act(target, 'dead', 0)
-    if (attacking) {
+    if (target.kind === 'mob') {
       reward(sim, target)
-      target.respawn = game.respawnDelay
+      target.wave = 0
+      if (target.mega) target.pattern = null
+      target.respawn = target.mega ? raid.respawn : target.boss ? bosses.respawn : game.respawnDelay
       for (const player of sim.players.values()) if (player.auto === target.id) player.auto = null
-    } else {
-      p.auto = p.charge = p.input = null
-      p.cast = 0
-      p.vy = 0
-      p.y = height(p.x, p.z)
+    } else if (target.kind === 'player') {
+      target.auto = target.charge = target.input = null
+      target.cast = 0
+      target.vy = 0
+      target.y = height(target.x, target.z)
+    } else if (target.kind === 'pet') {
+      target.dead = true
+      const owner = sim.players.get(target.owner)
+      if (owner) sim.error(owner, target.name + ' est tombé. Ramenez-le chez Joël.')
     }
-  } else if (!target.cast && !target.charge && target.anim !== 'attack') {
+  } else if (!target.mega && !target.cast && !target.charge && target.anim !== 'attack') {
     act(target, 'hurt', game.hurtDuration)
   }
 }
@@ -87,17 +118,72 @@ function reachable(p, mob, range) {
   )
 }
 
+function restore(sim, p, ally, skill, index) {
+  let power = skill.restore * (p.healPower || 1),
+    refund = 0
+  for (const key of p.profile.learned) {
+    const passive = talents.passives[p.job][talents.nodes[key].passive]
+    if (passive?.skill !== index || (passive.below && ally.hp >= ally.maxHp * passive.below)) continue
+    power *= 1 + (passive.healing || 0)
+    refund += passive.refund || 0
+  }
+  if (skill.ward) {
+    ally.ward = skill.ward
+    ally.wardUntil = sim.time + skill.duration
+  }
+  const amount = Math.min(ally.maxHp - ally.hp, Math.round(power * (1 + (p.level - 1) * experience.damagePerLevel)))
+  if (amount <= 0) return
+  ally.hp += amount
+  p.resource = Math.min(p.maxResource, p.resource + refund)
+  sim.emit({ op: 'heal', id: ally.id, amount: Math.ceil(amount), from: p.id }, ally)
+  if (p !== ally)
+    for (const m of sim.mobs.values()) {
+      const last = m.participants.get(ally.id)
+      if (
+        living(m) &&
+        last !== undefined &&
+        sim.time - last <= game.participationWindow &&
+        distance(p, m) <= game.rewardRadius
+      ) {
+        m.participants.set(p.id, sim.time)
+        p.recovery = game.recoveryDelay
+      }
+    }
+}
+
 function strike(sim, p, index, id) {
   const skill = skills[p.job][index]
-  const target = sim.mobs.get(id)
+  const healing = skill.restore && (skill.area || !skill.damage || !sim.mobs.has(id))
+  const target = healing ? sim.players.get(id) : sim.mobs.get(id)
   if (!skill.area && !skill.sprint) {
     if (!reachable(p, target, skill.range)) return sim.error(p, 'Votre cible est hors de portée.')
-    face(p, target)
+    if (p !== target) face(p, target)
   }
-  sim.emit({ op: 'fx', id: p.id, skill: index, target: skill.area || skill.sprint ? null : target.id }, p)
+  sim.emit(
+    {
+      op: 'fx',
+      healing: !!healing,
+      x: p.x,
+      z: p.z,
+      id: p.id,
+      skill: index,
+      target: skill.area || skill.sprint ? null : target.id,
+    },
+    p,
+  )
   act(p, 'attack', game.attackDuration, index)
-  if (skill.area) {
-    for (const m of sim.mobs.values()) if (reachable(p, m, skill.range)) hit(sim, p, m, skill.damage, index)
+  if (healing) {
+    for (const ally of skill.area ? sim.players.values() : [target])
+      if (reachable(p, ally, skill.range)) restore(sim, p, ally, skill, index)
+  } else if (skill.area) {
+    for (const m of sim.mobs.values())
+      if (reachable(p, m, skill.range)) {
+        if (skill.slow) {
+          m.slow = skill.slow
+          m.slowTime = skill.duration
+        }
+        hit(sim, p, m, skill.damage, index)
+      }
   } else if (skill.sprint) {
     p.sprint = skill.duration
     p.speed = game.speed * skill.sprint
@@ -116,14 +202,18 @@ export function useSkill(sim, p, index, id) {
   if (!living(p) || !Number.isInteger(index)) return
   const skill = skills[p.job][index]
   if (!skill || p.cast || p.gcd || p.charge) return
+  if (!unlocked(p.profile.learned, index))
+    return sim.error(p, 'Apprenez cette compétence dans les talents (T).')
   if (p.cd[index]) return sim.error(p, 'Compétence en recharge.')
   if (p.resource < skill.cost) return sim.error(p, classes[p.job].resource + ' insuffisante.')
-  const target = sim.mobs.get(id)
   if (!skill.area && !skill.sprint) {
-    if (!living(target)) return sim.error(p, 'Sélectionnez un ennemi.')
+    if (skill.restore && id == null) id = p.id
+    const healing = skill.restore && sim.players.has(id)
+    const target = healing ? sim.players.get(id) : skill.damage ? sim.mobs.get(id) : null
+    if (!living(target)) return sim.error(p, skill.restore ? 'Sélectionnez un allié en vie.' : 'Sélectionnez un ennemi.')
     if (!reachable(p, target, skill.range)) return sim.error(p, 'Cible hors de portée ou à couvert.')
-    p.auto = id
-    face(p, target)
+    if (!healing) p.auto = id
+    if (p !== target) face(p, target)
   }
   p.resource = Math.min(p.maxResource, p.resource - skill.cost + (skill.gain || 0))
   p.cd[index] = skill.cd
@@ -181,5 +271,5 @@ export function combatTick(sim, p) {
   p.swing = cls.period
   p.resource = Math.min(p.maxResource, p.resource + (cls.onAttack || 0))
   sim.emit({ op: 'fx', id: p.id, skill: -1, target: m.id }, p)
-  hit(sim, p, m, cls.damage)
+  hit(sim, p, m, p.damage)
 }

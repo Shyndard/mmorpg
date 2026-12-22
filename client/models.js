@@ -1,5 +1,6 @@
 // One colored vertex buffer per articulated part. Coordinates are in metres, +Z forward.
 import * as T from 'three'
+import cutting from '../config/woodcutting.json' with { type: 'json' }
 
 const black = 0x1d1927,
   coal = 0x322535,
@@ -116,16 +117,18 @@ function hero(root, e) {
   const dwarf = e.race === 2,
     elf = e.race === 1,
     mage = e.job === 1,
-    rogue = e.job === 2
-  const cloth = e.color || '#225cd8',
+    rogue = e.job === 2,
+    priest = e.job === 3,
+    robes = e.job === 1 || e.job === 3
+  const cloth = priest ? mix(e.color || '#e6dfc7', 0xf4efe0, 0.42) : e.color || '#225cd8',
     dark = mix(cloth, black, 0.55),
     pale = mix(cloth, white, 0.24)
   const skin = dwarf ? 0xe99566 : elf ? 0xffcd9c : 0xedaa7a,
     hair = dwarf ? 0xc64b1d : elf ? 0xffdc92 : 0x803221
   const shadow = mix(hair, black, 0.44),
     tip = mix(hair, elf ? white : 0xff9f40, 0.33)
-  const plate = mage ? cloth : rogue ? leather : steel,
-    trim = rogue ? light : gold
+  const plate = robes ? (priest ? mix(cloth, 0xf7f1e2, 0.28) : cloth) : rogue ? leather : steel,
+    trim = priest ? shine : rogue ? light : gold
   root.scale.set(dwarf ? 1.13 : elf ? 0.91 : 1, dwarf ? 0.8 : elf ? 1.075 : 1, 1)
   const body = part(root, 'body', 0, 0.76, 0)
   const head = part(body, 'head', 0, 0.995, 0)
@@ -296,6 +299,23 @@ function hero(root, e) {
       jewel(gem, 0, 0.346, 0.469, 0.067, 0.102, 0.034)
       oval(gold, 0.419, 0.672, -0.171, 0.054, 0.072, 0.054)
     }
+    if (priest) {
+      loft(
+        gold,
+        [
+          [0.2, 0.392, 0.372],
+          [0.248, 0.408, 0.388, 0, 0, shine],
+          [0.292, 0.368, 0.348],
+        ],
+        12,
+      )
+      jewel(shine, 0, 0.268, 0.392, 0.078, 0.096, 0.042)
+      jewel(0xfff6d0, 0, 0.268, 0.432, 0.042, 0.052, 0.026)
+      for (const i of sides) {
+        rod(gold, [0, 0.268, 0.4], [i * 0.13, 0.34, 0.34], 0.013, 0.004)
+        rod(gold, [0, 0.268, 0.4], [i * 0.08, 0.18, 0.39], 0.011, 0.003)
+      }
+    }
   })
   paint(body, ({ loft, oval, rod, jewel }) => {
     loft(dark, [
@@ -317,8 +337,8 @@ function hero(root, e) {
       0,
     )
     loft(cloth, [
-      [mage ? -0.581 : -0.185, mage ? 0.429 : 0.362, mage ? 0.32 : 0.257],
-      [mage ? -0.527 : -0.13, mage ? 0.417 : 0.35, mage ? 0.309 : 0.243, 0, 0, trim],
+      [robes ? -0.581 : -0.185, robes ? 0.429 : 0.362, robes ? 0.32 : 0.257],
+      [robes ? -0.527 : -0.13, robes ? 0.417 : 0.35, robes ? 0.309 : 0.243, 0, 0, trim],
       [0.123, 0.266, 0.192],
     ])
     for (const i of sides) {
@@ -335,12 +355,17 @@ function hero(root, e) {
     ])
     jewel(gold, 0, 0.116, 0.216, 0.119, 0.107, 0.035)
     jewel(coal, 0, 0.116, 0.252, 0.069, 0.061, 0.016)
-    if (mage) {
+    if (robes) {
       for (const i of sides) {
-        rod(gold, [i * 0.062, -0.57, 0.304], [i * 0.047, 0.019, 0.212], 0.009)
+        rod(trim, [i * 0.062, -0.57, 0.304], [i * 0.047, 0.019, 0.212], 0.009)
         jewel(shine, 0.18 * i, -0.41, 0.264, 0.039, 0.079, 0.014)
       }
       jewel(shine, 0, -0.35, 0.298, 0.045, 0.099, 0.022)
+    }
+    if (priest) {
+      jewel(shine, 0, 0.22, 0.3, 0.07, 0.09, 0.028)
+      jewel(0xfff6d0, 0, 0.22, 0.332, 0.038, 0.048, 0.018)
+      for (const i of sides) rod(gold, [0, 0.22, 0.3], [i * 0.11, 0.3, 0.27], 0.012, 0.004)
     }
     oval(leather, 0.273, 0.046, 0.09, 0.104, 0.115, 0.118)
     oval(gold, 0.277, 0.057, 0.206, 0.026, 0.026, 0.018)
@@ -356,7 +381,7 @@ function hero(root, e) {
   paint(part(body, 'cape', 0, 0.566, -0.13), ({ tri, jewel }) => {
     const row = (t, j) => [
       j * (0.067 + t * 0.051),
-      -t * (mage ? 1.19 : 1.04) + Math.abs(j) * 0.018 * t,
+      -t * (robes ? 1.19 : 1.04) + Math.abs(j) * 0.018 * t,
       -0.13 - 0.306 * t * t - 0.046 * (j % 2 === 0 ? 0 : 1) + j * j * 0.008,
     ]
     for (let j = -4; j < 4; j++) {
@@ -380,7 +405,7 @@ function hero(root, e) {
     // Sew the crest into the folds, just above the woven surface.
     function badge(col, w, h, depth) {
       function p(x, y) {
-        const t = -y / (mage ? 1.19 : 1.04)
+        const t = -y / (robes ? 1.19 : 1.04)
         return [x, y, -0.185 - 0.306 * t * t - depth]
       }
       const top = p(0, -0.47 + h),
@@ -405,21 +430,21 @@ function hero(root, e) {
         [-0.06, 0.096],
         [0.05, 0.091],
       ])
-      loft(mage ? cloth : leather, [
+      loft(robes ? cloth : leather, [
         [-0.759, 0.147, 0.219, 0, 0.061],
         [-0.697, 0.147, 0.228, 0, 0.065, coal],
         [-0.624, 0.14, 0.212, 0, 0.061, leather],
         [-0.555, 0.113, 0.126],
         [-0.352, 0.135, 0.137],
-        [-0.308, 0.159, 0.149, 0, 0, mage ? cloth : trim],
+        [-0.308, 0.159, 0.149, 0, 0, robes ? cloth : trim],
       ])
-      if (!mage)
+      if (!robes)
         loft(plate, [
           [-0.58, 0.119, 0.115, 0, 0.021],
           [-0.428, 0.156, 0.148, 0, 0.031],
           [-0.378, 0.129, 0.143, 0, 0.033],
         ])
-      if (!mage) {
+      if (!robes) {
         oval(trim, 0, -0.399, 0.175, 0.038, 0.045, 0.02)
         rod(bronze, [-0.09, -0.595, 0.189], [0.09, -0.595, 0.189], 0.021)
         jewel(trim, 0, -0.597, 0.207, 0.04, 0.031, 0.011)
@@ -434,7 +459,7 @@ function hero(root, e) {
       rod(trim, [i * 0.124, -0.534, 0.134], [i * 0.125, -0.567, 0.155], 0.111, 0.108)
       oval(coal, i * 0.124, -0.628, 0.186, 0.121, 0.133, 0.123)
       oval(leather, i * 0.045, -0.608, 0.243, 0.058, 0.065, 0.063)
-      const w = mage || rogue ? 0.176 : 0.223
+      const w = robes || rogue ? 0.176 : 0.223
       loft(
         plate,
         [
@@ -452,6 +477,58 @@ function hero(root, e) {
       jewel(gold, 0, 0.021, w, 0.081, 0.099, 0.042)
       jewel(cloth, 0, 0.021, w + 0.046, 0.049, 0.064, 0.023)
     })
+    if (i === -1) {
+      const sickle = part(arm, 'sickle', i * 0.124, -0.628, 0.19)
+      sickle.visible = false
+      paint(sickle, ({ rod, tri }) => {
+        rod(leather, [0, 0.18, 0], [0, -0.32, 0], 0.059, 0.043)
+        for (const y of [0.18, -0.15, -0.28]) rod(gold, [0, y, 0], [0, y - 0.055, 0], 0.065)
+        // Taper the curved steel spine and the inner bevel to a shared point.
+        let last
+        for (let j = 0; j <= 16; j++) {
+          const t = j / 16,
+            angle = t * pi * 1.12,
+            width = (1 - t ** 2) * 0.071
+          const edge = (x, radius) => [x, -0.31 - radius * Math.sin(angle), 0.31 - radius * Math.cos(angle)]
+          const ring = [
+            edge(0, 0.31 + width),
+            edge(width * 0.48, 0.31),
+            edge(0, 0.31 - width),
+            edge(-width * 0.48, 0.31),
+          ]
+          if (last) {
+            for (let k = 0; k < ring.length; k++) {
+              const next = (k + 1) % ring.length,
+                color = k === 1 || k === 2 ? white : light
+              tri(last[k], last[next], ring[next], color)
+              tri(last[k], ring[next], ring[k], color)
+            }
+          }
+          last = ring
+        }
+      })
+      const axe = part(arm, 'axe', i * 0.124, -0.628, 0.19)
+      axe.visible = false
+      paint(axe, ({ rod, loft, oval }) => {
+        rod(strap, [0, 0.24, 0], [0, -0.81, 0], 0.057, 0.041)
+        rod(leather, [0, 0.19, 0], [0, -0.16, 0], 0.065)
+        for (const y of [0.19, -0.16, -0.51, -0.82]) rod(gold, [0, y, 0], [0, y - 0.045, 0], 0.067)
+        // The blade flares towards the cutting edge, with a bright steel bevel.
+        loft(
+          steel,
+          [
+            [-0.88, 0.018, 0.055, 0, -0.27],
+            [-0.82, 0.035, 0.132, 0, -0.19, white],
+            [-0.76, 0.075, 0.242, 0, -0.085, light],
+            [-0.6, 0.078, 0.214, 0, -0.068],
+            [-0.54, 0.035, 0.125, 0, -0.18, light],
+            [-0.49, 0.015, 0.054, 0, -0.27, white],
+          ],
+          8,
+        )
+        for (const side of sides) oval(gold, side * 0.078, -0.69, 0, 0.018, 0.044, 0.044)
+      })
+    }
     if (i === 1 && !rogue) continue
     const weapon = part(arm, 'weapon' + i, i * 0.124, -0.628, 0.19)
     weapon.rotation.set(
@@ -461,8 +538,9 @@ function hero(root, e) {
       'ZXY',
     )
     paint(weapon, ({ loft, rod, oval, jewel, tri }) => {
-      rod(leather, [0, mage ? -0.568 : -0.226, 0], [0, mage ? 1.081 : 0.222, 0], 0.044)
-      for (const h of [mage ? -0.547 : -0.227, mage ? 0.94 : 0.18]) oval(gold, 0, h, 0, 0.069, 0.074, 0.069)
+      rod(leather, [0, mage ? -0.568 : -0.226, 0], [0, mage ? 1.081 : priest ? 0.46 : 0.222, 0], 0.044)
+      for (const h of [mage ? -0.547 : -0.227, mage ? 0.94 : priest ? 0.4 : 0.18])
+        oval(gold, 0, h, 0, 0.069, 0.074, 0.069)
       if (mage) {
         loft(bronze, [
           [0.961, 0.067],
@@ -482,6 +560,17 @@ function hero(root, e) {
           ],
           6,
         )
+      } else if (priest) {
+        loft(gold, [
+          [0.42, 0.07],
+          [0.5, 0.13, 0.13, 0, 0, shine],
+          [0.62, 0.11],
+        ])
+        for (const j of sides) {
+          rod(gold, [0, 0.52, 0], [j * 0.16, 0.52, 0], 0.045, 0.03)
+          rod(shine, [j * 0.16, 0.52, 0], [j * 0.2, 0.52, 0], 0.03, 0.008)
+        }
+        jewel(0xfff6d0, 0, 0.52, 0.12, 0.05, 0.05, 0.03)
       } else {
         for (const j of sides) {
           rod(gold, [0, 0.192, 0], [j * 0.226, 0.24, 0], 0.078, 0.041)
@@ -505,7 +594,110 @@ function hero(root, e) {
     })
   }
 }
+function aquatic(root, type) {
+  const fish = type === 5
+  const fur = fish ? 0x6eb7d8 : 0xc45b8a
+  const belly = fish ? 0xe8f7ff : 0xffd0e4
+  const body = part(root, 'body', 0, fish ? 0.28 : 0.42, 0)
+  const head = part(body, 'head', 0, 0.04, fish ? 0.38 : 0.22)
+  paint(body, ({ oval, rod, loft }) => {
+    if (fish) {
+      oval(fur, 0, 0, 0, 0.22, 0.18, 0.52)
+      oval(belly, 0, -0.04, 0.04, 0.16, 0.12, 0.4)
+      rod(fur, [0, 0.02, -0.42], [0, 0.08, -0.78], 0.08, 0.01)
+      rod(0x3d7ea0, [0, 0.16, 0.02], [0, 0.38, -0.08], 0.04, 0.01)
+    } else {
+      oval(fur, 0, 0.08, 0, 0.34, 0.3, 0.32)
+      oval(belly, 0, -0.02, 0.08, 0.24, 0.18, 0.22)
+      for (let i = 0; i < 8; i++) {
+        const a = (i * pi) / 4
+        rod(fur, [Math.sin(a) * 0.12, -0.08, Math.cos(a) * 0.12], [Math.sin(a) * 0.42, -0.38, Math.cos(a) * 0.42], 0.055, 0.018)
+      }
+    }
+  })
+  paint(head, ({ oval }) => {
+    oval(fur, 0, 0, 0, fish ? 0.16 : 0.22, fish ? 0.14 : 0.2, fish ? 0.18 : 0.2)
+    for (const i of sides) {
+      oval(black, i * 0.08, 0.04, fish ? 0.12 : 0.16, 0.045, 0.05, 0.03)
+      oval(white, i * 0.08, 0.04, fish ? 0.14 : 0.18, 0.03, 0.034, 0.02)
+    }
+  })
+  for (const i of sides) {
+    part(body, 'leg' + i, i * 0.12, 0, 0)
+    part(body, 'arm' + i, i * 0.18, 0.04, 0.08)
+  }
+}
+function petModel(root, e) {
+  if (e.type === 'octopus' || !e.type) {
+    const body = part(root, 'body', 0, 0.42, 0)
+    const head = part(body, 'head', 0, 0.08, 0.06)
+    paint(body, ({ oval, rod }) => {
+      oval(0xd7f4ff, 0, 0, 0, 0.4, 0.4, 0.4, 12)
+      oval(0x8fd4ef, 0, 0, 0, 0.34, 0.34, 0.34, 12)
+      oval(0xc45b8a, 0, -0.02, 0.04, 0.22, 0.2, 0.2)
+      for (let i = 0; i < 6; i++) {
+        const a = (i * pi) / 3
+        rod(0xc45b8a, [Math.sin(a) * 0.08, -0.08, Math.cos(a) * 0.08], [Math.sin(a) * 0.2, -0.22, Math.cos(a) * 0.2], 0.04, 0.016)
+      }
+    })
+    paint(head, ({ oval }) => {
+      for (const i of sides) {
+        oval(black, i * 0.08, 0.02, 0.16, 0.04, 0.046, 0.028)
+        oval(white, i * 0.08, 0.02, 0.18, 0.026, 0.03, 0.018)
+      }
+    })
+    for (const i of sides) {
+      part(body, 'leg' + i, i * 0.1, 0, 0)
+      part(body, 'arm' + i, i * 0.16, 0.02, 0.06)
+    }
+    return
+  }
+  const type = e.type === 'vesper' ? 4 : Number(String(e.type).replace('boss', '')) || 0
+  creature(root, type)
+  root.scale.setScalar(e.type === 'vesper' ? 0.55 : 0.68)
+}
+function stationModel(root, e) {
+  const body = part(root, 'body', 0, 0.55, 0)
+  part(body, 'head', 0, 0.4, 0)
+  const wood = 0xb65b39,
+    iron = 0x34425b,
+    fire = 0xff7a32
+  paint(body, ({ loft, rod }) => {
+    if (e.trade === 'oven') {
+      loft(0x8a5a3a, [
+        [-0.5, 0.7, 0.55],
+        [0.1, 0.78, 0.6],
+        [0.55, 0.5, 0.42],
+      ])
+      rod(fire, [0, 0.05, 0.42], [0, 0.28, 0.42], 0.16, 0.08)
+    } else if (e.trade === 'forge') {
+      rod(iron, [-0.55, -0.5, 0], [0.55, -0.5, 0], 0.12)
+      loft(iron, [
+        [-0.42, 0.42, 0.28],
+        [-0.18, 0.5, 0.32],
+        [0.08, 0.22, 0.18],
+      ])
+    } else if (e.trade === 'fish') {
+      rod(wood, [-0.8, -0.48, 0], [0.8, -0.48, 0], 0.08)
+      rod(wood, [-0.7, -0.48, 0.2], [-0.7, 0.1, 0.2], 0.05)
+      rod(wood, [0.7, -0.48, 0.2], [0.7, 0.1, 0.2], 0.05)
+    } else {
+      loft(wood, [
+        [-0.5, 0.85, 0.42],
+        [-0.28, 0.9, 0.46],
+        [-0.18, 0.9, 0.46],
+      ])
+      rod(0x623343, [-0.7, -0.5, 0.28], [-0.7, -0.18, 0.28], 0.06)
+      rod(0x623343, [0.7, -0.5, 0.28], [0.7, -0.18, 0.28], 0.06)
+    }
+  })
+  for (const i of sides) {
+    part(body, 'leg' + i, i * 0.2, 0, 0)
+    part(body, 'arm' + i, i * 0.3, 0.1, 0)
+  }
+}
 function creature(root, type) {
+  if (type === 5 || type === 6) return aquatic(root, type)
   const marmot = type === 0,
     boar = type === 1,
     wolf = type === 2,
@@ -717,10 +909,21 @@ export function disposeModels() {
   mat.dispose()
 }
 export function model(e) {
-  const key = e.kind === 'mob' ? 'm' + e.type : [e.race, e.job, e.color].join('/')
+  const key =
+    e.kind === 'mob'
+      ? (e.mega ? 'mega' : 'm' + e.type)
+      : e.kind === 'pet'
+        ? 'p' + e.type
+        : e.kind === 'station'
+          ? 's' + (e.trade || e.id)
+          : [e.race, e.job, e.color].join('/')
   if (!cache.has(key)) {
     const template = new T.Group()
-    if (e.kind === 'mob') creature(template, e.type)
+    if (e.kind === 'mob') {
+      creature(template, e.mega ? 4 : e.type)
+      if (e.mega) template.scale.setScalar(3.35)
+    } else if (e.kind === 'pet') petModel(template, e)
+    else if (e.kind === 'station') stationModel(template, e)
     else hero(template, e)
     template.userData.height = new T.Box3().setFromObject(template, true).max.y
     cache.set(key, template)
@@ -747,12 +950,25 @@ export function animate(group, e, t, dt) {
     four = mob && (e.type === 1 || e.type === 2)
   const walk = anim === 'walk',
     strafe = anim === 'strafe',
-    run = anim === 'run' || strafe
+    run = anim === 'run' || strafe || anim === 'swim'
   const air = anim === 'jump' || anim === 'fall',
     dead = anim === 'dead',
     hurt = anim === 'hurt'
+  const swim = anim === 'swim' || anim === 'float'
   const cast = anim === 'cast',
     attack = anim === 'attack'
+  const chopping = anim === 'chop',
+    reaping = anim === 'reap',
+    working = chopping || reaping
+  if (b.sickle) b.sickle.visible = reaping
+  if (b.axe) b.axe.visible = chopping
+  // Accelerate into the impact, then ease back to the starting pose.
+  const elapsed = cutting.swing - (e.toolSwing || 0)
+  const stroke = working
+    ? elapsed < cutting.impact
+      ? (elapsed / cutting.impact) ** 2
+      : Math.cos((((elapsed - cutting.impact) / (cutting.swing - cutting.impact)) * pi) / 2) ** 2
+    : 0
   const strength = Math.sin(pi * Math.min(1, r.age / (cast ? 0.75 : 0.46)))
   const hit = attack ? strength : 0,
     spell = cast ? 0.54 + strength * 0.46 : 0
@@ -763,17 +979,41 @@ export function animate(group, e, t, dt) {
   const stride = r.swing * Math.sin(r.phase),
     bounce = r.swing * Math.abs(Math.cos(r.phase))
   const windup = attack ? Math.sin(2 * pi * Math.min(1, r.age / 0.46)) : 0
-  const whirl = !mob && attack && e.job === 0 && e.skill === 2
-  const twist = whirl
-    ? 2 * pi * Math.min(1, r.age / 0.37)
-    : attack && !mob
-      ? 0.98 * hit - 0.45 * windup
-      : stride * 0.117
+  const whirl = !mob && attack && ((e.job === 0 && e.skill === 2) || (e.job === 2 && e.skill === 3))
+  const wave =
+    !mob &&
+    (attack || cast) &&
+    ((e.job === 1 && e.skill === 2) || (e.job === 3 && (e.skill === 2 || e.skill === 3)))
+  const twist = reaping
+    ? -0.28 + 0.79 * stroke
+    : chopping
+      ? 0.39 - 0.56 * stroke
+      : whirl
+        ? 2 * pi * Math.min(1, r.age / 0.37)
+        : attack && !mob
+          ? 0.98 * hit - 0.45 * windup
+          : stride * 0.117
   const blend = (obj, key, value) => {
     obj[key] += (value - obj[key]) * ease
   }
-  blend(b.body.position, 'y', dead ? 0.244 : base + 0.008 * pulse + 0.076 * bounce - 0.151 * stride * stride)
-  blend(b.body.rotation, 'x', dead ? -1.48 : hurt ? -0.39 : hit * 0.285 + r.swing * 0.197)
+  blend(
+    b.body.position,
+    'y',
+    dead ? 0.244 : swim ? base - 0.18 + 0.05 * pulse : base + 0.008 * pulse + 0.076 * bounce - 0.151 * stride * stride,
+  )
+  blend(
+    b.body.rotation,
+    'x',
+    dead
+      ? -1.48
+      : reaping
+        ? 0.26 + 0.27 * stroke
+        : chopping
+          ? -0.07 + stroke * 0.31
+          : hurt
+            ? -0.39
+            : hit * 0.285 + r.swing * 0.197,
+  )
   blend(b.body.rotation, 'z', dead ? 0.267 : strafe ? -0.157 : stride * 0.061)
   if (!whirl && b.body.rotation.y > pi) b.body.rotation.y -= pi * 2
   blend(b.body.rotation, 'y', twist)
@@ -787,22 +1027,49 @@ export function animate(group, e, t, dt) {
   for (const i of sides) {
     const arm = b['arm' + i].rotation,
       leg = b['leg' + i].rotation
-    blend(leg, 'x', air ? 0.521 * i : strafe ? 0 : stride * i * (!mob && e.job === 1 ? 0.58 : 1))
+    blend(leg, 'x', air ? 0.521 * i : strafe ? 0 : stride * i * (!mob && (e.job === 1 || e.job === 3) ? 0.58 : 1))
     blend(leg, 'z', strafe ? i * (0.255 + stride * 0.286) : i * 0.075)
     const action = four
       ? -0.42 * hit
       : spell * (i < 0 ? -2.36 : -1.16) -
         hit * (i < 0 ? 1.526 : e.job === 2 ? 0.891 : 0.277) -
         (i < 0 ? windup * 0.49 : 0)
-    blend(arm, 'x', -stride * i * (four ? 1 : 0.711) + action + pulse * 0.038 - (air ? 0.513 : 0))
+    if (!working)
+      blend(
+        arm,
+        'x',
+        wave
+          ? -1.85 - 0.35 * (cast ? spell : hit)
+          : -stride * i * (four ? 1 : 0.711) + action + pulse * 0.038 - (air ? 0.513 : 0),
+      )
     blend(
       arm,
       'z',
-      four ? 0 : i * (0.071 + (air ? 0.812 : 0) + (dead ? 0.344 : 0) + spell * 0.322 + hit * 0.209),
+      four
+        ? 0
+        : wave
+          ? i * (1.05 + 0.25 * (cast ? spell : hit))
+          : i * (0.071 + (air ? 0.812 : 0) + (dead ? 0.344 : 0) + spell * 0.322 + hit * 0.209),
     )
     blend(arm, 'y', i * (hit * 0.47 + spell * 0.433))
+    if (reaping) {
+      // Draw the sickle across the stalks while gathering them with the free hand.
+      const speed = e.toolSwing ? 1 : ease
+      arm.x += ((i < 0 ? -1.54 - 0.18 * stroke : -1.17 - 0.27 * stroke) - arm.x) * speed
+      arm.z += ((i < 0 ? -0.46 + 1.06 * stroke : 0.12 - 0.35 * stroke) - arm.z) * speed
+      leg.x = i * 0.26
+      b.sickle.rotation.y = 0.35 + stroke * 1.08
+    } else if (chopping) {
+      const lift = i < 0 ? -2.62 + stroke * 1.35 : -0.68 + stroke * 0.65
+      arm.x += (lift - arm.x) * (e.toolSwing ? 1 : ease)
+      arm.y = i < 0 ? 0.31 : 0
+      arm.z = i * 0.21 * (1 - stroke)
+      leg.x = i * 0.18
+      if (i < 0) b.axe.rotation.x = -0.19 + 0.29 * stroke
+    }
     const weapon = b['weapon' + i]
     if (weapon) {
+      weapon.visible = !working
       const mage = e.job === 1,
         rogue = e.job === 2
       const grip = mage ? 0.12 : rogue ? 0.66 : 0.51
