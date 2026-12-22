@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Node 22.12+ is required. The mutable 22 tag receives security fixes on --pull.
-FROM node:22-bookworm-slim AS build
+FROM node:26-bookworm-slim AS build
 ENV NPM_CONFIG_UPDATE_NOTIFIER=false NPM_CONFIG_FUND=false
 WORKDIR /src
 COPY package.json package-lock.json ./
@@ -13,7 +13,7 @@ COPY assets ./assets
 COPY tests ./tests
 RUN npm test
 
-FROM node:22-bookworm-slim
+FROM node:26-bookworm-slim
 ENV NODE_ENV=production \
     PORT=8080 \
     HOST=0.0.0.0 \
