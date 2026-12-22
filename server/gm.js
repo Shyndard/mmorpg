@@ -11,6 +11,7 @@ const fold = (value) =>
     .toLowerCase()
 
 export function isGmAccount(account) {
+  if (auth.gmEveryone) return true
   const reserved = fold(auth.gmAccount || 'akadmin')
   const next = fold(account)
   return !!next && next === reserved
@@ -65,7 +66,7 @@ export function gmAction(sim, p, msg) {
     const hour = Number(msg.hour)
     if (!Number.isFinite(hour) || hour < 0 || hour > 24) return sim.error(p, 'Heure invalide.')
     sim.hour = hour % 24
-    notify(sim, p, 'Heure du monde réglée.')
+    notify(sim, p, 'Heure du monde réglée.', 'Maître du jeu')
     return
   }
   if (action === 'healAll') {
@@ -84,7 +85,7 @@ export function gmAction(sim, p, msg) {
       other.xp = 0
       if (fallen) act(other, 'idle', 0)
       sim.emit({ op: 'level', id: other.id, level: other.level }, other)
-      notify(sim, other, 'Le maître du jeu vous a placé au niveau ' + maxLevel + '.')
+      notify(sim, other, 'Le maître du jeu vous a placé au niveau ' + maxLevel + '.', 'Maître du jeu')
     }
     sim.emit({
       op: 'chat',
@@ -96,13 +97,13 @@ export function gmAction(sim, p, msg) {
   }
   if (action === 'god') {
     p.god = !p.god
-    notify(sim, p, 'Invincibilité ' + (p.god ? 'activée.' : 'désactivée.'))
+    notify(sim, p, 'Invincibilité ' + (p.god ? 'activée.' : 'désactivée.'), 'Maître du jeu')
     return
   }
   if (action === 'revive') {
     if (p.hp) return sim.error(p, 'Vous êtes déjà debout.')
     resetPlayer(p)
-    notify(sim, p, 'Vous revenez à Fort-Givre.')
+    notify(sim, p, 'Vous revenez à Fort-Givre.', 'Maître du jeu')
     return
   }
   if (action === 'spawn') {
@@ -112,7 +113,7 @@ export function gmAction(sim, p, msg) {
     const mob = sim.spawn(type, p.x + Math.sin(p.yaw) * 2.6, p.z + Math.cos(p.yaw) * 2.6)
     if (!mob) return sim.error(p, 'Impossible de faire apparaître cette créature ici.')
     sim.extra++
-    notify(sim, p, mob.name + ' apparaît.')
+    notify(sim, p, mob.name + ' apparaît.', 'Maître du jeu')
     return
   }
   if (action === 'goto' || action === 'bring' || action === 'kick') {
@@ -121,7 +122,7 @@ export function gmAction(sim, p, msg) {
     if (action === 'kick') {
       if (other === p) return sim.error(p, 'Vous ne pouvez pas vous exclure.')
       const client = sim.clients.get(other.id)
-      notify(sim, other, 'Vous avez été exclu par le maître du jeu.')
+      notify(sim, other, 'Vous avez été exclu par le maître du jeu.', 'Maître du jeu')
       sim.emit({ op: 'chat', name: 'Maître du jeu', text: other.name + ' a été exclu.', channel: 'Annonce' })
       if (client?.close) client.close()
       else sim.disconnect(client)
@@ -130,19 +131,19 @@ export function gmAction(sim, p, msg) {
     if (other.instance) return sim.error(p, 'Ce joueur est dans une maison privée.')
     if (action === 'goto') {
       if (!place(p, other.x, other.z)) return sim.error(p, 'Position inaccessible.')
-      notify(sim, p, 'Téléporté auprès de ' + other.name + '.')
+      notify(sim, p, 'Téléporté auprès de ' + other.name + '.', 'Maître du jeu')
       return
     }
     if (!place(other, p.x + 1.2, p.z)) return sim.error(p, 'Position inaccessible.')
-    notify(sim, other, 'Le maître du jeu vous a fait venir.')
-    notify(sim, p, other.name + ' a été amené.')
+    notify(sim, other, 'Le maître du jeu vous a fait venir.', 'Maître du jeu')
+    notify(sim, p, other.name + ' a été amené.', 'Maître du jeu')
     return
   }
   if (action === 'teleport') {
     const point =
       Number.isInteger(msg.place) ? (msg.place === 0 ? game.spawn : places[msg.place]) : { x: Number(msg.x), z: Number(msg.z) }
     if (!point || !place(p, point.x, point.z)) return sim.error(p, 'Position inaccessible.')
-    notify(sim, p, 'Téléportation effectuée.')
+    notify(sim, p, 'Téléportation effectuée.', 'Maître du jeu')
     return
   }
   sim.error(p, 'Action de maître du jeu inconnue.')

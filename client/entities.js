@@ -64,7 +64,6 @@ export function roster(scene, camera, controls, replaceFir) {
     if (e) {
       if (e.fir !== undefined) replaceFir(e.fir, false)
       scene.remove(e.obj, e.shade)
-      if (e.aura) scene.remove(e.aura)
       e.label.remove()
       all.delete(id)
     }
@@ -88,7 +87,6 @@ export function roster(scene, camera, controls, replaceFir) {
             scene.add(e.obj)
           }
         }
-        if (e.kind === 'player') syncAura(e)
         continue
       }
       if (data.fir !== undefined) replaceFir(data.fir, true)
@@ -123,23 +121,6 @@ export function roster(scene, camera, controls, replaceFir) {
       scene.add(obj, shade)
       const entity = { ...data, obj, shade, label: tag }
       all.set(data.id, entity)
-      if (data.kind === 'player') syncAura(entity)
-    }
-  }
-  function syncAura(e) {
-    if (e.gm && !e.aura) {
-      const aura = new T.Group()
-      const gem = new T.MeshBasicMaterial({ color: 0xfff1a8 })
-      const glow = new T.MeshBasicMaterial({ color: 0xffd36a, transparent: true, opacity: 0.85 })
-      for (let i = 0; i < 14; i++) {
-        const spark = new T.Mesh(new T.OctahedronGeometry(i % 2 ? 0.11 : 0.16), i % 2 ? glow : gem)
-        aura.add(spark)
-      }
-      e.aura = aura
-      scene.add(aura)
-    } else if (!e.gm && e.aura) {
-      scene.remove(e.aura)
-      e.aura = null
     }
   }
   function update(p, target, t, dt, ping) {
@@ -154,15 +135,6 @@ export function roster(scene, camera, controls, replaceFir) {
       obj.rotation.y += Math.atan2(Math.sin(a), Math.cos(a)) * (1 - Math.exp(-dt * 21))
       obj.visible = e === p ? show : d < 68
       e.shade.visible = obj.visible
-      if (e.aura) {
-        e.aura.visible = obj.visible
-        e.aura.position.copy(loc)
-        e.aura.children.forEach((spark, i) => {
-          const a = t * 1.7 + (i * Math.PI) / 5
-          spark.position.set(Math.sin(a) * 0.95, 1.35 + Math.sin(t * 3 + i) * 0.38, Math.cos(a) * 0.95)
-          spark.rotation.y = a
-        })
-      }
       if (obj.visible) {
         e.shade.position.set(loc.x, height(loc.x, loc.z) + 0.053, loc.z)
         if (e.kind === 'node') {

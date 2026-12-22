@@ -168,9 +168,32 @@ export function createHero(scene, renderer, join) {
     join({ op: 'join', ...choice, name: $('name').value.trim() })
   }
   refresh()
+  function present(character) {
+    const existing = !!(character && races[character.race] && classes[character.job])
+    $('creator-title').textContent = existing ? 'Votre héros' : 'Création du héros'
+    $('create-fields').hidden = existing
+    $('hero-info').hidden = !existing
+    $('name').required = !existing
+    if (!existing) {
+      refresh()
+      return
+    }
+    choice.race = character.race
+    choice.job = character.job
+    choice.color = character.color
+    $('name').value = character.name
+    $('hero-name').textContent = character.name
+    $('hero-race').textContent = races[character.race].name
+    $('hero-job').textContent = classes[character.job].name
+    $('hero-level').textContent = String(character.level)
+    $('hero-gold').textContent = character.gold + ' or'
+    $('hero-role').textContent = classes[character.job].role
+    refresh()
+  }
   return {
     group,
     portrait,
+    present,
     rotate(dx) {
       angle += dx
     },

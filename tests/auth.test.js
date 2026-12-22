@@ -2,6 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { spawn } from 'node:child_process'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { WebSocket } from 'ws'
 import { createAuth } from '../server/auth.js'
 
@@ -85,6 +88,7 @@ test('WebSocket connections require an Authentik session when enabled', async (t
       PORT: '0',
       HOST: '127.0.0.1',
       FROSTVALE_DEV: '0',
+      FROSTVALE_SAVE_DIR: mkdtempSync(join(tmpdir(), 'frostvale-save-')),
     },
     stdio: ['ignore', 'pipe', 'inherit'],
   })
@@ -113,6 +117,8 @@ test('WebSocket connections require an Authentik session when enabled', async (t
     socket.once('error', reject)
   })
   assert.equal(status, 401)
+  const character = await fetch(`http://127.0.0.1:${port}/character`)
+  assert.equal(character.status, 401)
 })
 
 test('OIDC login verifies state, PKCE, ID-token signature, nonce, and userinfo', async () => {

@@ -9,5 +9,7 @@
   "inputTimeout": 1.2,
   "chatLength": 180,
   "chatCooldown": 0.4,
-  "maxExtraMobs": 24
+  "maxExtraMobs": 24,
+  "saveDir": "save",
+  "saveSeconds": 60
 }

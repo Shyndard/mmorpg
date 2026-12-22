@@ -35,8 +35,8 @@ export function newProfile() {
     petTasks: { attack: true, gather: false, guard: true },
   }
 }
-export function notify(sim, p, text) {
-  sim.clients.get(p.id).send({ op: 'log', text })
+export function notify(sim, p, text, channel = 'Système') {
+  sim.clients.get(p.id).send({ op: 'log', text, channel })
 }
 export function addItem(profile, item, quantity) {
   const count = (profile.bag[item] || 0) + quantity
@@ -47,7 +47,7 @@ export function progress(sim, p, event, key) {
   const counts = p.profile.quests
   quests.forEach((q, i) => {
     if (q.event !== event || key !== q.key || !activeQuest(counts, i) || counts[i] >= q.count) return
-    if (++counts[i] === q.count) notify(sim, p, q.name + ' · Objectif atteint ! Ouvrez le journal (J).')
+    if (++counts[i] === q.count) notify(sim, p, q.name + ' · Objectif atteint ! Ouvrez le journal (J).', 'Quête')
   })
 }
 export function grantXp(sim, p, amount) {
@@ -59,13 +59,13 @@ export function grantXp(sim, p, amount) {
     setLevel(p, p.level + 1)
     if (!p.nextXp) p.xp = 0
     sim.emit({ op: 'level', id: p.id, level: p.level }, p)
-    notify(sim, p, 'Niveau ' + p.level + ' · Un point de talent à dépenser (T).')
+    notify(sim, p, 'Niveau ' + p.level + ' · Un point de talent à dépenser (T).', 'Niveau')
   }
 }
 function unlockFamiliar(sim, p, key) {
   if (p.profile.familiars.includes(key)) return
   p.profile.familiars.push(key)
-  notify(sim, p, 'Familier débloqué · ' + familiars.kinds[key].name)
+  notify(sim, p, 'Familier débloqué · ' + familiars.kinds[key].name, 'Familier')
 }
 function rollGear(p, mob) {
   if (!mob.mega && !mob.boss && Math.random() >= rewards.equipmentChance[mob.tier]) return
@@ -101,6 +101,7 @@ export function rewardKill(sim, p, mob) {
       ' · +' +
       gold +
       ' or',
+    'Butin',
   )
   progress(sim, p, 'kill', mob.type)
   if (mob.boss) progress(sim, p, 'boss', mob.type)

@@ -1,10 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join as joinPath } from 'node:path'
 import { recordCatch } from '../server/fishing.js'
 import { rewardKill } from '../server/progression.js'
 import { gearBonus, canWear } from '../shared/equipment.js'
 import { rarity, items } from '../shared/items.js'
 import { Simulation } from '../server/sim.js'
+import { characterSummary, readSave } from '../server/save.js'
 import { hit } from '../server/combat.js'
 import { setLevel, dt, monsters } from '../server/data.js'
 import { maxLevel } from '../shared/rules.js'
@@ -397,6 +401,7 @@ test('Party XP is granted once per living nearby ally, loot and quests only to a
   assert(!outsider.messages.at(-1).social.players.some((e) => 'x' in e))
   a.send({ op: 'chat', text: '/p Rassemblement' })
   assert.equal(b.messages.at(-1).text, 'Rassemblement')
+  assert.equal(b.messages.at(-1).channel, 'Groupe')
   assert.notEqual(outsider.messages.at(-1).text, 'Rassemblement')
   sim.disconnect(a.client)
   assert.equal(b.p.party.leader, b.p.id)
@@ -497,6 +502,7 @@ test('Guild rights, hall checks, shared contracts, renown bonuses and succession
   assert.equal(b.profile.gold, gold + monsters[0].gold + socialRules.ranks[1].gold)
   b.send({ op: 'chat', text: '/g Retour au hall' })
   assert.equal(c.messages.at(-1).text, 'Retour au hall')
+  assert.equal(c.messages.at(-1).channel, 'Guilde')
   assert.notEqual(d.messages.at(-1).text, 'Retour au hall')
   sim.disconnect(a.client)
   assert.equal(guild.leader, b.p.id)
@@ -644,34 +650,35 @@ test('Familiars can be summoned, dismissed, retasked and swapped after a boss un
   assert.equal(profile.familiar, 'boss0')
 })
 
-test('Only the Authentik account akadmin unlocks server administration', () => {
+test('Every connected hero is a game master for now', () => {
   const sim = new Simulation()
   sim.mobs.clear()
   const named = sim.connect(() => {})
   sim.receive(named, { op: 'join', job: 0, race: 0, name: 'Maître', color: '#112233' })
-  assert.equal(sim.players.get(named.id).gm, false)
+  assert.equal(sim.players.get(named.id).gm, true)
   const other = sim.connect(() => {}, false, undefined, 'otheruser')
   sim.receive(other, { op: 'join', job: 0, race: 0, name: 'akadmin', color: '#112233' })
-  assert.equal(sim.players.get(other.id).gm, false)
+  assert.equal(sim.players.get(other.id).gm, true)
   const gmMessages = []
   const gmClient = sim.connect((m) => gmMessages.push(m), false, undefined, 'akadmin')
   sim.receive(gmClient, { op: 'join', job: 0, race: 0, name: 'Héros', color: '#112233' })
   const gm = sim.players.get(gmClient.id)
   const guest = join(sim)
   assert.equal(gm.gm, true)
-  assert.equal(guest.p.gm, false)
+  assert.equal(guest.p.gm, true)
   sim.tick()
   const view = gmMessages.find((m) => m.op === 'state').entities.find((e) => e.id === gm.id)
   assert.equal(view.gm, true)
-  guest.send({ op: 'gm', action: 'healAll' })
-  assert.equal(guest.messages.at(-1).text, 'Action réservée au maître du jeu.')
   guest.p.hp = 12
+  guest.send({ op: 'gm', action: 'healAll' })
+  assert.equal(guest.p.hp, guest.p.maxHp)
   sim.receive(gmClient, { op: 'gm', action: 'healAll' })
   assert.equal(guest.p.hp, guest.p.maxHp)
   sim.receive(gmClient, { op: 'gm', action: 'time', hour: 21 })
   assert.equal(sim.hour, 21)
   sim.receive(gmClient, { op: 'gm', action: 'announce', text: 'Le banquet commence.' })
   assert.equal(guest.messages.at(-1).text, 'Le banquet commence.')
+  assert.equal(guest.messages.at(-1).channel, 'Annonce')
   guest.p.x = 4
   guest.p.z = 14
   sim.receive(gmClient, { op: 'gm', action: 'goto', target: guest.p.id })
@@ -681,11 +688,9 @@ test('Only the Authentik account akadmin unlocks server administration', () => {
   assert.ok(Math.hypot(guest.p.x - gm.x, guest.p.z - gm.z) < 2)
   sim.receive(gmClient, { op: 'gm', action: 'spawn', type: 0 })
   assert.ok([...sim.mobs.values()].some((m) => m.type === 0))
-  guest.send({ op: 'gm', action: 'levelAll' })
-  assert.equal(guest.messages.at(-1).text, 'Action réservée au maître du jeu.')
-  assert.equal(guest.p.level, 1)
   const before = guest.p.maxHp
   sim.receive(gmClient, { op: 'gm', action: 'levelAll' })
+  assert.equal(guest.messages.find((m) => m.text?.includes('placé au niveau')).channel, 'Maître du jeu')
   assert.equal(gm.level, maxLevel)
   assert.equal(guest.p.level, maxLevel)
   assert.equal(guest.p.nextXp, 0)
@@ -698,7 +703,7 @@ test('Only the Authentik account akadmin unlocks server administration', () => {
 
 test('The action-bar consumable eats the assigned inventory item', () => {
   const sim = new Simulation()
-  const { p, profile, action } = join(sim)
+  const { p, profile, action, messages } = join(sim)
   p.hp = 10
   action('use')
   assert.equal(profile.bag.bread, undefined)
@@ -711,6 +716,7 @@ test('The action-bar consumable eats the assigned inventory item', () => {
   action('use')
   assert.equal(profile.bag.bread, undefined)
   assert(p.hp > 10)
+  assert.equal(messages.find((m) => m.text === 'Pain du refuge consommé.').channel, 'Sac')
 })
 
 test('Harvest quality follows yellow and green timing', async () => {
@@ -809,6 +815,8 @@ test('All twelve species can be caught, milestones pay once, and trading preserv
   assert.equal(bag.alloy, 2)
   assert.equal(bag.star, 1)
   assert.equal(a.messages.filter((m) => m.text?.startsWith('Collection ·')).length, 4)
+  assert.equal(a.messages.find((m) => m.text?.startsWith('Collection ·')).channel, 'Pêche')
+  assert(a.messages.filter((m) => m.op === 'log').every((m) => m.channel === 'Pêche'))
   const count = fishing.records.ancient.count
   assert.equal(bag.catch_ancient, count)
   for (const actor of [a, b]) actor.visit('n2')
@@ -966,4 +974,98 @@ test('Boss drops fit every class, sets grant thresholds, and forging consumes on
   for (const id of ['star', 'scrap', 'steelblade']) assert(!bag[id])
   a.action('equip', { item: 'frostbrand' })
   assert.equal(a.profile.gear.weapon, 'frostbrand')
+})
+
+test('System chat logs carry their origin', () => {
+  const sim = new Simulation()
+  const { p, profile, messages, action, visit, move } = join(sim)
+  const logs = () => messages.filter((m) => m.op === 'log')
+  p.hp = 10
+  action('use')
+  assert.equal(logs().at(-1).channel, 'Sac')
+  setLevel(p, 2)
+  action('learn', { index: 0 })
+  assert.equal(logs().find((m) => m.text === 'Talent appris.').channel, 'Talent')
+  profile.bag.wheat = 2
+  const oven = sim.stations.get('oven')
+  move({ x: oven.x, z: oven.z + 1.6 })
+  action('craft', { item: 'bread', target: 'oven' })
+  assert.equal(logs().find((m) => m.text?.startsWith('Fabrication ·')).channel, 'Fabrication')
+  assert.equal(logs().find((m) => m.text?.includes('Objectif atteint')).channel, 'Quête')
+  visit('n0')
+  action('claim', { target: 'n0', index: 2 })
+  assert.equal(logs().find((m) => m.text?.includes('Chaud devant')).channel, 'Quête')
+  assert(logs().every((m) => typeof m.channel === 'string' && m.channel))
+})
+
+test('Player saves reload after disconnect and keep progression', () => {
+  const saveDir = mkdtempSync(joinPath(tmpdir(), 'frostvale-save-'))
+  const sim = new Simulation({ saveDir, saveSeconds: 60 })
+  const a = join(sim)
+  setLevel(a.p, 4)
+  a.p.xp = 12
+  a.profile.gold = 80
+  a.profile.bag.wheat = 3
+  a.p.hp = 40
+  const { x, z } = a.p
+  sim.savedAt = 0
+  sim.saveSeconds = 0
+  sim.tick()
+  const file = joinPath(saveDir, 'name-' + encodeURIComponent(a.p.name.toLowerCase()).replace(/%/g, '_') + '.json')
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).profile.gold, 80)
+  a.profile.gold = 81
+  const hp = a.p.hp
+  sim.disconnect(a.client)
+  const saved = JSON.parse(readFileSync(file, 'utf8'))
+  assert.equal(saved.level, 4)
+  assert.equal(saved.profile.gold, 81)
+  const again = new Simulation({ saveDir })
+  const client = again.connect(() => {})
+  again.receive(client, { op: 'join', job: 1, race: 1, name: a.p.name, color: '#abcdef' })
+  const loaded = again.players.get(client.id)
+  assert.equal(loaded.level, 4)
+  assert.equal(loaded.xp, 12)
+  assert.equal(loaded.profile.gold, 81)
+  assert.equal(loaded.profile.bag.wheat, 3)
+  assert.equal(loaded.job, 0)
+  assert.equal(loaded.race, 0)
+  assert.equal(loaded.x, x)
+  assert.equal(loaded.z, z)
+  assert.equal(loaded.hp, hp)
+  writeFileSync(joinPath(saveDir, 'name-casse.json'), '{')
+  const broken = again.connect(() => {})
+  const errors = []
+  again.clients.get(broken.id).send = (msg) => errors.push(msg)
+  again.receive(broken, { op: 'join', job: 0, race: 0, name: 'casse', color: '#112233' })
+  assert.equal(errors.at(-1).text, 'Sauvegarde illisible.')
+})
+
+test('Saved account keeps its hero name, appearance and summary', () => {
+  const saveDir = mkdtempSync(joinPath(tmpdir(), 'frostvale-save-'))
+  const sim = new Simulation({ saveDir })
+  const client = sim.connect(() => {}, false, undefined, 'akadmin')
+  sim.receive(client, { op: 'join', job: 2, race: 1, name: 'Givre', color: '#18a086' })
+  const hero = sim.players.get(client.id)
+  setLevel(hero, 3)
+  hero.profile.gold = 44
+  sim.disconnect(client)
+  const saved = readSave(saveDir, 'akadmin', 'Givre')
+  assert.deepEqual(characterSummary(saved), {
+    name: 'Givre',
+    race: 1,
+    job: 2,
+    color: '#18a086',
+    level: 3,
+    gold: 44,
+  })
+  const again = new Simulation({ saveDir })
+  const next = again.connect(() => {}, false, undefined, 'akadmin')
+  again.receive(next, { op: 'join', job: 0, race: 0, name: 'AutreNom', color: '#abcdef' })
+  const loaded = again.players.get(next.id)
+  assert.equal(loaded.name, 'Givre')
+  assert.equal(loaded.race, 1)
+  assert.equal(loaded.job, 2)
+  assert.equal(loaded.color, '#18a086')
+  assert.equal(loaded.level, 3)
+  assert.equal(loaded.profile.gold, 44)
 })

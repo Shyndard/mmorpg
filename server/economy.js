@@ -20,7 +20,7 @@ const { shops, recipes, fields } = economy
 function practice(sim, p, key, amount = 1) {
   const xp = (p.profile.trades[key] += amount)
   if (rank(xp) > rank(xp - amount))
-    notify(sim, p, economy.trades[key].name + ' · Rang ' + rank(xp) + ' atteint !')
+    notify(sim, p, economy.trades[key].name + ' · Rang ' + rank(xp) + ' atteint !', 'Métier')
 }
 
 export function gather(sim, p, node) {
@@ -47,7 +47,7 @@ export function harvest(sim, p, { node, bonus, quantity, gold }) {
   contribute(sim, p.guild, key)
   p.profileDirty = true
   const loot = count + ' × ' + items[item].name
-  notify(sim, p, bonus ? 'Récolte de qualité · ' + loot + ' (bonus +' + bonus + ')' : 'Récolte · ' + loot)
+  notify(sim, p, bonus ? 'Récolte de qualité · ' + loot + ' (bonus +' + bonus + ')' : 'Récolte · ' + loot, 'Récolte')
   if (key === 'fish') recordCatch(sim, p, item, gold)
 }
 function eat(sim, p, item) {
@@ -65,7 +65,7 @@ function eat(sim, p, item) {
   p.resource = energy
   addItem(profile, item, -1)
   p.profileDirty = true
-  notify(sim, p, spec.name + ' consommé.')
+  notify(sim, p, spec.name + ' consommé.', 'Sac')
 }
 
 export function action(sim, p, msg) {
@@ -84,22 +84,22 @@ export function action(sim, p, msg) {
     const amount = rewards.salvage[rarity(item)]
     addItem(profile, item, -1)
     addItem(profile, 'scrap', amount)
-    notify(sim, p, 'Recyclage · ' + amount + ' × Fragment forgé')
+    notify(sim, p, 'Recyclage · ' + amount + ' × Fragment forgé', 'Forge')
   } else if (action === 'learn') {
     if (!canLearn(p.level, learned, index)) return error('Talent indisponible.')
     learned.push(index)
-    notify(sim, p, 'Talent appris.')
+    notify(sim, p, 'Talent appris.', 'Talent')
   } else if (action === 'learnTrade') {
     if (!canLearnTrade(profile, msg.trade, index)) return error('Talent de métier indisponible.')
     profile.skills[msg.trade].push(index)
-    notify(sim, p, 'Métier · talent appris.')
+    notify(sim, p, 'Métier · talent appris.', 'Métier')
   } else if (action === 'equip') return equip(sim, p, item)
   else if (action === 'unequip') return unequip(sim, p, msg.slot)
   else if (action === 'bind') {
     if (item && (!spec || spec.slot || (!spec.heal && !spec.energy) || !(bag[item] > 0)))
       return error('Choisissez un consommable de votre sac.')
     profile.consumable = item || null
-    notify(sim, p, item ? items[item].name + ' assigné à la barre.' : 'Consommable retiré.')
+    notify(sim, p, item ? items[item].name + ' assigné à la barre.' : 'Consommable retiré.', 'Sac')
   } else if (action === 'use') {
     const id = profile.consumable
     if (!id) return error('Aucun consommable assigné.')
@@ -124,7 +124,7 @@ export function action(sim, p, msg) {
         return error('Quête indisponible.')
       profile.quests[index] = -1
       profile.gold += q.gold
-      notify(sim, p, q.name + ' · +' + q.gold + ' or')
+      notify(sim, p, q.name + ' · +' + q.gold + ' or', 'Quête')
       grantXp(sim, p, q.xp)
     } else if (action === 'craft' || action === 'forge') {
       const forge = action === 'forge'
@@ -141,7 +141,7 @@ export function action(sim, p, msg) {
       const produced = quantity * (item === 'bait' && knownTrade(profile, 'fish').includes(4) ? 2 : 1)
       addItem(profile, item, produced)
       practice(sim, p, recipe.trade, quantity)
-      notify(sim, p, 'Fabrication · ' + spec.name + (produced > 1 ? ' × ' + produced : ''))
+      notify(sim, p, 'Fabrication · ' + spec.name + (produced > 1 ? ' × ' + produced : ''), 'Fabrication')
       for (let i = 0; i < quantity; i++) {
         progress(sim, p, 'craft', item)
         contribute(sim, p.guild, 'craft')
@@ -165,12 +165,12 @@ export function action(sim, p, msg) {
         profile.gold -= price
         addItem(profile, item, 1)
       }
-      notify(sim, p, (action === 'sell' ? 'Vente · ' : 'Achat · ') + spec.name)
+      notify(sim, p, (action === 'sell' ? 'Vente · ' : 'Achat · ') + spec.name, 'Commerce')
     } else if (target === 'n2') {
       if (action !== 'reset') return trade(sim, p, msg)
       if (p.cast || p.charge || p.recovery || p.sprint) return error('Attendez la fin du combat.')
       profile.learned = []
-      notify(sim, p, 'Points de talent récupérés.')
+      notify(sim, p, 'Points de talent récupérés.', 'Talent')
     } else return
   }
   p.profileDirty = true

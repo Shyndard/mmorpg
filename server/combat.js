@@ -68,7 +68,7 @@ export function hit(sim, source, target, base, skill = -1) {
   if (pvp) {
     if (!enemy(sim, source, target.id, true)) return
     if (target.lastOpponent !== source.id || !target.recovery)
-      sim.clients.get(target.id)?.send({ op: 'log', text: source.name + ' vous attaque en JcJ !' })
+      sim.clients.get(target.id)?.send({ op: 'log', text: source.name + ' vous attaque en JcJ !', channel: 'JcJ' })
     target.lastOpponent = source.id
     source.protectedUntil = 0
     source.recovery = game.recoveryDelay
@@ -76,7 +76,7 @@ export function hit(sim, source, target, base, skill = -1) {
       if (source.wantedUntil <= sim.time)
         sim.clients
           .get(source.id)
-          ?.send({ op: 'log', text: 'Agression à Fort-Givre ! La garde vous poursuit.' })
+          ?.send({ op: 'log', text: 'Agression à Fort-Givre ! La garde vous poursuit.', channel: 'Garde' })
       source.wantedUntil = sim.time + defense.wantedSeconds
     }
   } else if (source.kind === target.kind) return

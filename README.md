@@ -1,6 +1,6 @@
 # Frostvale
 
-Prototype de jeu de rôle 3D multijoueur pour navigateur. Un serveur autoritaire réunit jusqu’à dix personnes dans la même vallée. Chaque personnage appartient à une connexion WebSocket. Aucune sauvegarde ni compte de jeu persistant; authentification externe Authentik facultative.
+Prototype de jeu de rôle 3D multijoueur pour navigateur. Un serveur autoritaire réunit jusqu’à dix personnes dans la même vallée. Chaque joueur est sauvegardé dans le dossier `save/` toutes les minutes et à la déconnexion, puis rechargé à la connexion. L’authentification externe Authentik reste facultative.
 
 ## Démarrer une partie
 
@@ -15,10 +15,10 @@ La première commande télécharge les dépendances. Laissez le terminal ouvert 
 
 1. Sur la machine hôte, ouvrez [localhost:3000](http://localhost:3000) dans un navigateur récent avec WebGL 2 et accélération graphique.
 2. Sur les autres ordinateurs du **même réseau local**, ouvrez l’adresse indiquée par la ligne « Réseau local » du terminal, par exemple `http://192.168.1.25:3000`. Si plusieurs adresses apparaissent, utilisez celle de l’interface qui relie les joueurs. Les invités ont seulement besoin de leur navigateur.
-3. Choisissez des pseudonymes différents puis cliquez sur « Entrer dans le monde ». Le premier joueur peut explorer pendant que les autres arrivent. Pour un essai sur une machine, utilisez deux fenêtres côte à côte avec des noms différents.
+3. S’il n’existe pas encore de héros, choisissez un pseudonyme, une race, une classe et une couleur, puis cliquez sur « Entrer dans le monde ». Si un personnage est déjà sauvegardé, l’écran affiche son nom, sa race, sa classe, son niveau et son or, sans redemander ces choix. Le premier joueur peut explorer pendant que les autres arrivent. Pour un essai sur une machine, utilisez deux fenêtres côte à côte avec des noms différents.
 4. Appuyez sur Entrée pour vous parler. Les personnages apparaissent côte à côte près de la fontaine. Chaque joueur voit le même cycle de 12 minutes et les mêmes ennemis.
 
-Une actualisation ou une coupure de connexion supprime le héros. La mort permet de revenir au village en conservant le niveau. Arrêtez le serveur avec Ctrl+C pour réinitialiser intégralement le monde.
+Une actualisation ou une coupure de connexion sauvegarde le héros. À la reconnexion avec le même nom, ou avec le même compte Authentik, le niveau, le sac, les quêtes, l’équipement et la position sont restaurés. L’écran d’entrée retrouve alors ce héros et n’affiche plus la création. Sans Authentik, le nom du héros identifie la sauvegarde; le navigateur retient le dernier nom utilisé pour le retrouver. La mort permet de revenir au village en conservant le niveau. Arrêtez le serveur avec Ctrl+C : les joueurs encore connectés sont sauvegardés, tandis que le monde, les groupes, les guildes et le marché repartent à zéro.
 
 Le port TCP 3000 doit être joignable sur le réseau privé. Sans configuration Authentik, le prototype n’exige pas d’authentification : réservez-le à un réseau de confiance. `HOST` et `PORT` permettent de changer l’adresse d’écoute et le port.
 
@@ -40,7 +40,7 @@ export AUTHENTIK_REDIRECT_URI="http://192.168.1.25:3000/auth/callback"
 npm run dev
 ```
 
-Le fournisseur doit autoriser les scopes `openid`, `profile` et `email`. Le nom d’utilisateur Authentik (`preferred_username`) est proposé comme pseudonyme initial; le joueur peut toujours le modifier dans le formulaire. Le compte Authentik `akadmin` reçoit le rôle de maître du jeu, quel que soit le pseudonyme choisi ensuite. La connexion utilise PKCE et des sessions temporaires conservées en mémoire; un redémarrage du serveur invalide les sessions. Le serveur refuse les WebSocket non authentifiés. L’adresse HTTP convient au réseau local indiqué, mais ne chiffre pas le trafic ni le cookie de session sur le réseau; pour un accès Internet ou un réseau non fiable, utilisez une URL HTTPS stable et remplacez cette URI par `https://votre-domaine/auth/callback`.
+Le fournisseur doit autoriser les scopes `openid`, `profile` et `email`. Le nom d’utilisateur Authentik (`preferred_username`) est proposé comme pseudonyme initial lors de la création; le joueur peut alors le modifier. Un héros déjà sauvegardé conserve son nom, sa race, sa classe et sa couleur. Pour le moment, chaque héros connecté reçoit le rôle de maître du jeu. La connexion utilise PKCE et des sessions temporaires conservées en mémoire; un redémarrage du serveur invalide les sessions. Le serveur refuse les WebSocket non authentifiés. L’adresse HTTP convient au réseau local indiqué, mais ne chiffre pas le trafic ni le cookie de session sur le réseau; pour un accès Internet ou un réseau non fiable, utilisez une URL HTTPS stable et remplacez cette URI par `https://votre-domaine/auth/callback`.
 
 ## Première expédition
 
@@ -106,7 +106,7 @@ Si un membre obtient le butin d’un combat, ses alliés vivants à 15 m ou moin
 - Dans **U → Maison**, le chef ou un officier peut acheter jusqu’à trois maisons à 45 or chacune. Choisissez **Voir la carte** pour centrer le plan sur le portail rose ⌂, au sud-est de la place, vers (18, 14). Rejoignez les deux bannières puis appuyez sur **E** et choisissez **Entrer**. Une poursuite ou un combat en cours bloque l’entrée.
 - Chaque instance a sa propre réserve commune de 12 emplacements. À l’intérieur, **E** donne accès aux coffres et au bouton **Sortir**. Pour 20 or par extension, la réserve passe à 24 puis 36 emplacements. Le chef ou un officier peut acheter et attribuer jusqu’à dix chambres par maison à 25 or chacune. Un coffre de chambre coûte 15 or. Le titulaire, le chef et les officiers peuvent y accéder. Videz le coffre avant de réattribuer la chambre.
 - Votre départ ou votre déconnexion libère votre place. Si le chef part, un officier ou le premier membre restant prend la relève. Le dernier départ dissout le groupe ou la guilde et efface sa progression.
-- Le nom de guilde s’affiche sous le nom du joueur. Le chat préfixe chaque message par `[Chat]`, `[Groupe]` ou `[Guilde]`.
+- Le nom de guilde s’affiche sous le nom du joueur. Les messages de groupe, de guilde et les annonces du maître du jeu portent leur origine en préfixe, `[Groupe]`, `[Guilde]` ou `[Annonce]`. Le chat global s’affiche avec le nom du joueur. Chaque message système porte aussi son origine, par exemple `[Quête]`, `[Sac]`, `[Aide]` ou `[Maître du jeu]`.
 
 ## Récoltes et commerce
 
@@ -130,7 +130,7 @@ Les quatre métiers se pratiquent avec le même héros : bûcheron, paysan, pêc
 
 **Familier (F).** Boule, un poulpe dans une sphère d’eau, vous accompagne dès le départ. Le Poulpe impérial du lac se reconnaît à sa couronne. Il prépare sa frappe puis esquive. Vaincre un mini-boss ou Vesper débloque son familier. Invoquez ou révoquez le compagnon, changez de familier débloqué, puis activez ou désactivez ses tâches. L’attaque du monstre que vous visez est active par défaut. La récolte des ressources est désactivée. La garde s’active une fois apprise. Vous pouvez le renommer et lui apprendre à mordre, cueillir et garder. Il n’apparaît sur la carte que pour son propriétaire. S’il tombe, ramenez-le chez Joël.
 
-**Maître du jeu.** Connectez-vous avec le compte Authentik `akadmin`. Le pseudonyme en jeu peut être modifié. Ce héros porte un nom précédé de ✦ et des particules dorées. Pour ouvrir le panneau réservé, appuyez sur Échap puis choisissez **Maître du jeu**. Le panneau permet d’annoncer un message, de régler l’heure, de soigner tout le monde, de placer tous les héros connectés au niveau 10, d’activer l’invincibilité, de faire apparaître une créature, de se téléporter, d’amener ou d’exclure un joueur. Le passage au niveau maximum remet l’expérience à zéro et restaure la vie. Le serveur refuse ces actions aux autres joueurs. Sans Authentik, personne n’est maître du jeu.
+**Maître du jeu.** Pour le moment, chaque héros est maître du jeu. Le nom est précédé de ✦. Pour ouvrir le panneau, appuyez sur Échap puis choisissez **Maître du jeu**. Le panneau permet d’annoncer un message, de régler l’heure, de soigner tout le monde, de placer tous les héros connectés au niveau 10, d’activer l’invincibilité, de faire apparaître une créature, de se téléporter, d’amener ou d’exclure un joueur. Le passage au niveau maximum remet l’expérience à zéro et restaure la vie.
 
 **Couper, moissonner, pêcher ou miner.** Appuyez sur E près d’une ressource. Le curseur traverse la jauge trois fois. À chaque passage, appuyez une fois sur Espace ou E. Visez le vert pour réussir et le centre doré pour un geste parfait.
 
@@ -146,7 +146,7 @@ Tous les gestes ratés font échouer la récolte. Une ou deux réussites donnent
 
 Pendant la récolte, vous avez l’exclusivité de l’arbre ou de la parcelle. Un déplacement, des dégâts, Échap ou l’ouverture d’un menu interrompent l’action. En cas d’échec, la ressource reste disponible et vous pouvez réessayer tout de suite.
 
-À l’hôtel des ventes, ouvrez Déposer, choisissez un objet, une quantité et le prix total en or. Le lot est réservé jusqu’au retrait ou à l’achat intégral. Les offres sont filtrables par objet et triées par prix unitaire. Le vendeur reçoit l’or immédiatement. Chaque héros peut déposer dix lots. Une déconnexion supprime le personnage, son inventaire, ses quêtes et ses offres restantes. Une mort conserve ces données.
+À l’hôtel des ventes, ouvrez Déposer, choisissez un objet, une quantité et le prix total en or. Le lot est réservé jusqu’au retrait ou à l’achat intégral. Les offres sont filtrables par objet et triées par prix unitaire. Le vendeur reçoit l’or immédiatement. Chaque héros peut déposer dix lots. Une déconnexion retire les offres restantes et rend les objets au sac avant la sauvegarde. Une mort conserve ces données.
 
 L’auberge est à l’ouest de la place, au point (-10, -8). Son entrée donne sur la place. Le pont vers le lac se trouve à l’est, les ruines à l’ouest et la mine au-delà de la forêt, tout au nord. Le relief continue jusqu’aux limites du monde de 1 km². Les lieux et les rencontres se concentrent sur les axes principaux.
 

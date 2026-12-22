@@ -6,7 +6,7 @@ export function command(sim, c, p, text) {
   if (!c.dev) return sim.error(p, 'Commandes réservées au développement local.')
   const [cmd, ...args] = text.split(/\s+/)
   const [a, b] = args.map(Number)
-  const feedback = (text) => c.send({ op: 'chat', name: 'Frostvale', text })
+  const feedback = (text) => c.send({ op: 'chat', name: 'Frostvale', text, channel: 'Système' })
   switch (cmd) {
     case '/level':
       if (!Number.isInteger(a) || a < 1 || a > maxLevel) break
