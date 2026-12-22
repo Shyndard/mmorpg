@@ -10,6 +10,7 @@ import { resource, updateResource } from '../client/world/resources.js'
 import { cameraBlocked } from '../shared/world.js'
 import { buildWorld } from '../client/world.js'
 import { touchLayout } from '../client/mobile.js'
+import { clampProfile, presets } from '../client/graphics.js'
 
 test('All hero and monster rigs have independent joints and finite transforms', () => {
   const heroes = Array.from({ length: 12 }, (_, i) => ({
@@ -169,14 +170,14 @@ test('Entering a house fades only that house, then restores it on exit', () => {
     })
     return list
   }
-  world.update(-10, -8, 0, 0.04, 1, 1)
+  world.update(-10, -8, 0, 0.04, 1, presets[1])
   const inn = world.houses[0],
     forge = world.houses[1]
   assert.equal(inn.visible, true)
   assert.equal(forge.visible, true)
   assert.ok(materials(inn).every((material) => material.transparent && material.opacity === 0.25))
   assert.ok(materials(forge).every((material) => !material.transparent && material.opacity === 1))
-  world.update(0, 10, 0, 0.04, 1, 1)
+  world.update(0, 10, 0, 0.04, 1, presets[1])
   assert.ok(materials(inn).every((material) => !material.transparent && material.opacity === 1))
   assert.ok(materials(forge).every((material) => !material.transparent && material.opacity === 1))
 })
@@ -219,6 +220,34 @@ test('Woodcutting animates the axe for all nine heroes and leaves the stump afte
     e.hp = 1
     updateResource(e, 0.04)
     assert(trunk.visible && trunk.scale.x === 1 && trunk.rotation.x === 0)
+  }
+})
+
+test('Custom graphics stay inside the configured bounds', () => {
+  const profile = clampProfile({
+    ratio: 9,
+    far: 12,
+    flakes: -4,
+    lights: 8,
+    treeDetail: 70,
+    treeSilhouette: 20,
+    shadows: 'yes',
+    antialias: false,
+  })
+  assert.equal(profile.name, 'Personnalisé')
+  assert.equal(profile.ratio, 2)
+  assert.equal(profile.far, 60)
+  assert.equal(profile.flakes, 0)
+  assert.equal(profile.lights, 3)
+  assert.equal(profile.treeDetail, 70)
+  assert.equal(profile.treeSilhouette, 70)
+  assert.equal(profile.shadows, presets[1].shadows)
+  assert.equal(profile.antialias, false)
+  assert.equal(clampProfile({ ratio: 1.126 }).ratio, 1.13)
+  for (const preset of presets) {
+    const copied = clampProfile(preset)
+    for (const key of ['ratio', 'far', 'flakes', 'shadows', 'antialias', 'lights', 'treeDetail', 'treeSilhouette'])
+      assert.equal(copied[key], preset[key])
   }
 })
 

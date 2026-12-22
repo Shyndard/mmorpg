@@ -1,5 +1,5 @@
 import * as T from 'three'
-import graphics from '../config/graphics.json' with { type: 'json' }
+import { profileKey } from './graphics.js'
 import { height, houseAt, random } from '../shared/world.js'
 import { Batch } from './world/geometry.js'
 import { landmarks } from './world/landmarks.js'
@@ -110,7 +110,7 @@ export function buildWorld(scene) {
   const pos = new T.Vector3()
   let prevX = Infinity,
     prevZ = Infinity,
-    last = -1,
+    last = '',
     faded = -1
   const fadeHouse = (group, on) => {
     group.traverse((obj) => {
@@ -126,9 +126,10 @@ export function buildWorld(scene) {
     chunks: 0,
     replaceFir: ctx.replaceFir,
     houses: ctx.houses,
-    update(x, z, t, dt, daylight, quality, camera, instance) {
+    update(x, z, t, dt, daylight, profile, camera, instance) {
       const dist = Math.hypot(x, z),
-        { far, lights: lightCount } = graphics[quality]
+        { far, lights: lightCount } = profile,
+        key = profileKey(profile)
       const inside = houseAt(x, z)
       const visiting = !!instance && inside === ctx.guildRoom.index
       ctx.guildRoom.update(visiting, camera)
@@ -140,15 +141,16 @@ export function buildWorld(scene) {
         if (inside >= 0) fadeHouse(ctx.houses[inside], true)
         faded = inside
       }
-      if (Math.abs(x - prevX) + Math.abs(z - prevZ) > 1 || quality !== last) {
-        this.chunks = chunks(x, z, quality)
+      if (Math.abs(x - prevX) + Math.abs(z - prevZ) > 1 || key !== last) {
+        this.chunks = chunks(x, z, profile)
         prevX = x
         prevZ = z
-        last = quality
+        last = key
         villageMesh.visible = villageLights.visible = dist < far + 33
         landmarksMesh.visible = landmarkLights.visible = dist < far + 270
         pos.set(x, height(x, z) + 1.4, z)
-        if (lightCount) lights.sort((a, b) => a.position.distanceToSquared(pos) - b.position.distanceToSquared(pos))
+        if (lightCount)
+          lights.sort((a, b) => a.position.distanceToSquared(pos) - b.position.distanceToSquared(pos))
       }
       water(t)
       for (let i = 0; i < nearby.length; i++) {

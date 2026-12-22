@@ -908,6 +908,30 @@ body.mobile aside {
   gap: 0.4em;
   margin-bottom: 0.6em;
 }
+#menu:not(.gm) > .setting {
+  width: min(100%, 22em);
+}
+#menu .setting {
+  display: grid;
+  gap: 0.3em;
+  margin: 0.15em 0 0.45em;
+  text-align: left;
+}
+#menu .setting span {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6em;
+  margin: 0;
+}
+#menu .setting b {
+  color: #ffe6ac;
+  font-weight: 700;
+}
+#menu .setting input[type='range'] {
+  width: 100%;
+  margin: 0;
+  accent-color: #edb65f;
+}
 @media (max-aspect-ratio: 1/1) {
   #creation {
     --center: 50%;
@@ -956,7 +980,9 @@ body.mobile aside {
   background: linear-gradient(#8a3935, #502029);
   color: #fff3da;
 }
-#pvp:disabled { opacity: 0.6; }
+#pvp:disabled {
+  opacity: 0.6;
+}
 #law {
   display: block;
   margin-bottom: 0.3em;

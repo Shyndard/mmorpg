@@ -9,7 +9,8 @@ import { trees, zone, river, inTown, cityRadius } from '../shared/world.js'
 import world from '../config/world.json' with { type: 'json' }
 import classes from '../config/classes.json' with { type: 'json' }
 import skills from '../config/skills.json' with { type: 'json' }
-import graphics from '../config/graphics.json' with { type: 'json' }
+import limits from '../config/graphics-custom.json' with { type: 'json' }
+import { presets } from './graphics.js'
 import monsters from '../config/monsters.json' with { type: 'json' }
 export const $ = (id) => document.getElementById(id)
 export function line(text, name, channel) {
@@ -53,7 +54,11 @@ export function initHUD(p, use, consume) {
   line('V pour tourner la vue · E pour interagir · J pour les quêtes · Tab pour cibler', undefined, 'Aide')
   line('M pour les métiers · L pour la collection de poissons', undefined, 'Aide')
   line('P pour le JcJ · Dans le périmètre bleu, la garde poursuit les agresseurs.', undefined, 'Aide')
-  line('G · Groupe   U · Guilde   C · Carte   K · Équipement   F · Familier   5 · Consommable', undefined, 'Aide')
+  line(
+    'G · Groupe   U · Guilde   C · Carte   K · Équipement   F · Familier   5 · Consommable',
+    undefined,
+    'Aide',
+  )
   useSkill = use
   consumeItem = consume
   slotKey = null
@@ -425,13 +430,109 @@ export function menu(mode, app) {
     button('Retour', back)
   } else if (mode === 'settings') {
     add('h2', 'Graphismes')
+    const group = (name, title, open) => {
+      const section = add('details', '')
+      section.name = name
+      section.className = 'graphics'
+      section.open = open
+      const heading = document.createElement('summary')
+      heading.textContent = title
+      section.append(heading)
+      return section
+    }
+    const place = (parent, tag, text) => {
+      const node = document.createElement(tag)
+      node.textContent = text
+      parent.append(node)
+      return node
+    }
+    const choice = (parent, label, fn) => {
+      const option = place(parent, 'button', label)
+      option.onclick = fn
+      return option
+    }
+    const presetsGroup = group('presets', 'Présélections', true)
     // Keep the original URL indices while listing presets from lightest to heaviest.
-    for (const [i, profile] of [...graphics.entries()].sort((a, b) => a[1].ratio - b[1].ratio)) {
-      const option = button(profile.name, () => {
-        app.quality = i
+    for (const [i, profile] of [...presets.entries()].sort((a, b) => a[1].ratio - b[1].ratio)) {
+      const option = choice(presetsGroup, profile.name, () => {
+        app.choosePreset(i)
         app.open('settings')
       })
-      if (app.quality === i) option.className = 'primary'
+      if (app.preset === i) option.className = 'primary'
+    }
+    const customGroup = group('custom', 'Personnalisé', app.preset === null)
+    customGroup.ontoggle = () => {
+      if (customGroup.open && app.preset !== null) {
+        app.chooseCustom()
+        app.open('settings')
+      }
+    }
+    if (app.preset === null) {
+      const profile = app.profile
+      const shown = {
+        ratio: Math.round(profile.ratio * 100) + ' %',
+        far: profile.far + ' m',
+        flakes: String(profile.flakes),
+        lights: String(profile.lights),
+        treeDetail: profile.treeDetail + ' m',
+        treeSilhouette: profile.treeSilhouette + ' m',
+      }
+      for (const [key, label] of [
+        ['ratio', 'Résolution'],
+        ['far', 'Distance de vue'],
+        ['flakes', 'Flocons de neige'],
+        ['lights', 'Lumières locales'],
+        ['treeDetail', 'Arbres détaillés'],
+        ['treeSilhouette', 'Silhouettes d’arbres'],
+      ]) {
+        const row = place(customGroup, 'label', '')
+        row.className = 'setting'
+        const caption = document.createElement('span')
+        const name = document.createElement('span')
+        name.textContent = label
+        const value = document.createElement('b')
+        value.textContent = shown[key]
+        caption.append(name, value)
+        const input = document.createElement('input')
+        Object.assign(input, {
+          type: 'range',
+          name: key,
+          min: limits[key].min,
+          max: limits[key].max,
+          step: limits[key].step,
+          value: profile[key],
+        })
+        input.oninput = () => {
+          app.updateCustom({ [key]: Number(input.value) })
+          const next = app.profile
+          input.value = next[key]
+          value.textContent =
+            key === 'ratio'
+              ? Math.round(next.ratio * 100) + ' %'
+              : key === 'flakes' || key === 'lights'
+                ? String(next[key])
+                : next[key] + ' m'
+          if (key === 'treeDetail' || key === 'treeSilhouette') {
+            const other = key === 'treeDetail' ? 'treeSilhouette' : 'treeDetail'
+            const sibling = el.querySelector('input[name="' + other + '"]')
+            if (sibling) {
+              sibling.value = next[other]
+              sibling.parentElement.querySelector('b').textContent = next[other] + ' m'
+            }
+          }
+        }
+        row.append(caption, input)
+      }
+      const toggle = (key, label) => {
+        const option = choice(customGroup, label + ' : ' + (profile[key] ? 'oui' : 'non'), () => {
+          app.updateCustom({ [key]: !app.profile[key] })
+          app.open('settings')
+        })
+        if (profile[key]) option.className = 'primary'
+      }
+      toggle('shadows', 'Ombres dynamiques')
+      toggle('antialias', 'Anticrénelage')
+      place(customGroup, 'p', 'L’anticrénelage s’applique au prochain chargement de la page.')
     }
     button('Retour', back)
   } else if (mode === 'confirm') {

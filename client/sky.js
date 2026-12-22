@@ -1,5 +1,5 @@
 import * as T from 'three'
-import graphics from '../config/graphics.json' with { type: 'json' }
+import { profileKey } from './graphics.js'
 
 export function sky(scene, renderer) {
   const sun = new T.DirectionalLight(0xffecc9, 2),
@@ -126,16 +126,16 @@ export function sky(scene, renderer) {
   snow.frustumCulled = false
   scene.add(snow)
   const c = (x) => new T.Color(x)
-  let last = -1
-  return (t, hour, camera, quality) => {
-    const config = graphics[quality]
-    if (quality !== last) {
-      renderer.shadowMap.enabled = sun.castShadow = config.shadows
-      snow.visible = config.flakes > 0
-      snowGeo.setDrawRange(0, config.flakes)
-      fog.near = config.far * 0.23
-      fog.far = config.far
-      last = quality
+  let last = ''
+  return (t, hour, camera, profile) => {
+    const key = profileKey(profile)
+    if (key !== last) {
+      renderer.shadowMap.enabled = sun.castShadow = profile.shadows
+      snow.visible = profile.flakes > 0
+      snowGeo.setDrawRange(0, profile.flakes)
+      fog.near = profile.far * 0.23
+      fog.far = profile.far
+      last = key
     }
     const a = ((hour - 6) * Math.PI) / 12,
       y = Math.sin(a),

@@ -1,7 +1,6 @@
 import * as T from 'three'
 import { Batch, tint, snow, ice, beam, wood, stone } from './geometry.js'
 import { height, random, limit, trees, rocks, clamp, water } from '../../shared/world.js'
-import graphics from '../../config/graphics.json' with { type: 'json' }
 
 export function conifer(near, base = -0.12) {
   const b = new Batch()
@@ -221,8 +220,8 @@ export function wilderness(ctx, mat, shadowMat) {
     scene.add(group)
     ch.ready = true
   }
-  return (x, z, quality) => {
-    const { far, treeDetail, treeSilhouette } = graphics[quality]
+  return (x, z, profile) => {
+    const { far, treeDetail, treeSilhouette } = profile
     let count = 0
     for (const ch of chunks.values()) {
       const dist = Math.hypot(ch.x + 32 - x, ch.z + 32 - z)

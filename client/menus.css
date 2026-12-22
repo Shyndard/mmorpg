@@ -409,6 +409,18 @@
   color: #cbdded;
   margin: 0.2em 0 0.65em;
 }
+#menu details.graphics {
+  width: min(100%, 22em);
+  padding-bottom: 0.35em;
+}
+#menu details.graphics button,
+#menu details.graphics .setting {
+  width: 100%;
+  max-width: none;
+}
+#menu details.graphics:not([open]) {
+  padding-bottom: 0;
+}
 #book form :is(select, input) {
   min-width: 0;
   max-width: 100%;

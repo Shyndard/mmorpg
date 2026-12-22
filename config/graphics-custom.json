@@ -1,0 +1,8 @@
+{
+  "ratio": { "min": 0.5, "max": 2, "step": 0.01 },
+  "far": { "min": 60, "max": 320, "step": 5 },
+  "flakes": { "min": 0, "max": 1000, "step": 5 },
+  "lights": { "min": 0, "max": 3, "step": 1 },
+  "treeDetail": { "min": 0, "max": 80, "step": 1 },
+  "treeSilhouette": { "min": 40, "max": 160, "step": 1 }
+}

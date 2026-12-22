@@ -31,7 +31,7 @@ Le navigateur et le serveur utilisent des modules JavaScript ES. Node.js sert le
 | client/models.js, entities.js | Modèles articulés, animation, interpolation, sélection et effets |
 | client/control.js, network.js | Entrées, prédiction, caméra et connexion WebSocket |
 | client/creation.js, hud.js, icons.js | Création ou fiche du héros existant, portraits, mini-carte, interface et menu |
-| client/main.js, sky.js | Boucle graphique, états de session, ciel, neige et cycle lumineux |
+| client/main.js, sky.js, graphics.js | Boucle graphique, états de session, ciel, neige, cycle lumineux et profil graphique actif |
 | Dockerfile, compose.yaml, .github/workflows/caprover.yml | Image de production, tests au build, publication GHCR et déploiement CapRover |
 
 ## Réglages
@@ -56,6 +56,7 @@ Modifiez les JSON dans `config/`, puis redémarrez le serveur et rechargez les c
 | economy.json, professions.json, equipment.json, familiars.json | Prix, ateliers, arbres de métiers, équipement, recettes de forge et familiers |
 | quests.json | Événements, étapes préalables, objectifs, récompenses et habitants |
 | graphics.json | Quatre profils de résolution, profondeur de vue, neige, ombres, éclairages locaux et détail des arbres |
+| graphics-custom.json | Bornes du profil Personnalisé : résolution, vue, flocons, lumières et détail des arbres |
 | auth.json | Durée des sessions et des états OIDC, délai des requêtes Authentik, compte maître du jeu et accès temporaire ouvert à tous |
 
 Le fournisseur OIDC, l’identifiant, le secret et l’URI de retour Authentik sont fournis par variables d’environnement documentées dans README.md. Les secrets ne sont pas enregistrés en configuration.

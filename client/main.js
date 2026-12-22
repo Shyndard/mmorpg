@@ -11,16 +11,15 @@ import { roster } from './entities.js'
 import { $, line, toast, menu, initHUD, updateHUD, map } from './hud.js'
 import { mobile, mountMobile } from './mobile.js'
 import raid from '../config/raid.json' with { type: 'json' }
-import graphics from '../config/graphics.json' with { type: 'json' }
+import { bootAntialias, clampProfile, presetProfile, resolveStartup, saveChoice } from './graphics.js'
 import { nearestMob } from './targeting.js'
 import skills from '../config/skills.json' with { type: 'json' }
 
 const canvas = $('view')
 const requested = new URLSearchParams(location.search).get('quality')
-const preset = graphics.findIndex((profile, i) => requested === String(i) || requested === profile.name.toLowerCase())
 const gl = canvas.getContext('webgl2', {
   alpha: true,
-  antialias: graphics[preset]?.antialias ?? true,
+  antialias: bootAntialias(requested),
   powerPreference: 'high-performance',
 })
 if (!gl) {
@@ -33,11 +32,21 @@ const software = hardware && /SwiftShader|llvmpipe/.test(gl.getParameter(hardwar
 const renderer = new T.WebGLRenderer({ canvas, context: gl, alpha: true })
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(54, innerWidth / innerHeight, 0.055, 1100)
-let quality = preset >= 0 ? preset : software || mobile ? 0 : 1,
+const startup = resolveStartup({ requested, software, mobile })
+let mode = startup.mode,
+  preset = startup.preset,
+  custom = startup.custom,
+  profile = startup.profile,
   playing = false,
   hour = 16.95
+function applyProfile() {
+  resize()
+}
+function rememberGraphics() {
+  saveChoice({ mode, preset, custom })
+}
 function resize() {
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, graphics[quality].ratio))
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, profile.ratio))
   renderer.setSize(innerWidth, innerHeight, false)
   camera.aspect = innerWidth / innerHeight
   camera.updateProjectionMatrix()
@@ -113,12 +122,33 @@ const app = {
   get menu() {
     return dialog
   },
-  get quality() {
-    return quality
+  get preset() {
+    return mode === 'custom' ? null : preset
   },
-  set quality(i) {
-    quality = i
-    resize()
+  get profile() {
+    return profile
+  },
+  choosePreset(i) {
+    mode = 'preset'
+    preset = i
+    profile = presetProfile(i)
+    rememberGraphics()
+    applyProfile()
+  },
+  chooseCustom() {
+    if (mode !== 'custom') custom = clampProfile(profile)
+    mode = 'custom'
+    profile = custom
+    rememberGraphics()
+    applyProfile()
+  },
+  updateCustom(patch) {
+    custom = clampProfile({ ...custom, ...patch })
+    if (mode === 'custom') {
+      profile = custom
+      applyProfile()
+    }
+    rememberGraphics()
   },
   hint: toast,
   get cutter() {
@@ -432,14 +462,14 @@ function frame(now) {
       previousMap = now
     }
   }
-  const day = illuminate(t, hour, camera, quality)
+  const day = illuminate(t, hour, camera, profile)
   world.update(
     playing && p ? p.x : camera.position.x,
     playing && p ? p.z : camera.position.z,
     t,
     dt,
     day,
-    quality,
+    profile,
     camera.position,
     playing && p?.instance,
   )
