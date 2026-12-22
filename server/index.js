@@ -1,15 +1,95 @@
 import { networkInterfaces } from 'node:os'
 import { createServer } from 'node:http'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { WebSocketServer, WebSocket } from 'ws'
 import { Simulation } from './sim.js'
 import { serve } from './http.js'
 import { createAuth } from './auth.js'
 import { server } from './data.js'
+import { characterSummary, readSave } from './save.js'
 
-const sim = new Simulation()
+const heroName = /^[\p{L}\p{N} _'’\-]{1,18}$/u
+
+function json(res, status, body) {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  })
+  res.end(JSON.stringify(body))
+}
+
+function liveSummary(account, name) {
+  for (const p of sim.players.values()) {
+    if (account) {
+      if (p.account && p.account.toLowerCase() === account.toLowerCase()) return characterSummary(p)
+    } else if (name && p.name.toLowerCase() === name.toLowerCase()) return characterSummary(p)
+  }
+  return null
+}
+
+function serveCharacter(req, res) {
+  const url = new URL(req.url, 'http://localhost')
+  if (url.pathname !== '/character') return false
+  if (req.method !== 'GET') {
+    res.writeHead(405).end()
+    return true
+  }
+  let account = null
+  let name = ''
+  if (auth.enabled) {
+    const token = auth.sessionToken(req)
+    account = auth.username(token)
+    if (!account) {
+      json(res, 401, { error: 'Authentification requise.' })
+      return true
+    }
+  } else {
+    name = (url.searchParams.get('name') || '').normalize('NFC').trim()
+    if (!name) {
+      json(res, 200, { character: null })
+      return true
+    }
+    if (!heroName.test(name)) {
+      json(res, 400, { error: 'Nom invalide.' })
+      return true
+    }
+  }
+  const online = liveSummary(account, name)
+  if (online) {
+    json(res, 200, { character: online })
+    return true
+  }
+  if (!saveDir) {
+    json(res, 200, { character: null })
+    return true
+  }
+  let saved
+  try {
+    saved = readSave(saveDir, account, name)
+  } catch (error) {
+    console.error('Character lookup failed:', error)
+    json(res, 500, { error: 'Sauvegarde indisponible.' })
+    return true
+  }
+  if (saved === false) {
+    json(res, 200, { character: null, error: 'Sauvegarde illisible.' })
+    return true
+  }
+  json(res, 200, { character: characterSummary(saved) })
+  return true
+}
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+const saveDir =
+  process.env.FROSTVALE_SAVE === '0' ? null : process.env.FROSTVALE_SAVE_DIR || join(root, server.saveDir || 'save')
+const sim = new Simulation({ saveDir })
 const auth = createAuth()
 const http = createServer(async (req, res) => {
-  if (!(await auth.handle(req, res))) await serve(req, res)
+  if (await auth.handle(req, res)) return
+  if (serveCharacter(req, res)) return
+  await serve(req, res)
 })
 const sockets = new WebSocketServer({
   server: http,
@@ -85,6 +165,12 @@ setInterval(() => {
   }
 }, server.heartbeatSeconds * 1000)
 setInterval(() => sim.tick(), 1000 / server.tickRate)
+const shutdown = () => {
+  sim.saveAll()
+  process.exit(0)
+}
+process.on('SIGINT', shutdown)
+process.on('SIGTERM', shutdown)
 const port = Number(process.env.PORT ?? server.port)
 http.listen(port, process.env.HOST || '0.0.0.0', () => {
   const { address, port } = http.address()

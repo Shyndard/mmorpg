@@ -2,6 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join as joinPath } from 'node:path'
 import { WebSocket } from 'ws'
 import { Simulation } from '../server/sim.js'
 import { skills, monsters, game, server, distance, dt } from '../server/data.js'
@@ -96,6 +99,10 @@ test('Per-observer changes only, culling, removals, global chat and synchronized
   assert(a.events.at(-1).hour > 22 && a.events.at(-1).hour === b.events.at(-1).hour)
   a.send({ op: 'chat', text: 'Salut !' })
   assert.equal(b.events.at(-1).text, 'Salut !')
+  assert.equal(b.events.at(-1).channel, undefined)
+  a.send({ op: 'chat', text: '/god' })
+  assert.equal(a.events.at(-1).name, 'Frostvale')
+  assert.equal(a.events.at(-1).channel, 'Système')
 })
 
 test('Every skill, resource costs, cooldowns, casts, slow, AoE, dash and sprint', () => {
@@ -186,16 +193,16 @@ test('AI stays outside obstacles over 90 seconds', () => {
   }
 })
 
-async function launch(t) {
+async function launch(t, saveDir = mkdtempSync(joinPath(tmpdir(), 'frostvale-save-'))) {
   const proc = spawn(process.execPath, ['server/index.js'], {
-    env: { ...process.env, PORT: '0', HOST: '127.0.0.1', FROSTVALE_DEV: '1' },
+    env: { ...process.env, PORT: '0', HOST: '127.0.0.1', FROSTVALE_DEV: '1', FROSTVALE_SAVE_DIR: saveDir },
     stdio: ['ignore', 'pipe', 'inherit'],
   })
   t.after(() => proc.kill())
   const [line] = await once(proc.stdout, 'data')
   const port = Number(String(line).trim().split(':').at(-1))
   assert(port > 0)
-  return { port, proc }
+  return { port, proc, saveDir }
 }
 
 async function live(t, port, name) {
@@ -226,8 +233,8 @@ async function until(condition) {
   assert.fail('Timed out waiting for server')
 }
 
-test('Live WebSocket synchronization, combat and fresh process reset', { timeout: 15000 }, async (t) => {
-  const { port, proc } = await launch(t)
+test('Live WebSocket synchronization, combat and saved player restore', { timeout: 15000 }, async (t) => {
+  const { port, proc, saveDir } = await launch(t)
   const base = 'http://127.0.0.1:' + port
   assert.equal((await fetch(base + '/config/game.json')).status, 200)
   assert.equal((await fetch(base + '/vendor/build/three.module.js')).status, 200)
@@ -254,10 +261,35 @@ test('Live WebSocket synchronization, combat and fresh process reset', { timeout
   await until(() => !b.entities.has(a.id))
   proc.kill()
   await once(proc, 'exit')
-  const reset = await launch(t)
+  const reset = await launch(t, saveDir)
   const fresh = await live(t, reset.port, 'Horace')
-  assert.equal(fresh.entities.get(fresh.id).level, 1)
+  assert.equal(fresh.entities.get(fresh.id).level, 5)
   assert.equal(fresh.entities.get(fresh.id).xp, 0)
+})
+
+test('Saved character summary is available before joining', { timeout: 10000 }, async (t) => {
+  const { port } = await launch(t)
+  const base = 'http://127.0.0.1:' + port
+  assert.deepEqual(await (await fetch(base + '/character')).json(), { character: null })
+  assert.equal((await fetch(base + '/character?name=')).status, 200)
+  assert.equal((await fetch(base + '/character?name=' + encodeURIComponent('Nom trop long pour un héros'))).status, 400)
+  assert.equal((await fetch(base + '/save/name-horace.json')).status, 404)
+  const hero = await live(t, port, 'Horace')
+  const online = await (await fetch(base + '/character?name=Horace')).json()
+  assert.equal(online.character.name, 'Horace')
+  assert.equal(online.character.race, 0)
+  assert.equal(online.character.job, 0)
+  assert.equal(online.character.level, 1)
+  hero.ws.close()
+  let saved
+  for (let i = 0; i < 50; i++) {
+    saved = await (await fetch(base + '/character?name=Horace')).json()
+    if (saved.character?.name === 'Horace') break
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  assert.equal(saved.character.name, 'Horace')
+  assert.equal(saved.character.color, '#abcdef')
+  assert.equal((await (await fetch(base + '/character?name=Inconnu')).json()).character, null)
 })
 
 test(

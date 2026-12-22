@@ -133,7 +133,7 @@ export function stepPet(sim, pet) {
         owner.profile.trades[economy.fields[best.item].trade]++
         owner.profileDirty = true
         pet.gather = 6
-        notify(sim, owner, pet.name + ' a récolté ' + best.name + '.')
+        notify(sim, owner, pet.name + ' a récolté ' + best.name + '.', 'Familier')
       }
       return
     }
@@ -190,7 +190,7 @@ export function familiarAction(sim, p, msg) {
     pet.z = p.z
     pet.y = height(pet.x, pet.z)
     p.profileDirty = true
-    notify(sim, p, pet.name + ' vous rejoint.')
+    notify(sim, p, pet.name + ' vous rejoint.', 'Familier')
     return
   }
   if (action === 'dismiss') {
@@ -198,7 +198,7 @@ export function familiarAction(sim, p, msg) {
     p.profile.petOut = false
     dismissPet(sim, p)
     p.profileDirty = true
-    notify(sim, p, 'Familier révoqué.')
+    notify(sim, p, 'Familier révoqué.', 'Familier')
     return
   }
   if (action === 'petTask') {
@@ -212,6 +212,7 @@ export function familiarAction(sim, p, msg) {
       p,
       (task === 'attack' ? 'Attaque' : task === 'gather' ? 'Récolte' : 'Garde') +
         (p.profile.petTasks[task] ? ' activée.' : ' désactivée.'),
+      'Familier',
     )
     return
   }
@@ -237,6 +238,6 @@ export function familiarAction(sim, p, msg) {
     pet.x = p.x + 1
     pet.z = p.z
     act(pet, 'idle', 0)
-    notify(sim, p, pet.name + ' reprend des forces.')
+    notify(sim, p, pet.name + ' reprend des forces.', 'Familier')
   }
 }

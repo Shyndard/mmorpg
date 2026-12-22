@@ -65,7 +65,7 @@ export function housingAction(sim, p, msg) {
     team.gold += quantity
     team.donations += quantity
     p.profileDirty = true
-    return notify(sim, p, 'Don au coffre · ' + quantity + ' or')
+    return notify(sim, p, 'Don au coffre · ' + quantity + ' or', 'Guilde')
   }
   if (action === 'exit' && p.instance) return exitHouse(sim, p)
   if (!Number.isInteger(index) || index < 0 || index >= rules.upgrades.house.max)
@@ -101,7 +101,7 @@ export function housingAction(sim, p, msg) {
       }
     }
     team.gold -= spec.cost
-    return notify(sim, p, spec.name + ' · −' + spec.cost + ' or de guilde')
+    return notify(sim, p, spec.name + ' · −' + spec.cost + ' or de guilde', 'Maison')
   }
   if (!home || p.instance !== instanceKey(team, index)) return error('Entrez dans cette maison.')
   if (action === 'assign') {

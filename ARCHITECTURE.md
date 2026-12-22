@@ -1,21 +1,21 @@
 # Architecture de Frostvale
 
-Le navigateur et le serveur utilisent des modules JavaScript ES. Node.js sert les modules et les données sur le même port que WebSocket. Three.js est lu depuis le paquet installé. En l’absence de configuration Authentik, aucun service de compte ni stockage ne participe à la partie.
+Le navigateur et le serveur utilisent des modules JavaScript ES. Node.js sert les modules et les données sur le même port que WebSocket. Three.js est lu depuis le paquet installé. Chaque joueur est enregistré dans `save/`. En l’absence de configuration Authentik, le nom du héros identifie le fichier de sauvegarde.
 
 ## Flux de jeu
 
-1. Si Authentik est configuré, le client demande une session OIDC avant d’afficher le formulaire. Le serveur vérifie le flux Authorization Code avec PKCE et exige une session valide pour ouvrir ou conserver une connexion WebSocket. Le pseudonyme `preferred_username` vérifié est proposé dans le formulaire, où le joueur peut le modifier. Le formulaire envoie ensuite `join`; le serveur contrôle les places disponibles, le nom, les indices de race et de classe et la couleur. Il attribue l’identifiant de la connexion. Le rôle de maître du jeu est accordé uniquement si le nom d’utilisateur Authentik vérifié de la session est `akadmin`; le pseudonyme choisi dans le formulaire ne suffit pas.
+1. Si Authentik est configuré, le client demande une session OIDC avant d’afficher le formulaire. Le serveur vérifie le flux Authorization Code avec PKCE et exige une session valide pour ouvrir ou conserver une connexion WebSocket. Le client demande ensuite `GET /character` : avec Authentik, la session désigne le compte; sans Authentik, le nom retenu par le navigateur est passé en paramètre. Si une sauvegarde existe, l’écran montre le nom, la race, la classe, le niveau et l’or du héros, sans choix de race, de classe ni de nom. Sinon, le pseudonyme `preferred_username` vérifié est proposé dans le formulaire de création, où le joueur peut le modifier. Le formulaire envoie ensuite `join`; le serveur contrôle les places disponibles, le nom, les indices de race et de classe et la couleur. Une sauvegarde déjà présente impose le nom et l’apparence enregistrés. Il attribue l’identifiant de la connexion. Pour le moment, chaque héros qui rejoint la partie reçoit le rôle de maître du jeu.
 2. Chaque client envoie une direction, une orientation, un numéro de séquence et les intentions de saut. Il envoie séparément le ciblage automatique, les compétences, les messages et la demande de réapparition. La position et les points de vie ne figurent jamais parmi les commandes de mouvement.
 3. À chaque pas de 40 ms, le serveur applique déplacements, gravité, nage et collisions. Il vérifie portée, visibilité, ressource, temps de recharge et état de vie, simule les monstres puis distribue les gains. Le temps du monde avance à ce même rythme. Les créatures aquatiques restent dans l’eau.
-4. Le serveur compare les états publics quantifiés avec le dernier envoi à chaque destinataire. Il transmet les entités modifiées dans un rayon de 130 m, les identifiants sortis du rayon, l’heure et les compteurs. Les événements ponctuels indiquent dégâts, effets et niveaux. Le chat est global par défaut. Les préfixes `/p` et `/g` limitent les destinataires au groupe ou à la guilde.
+4. Le serveur compare les états publics quantifiés avec le dernier envoi à chaque destinataire. Il transmet les entités modifiées dans un rayon de 130 m, les identifiants sortis du rayon, l’heure et les compteurs. Les événements ponctuels indiquent dégâts, effets et niveaux. Le chat est global par défaut et s’affiche avec le nom du joueur. Les commandes `/p` et `/g` limitent les destinataires au groupe ou à la guilde; ces messages, ainsi que les annonces du maître du jeu, portent alors `[Groupe]`, `[Guilde]` ou `[Annonce]`. Les messages système, quêtes comprises, arrivent par `log` avec un canal d’origine tel que `Quête`, `Sac` ou `Maître du jeu`, affiché en préfixe.
 5. Le client rejoue jusqu’à 200 ms d’entrées non acquittées pour le héros local, corrige sa position vers celle du serveur et lisse les entités distantes. La caméra teste le segment entre son point de visée et sa position souhaitée. Le moteur mesure l’aller-retour par messages ping et pong.
-6. La fermeture d’une connexion supprime le personnage. Le monde continue tant que le processus reste actif. Un redémarrage recrée le terrain avec la même graine et remet les données de partie à zéro.
+6. La fermeture d’une connexion sauvegarde le personnage dans `save/`, puis le retire du monde. Toutes les minutes, le serveur réécrit aussi les joueurs connectés. À la connexion suivante, le fichier correspondant au compte Authentik, ou au nom du héros sans Authentik, restaure l’apparence, le niveau, l’expérience, la vie, la position et le profil. Le monde continue tant que le processus reste actif. Un redémarrage recrée le terrain avec la même graine; les groupes, les guildes et le marché repartent à zéro.
 
 ## Modules
 
 | Fichier ou dossier | Rôle |
 | --- | --- |
-| server/index.js, http.js, auth.js | Connexions, origine, sessions OIDC Authentik facultatives, fichiers autorisés |
+| server/index.js, http.js, auth.js, save.js | Connexions, origine, sessions OIDC Authentik facultatives, résumé du héros sauvegardé, fichiers autorisés et sauvegardes joueur |
 | server/sim.js, data.js | Cycle du monde, validation des intentions, création et statistiques |
 | server/actors.js, combat.js | Gravité, mouvement, poursuite, attaque, compétences, attribution d’XP |
 | server/woodcutting.js, client/cutting.js | Réservation des ressources, cadence, validation des gestes et affichage de la jauge |
@@ -30,7 +30,7 @@ Le navigateur et le serveur utilisent des modules JavaScript ES. Node.js sert le
 | client/world.js, client/world/ | Découpage en secteurs, géométrie, maisons, transparence du bâtiment occupé, points de repère et éclairages locaux |
 | client/models.js, entities.js | Modèles articulés, animation, interpolation, sélection et effets |
 | client/control.js, network.js | Entrées, prédiction, caméra et connexion WebSocket |
-| client/creation.js, hud.js, icons.js | Création, portraits, mini-carte, interface et menu |
+| client/creation.js, hud.js, icons.js | Création ou fiche du héros existant, portraits, mini-carte, interface et menu |
 | client/main.js, sky.js | Boucle graphique, états de session, ciel, neige et cycle lumineux |
 
 ## Réglages
@@ -40,7 +40,7 @@ Modifiez les JSON dans `config/`, puis redémarrez le serveur et rechargez les c
 | Fichier | Principaux paramètres |
 | --- | --- |
 | game.json | Lieu de départ, mouvement, nage, gravité, critiques, poursuite, régénération et horloge |
-| server.json | Port, cadence, capacité, portée de réplication et débit des messages |
+| server.json | Port, cadence, capacité, portée de réplication, débit des messages, dossier et intervalle de sauvegarde |
 | fishing.json, rewards.json | Espèces, habitats, poids, tailles, paliers, raretés, chances de butin, recyclage et bonus de panoplie |
 | social.json | Tailles des groupes et guildes, portée du partage, expiration des invitations, hall, contrats, rangs et améliorations de maison |
 | zones.json | Seuils radiaux croissants depuis la fontaine, niveaux minimaux, multiplicateurs et couleurs |
@@ -55,7 +55,7 @@ Modifiez les JSON dans `config/`, puis redémarrez le serveur et rechargez les c
 | economy.json, professions.json, equipment.json, familiars.json | Prix, ateliers, arbres de métiers, équipement, recettes de forge et familiers |
 | quests.json | Événements, étapes préalables, objectifs, récompenses et habitants |
 | graphics.json | Quatre profils de résolution, profondeur de vue, neige, ombres, éclairages locaux et détail des arbres |
-| auth.json | Durée des sessions et des états OIDC, délai des requêtes Authentik, compte maître du jeu |
+| auth.json | Durée des sessions et des états OIDC, délai des requêtes Authentik, compte maître du jeu et accès temporaire ouvert à tous |
 
 Le fournisseur OIDC, l’identifiant, le secret et l’URI de retour Authentik sont fournis par variables d’environnement documentées dans README.md. Les secrets ne sont pas enregistrés en configuration.
 
@@ -93,11 +93,11 @@ Après un ferrage réussi, `server/fishing.js` filtre les espèces par site et h
 
 La coupe, la moisson, la pêche et l’extraction suivent le même rythme. Le serveur réserve la ressource dans `cutter` et avance le héros à portée de son outil en respectant les collisions partagées. Pour la pêche, le héros reste à sa position et lance la ligne jusqu’à `economy.castDistance`. Les arbres dont `max(|x|, |z|) < 32` restent protégés dans le village. Le champ privé `cut` transmet au joueur le passage courant, la cible temporelle et ses résultats. Chaque commande `chop` indique l’identifiant de la récolte et le numéro de passage. Seul le premier essai du passage compte. Le serveur compare le temps simulé à la cible. Le client interpole la jauge entre deux états, en tenant compte du ping. Les joueurs alentour reçoivent la pose (`chop` pour le bois et le minerai, `reap` pour les céréales, `fish` et `landFish` pour la pêche), le mouvement de l’outil (`toolSwing`), les impacts (`woodHit`, `cropHit` ou `fishHit`) et la direction de chute. L’arrêt manuel `cancelCut`, les interruptions et la déconnexion libèrent la ressource.
 
-Le champ public `lots` est transmis à la connexion et à chaque changement du marché. Le dépôt retire les objets du sac. L’achat référence uniquement l’identifiant du lot. Vérifications, retrait de l’annonce et écritures dans les deux profils se font dans une même opération synchrone. La déconnexion retire les annonces appartenant à la connexion. Les sessions d’authentification facultatives ne donnent aucun accès à une progression passée.
+Le champ public `lots` est transmis à la connexion et à chaque changement du marché. Le dépôt retire les objets du sac. L’achat référence uniquement l’identifiant du lot. Vérifications, retrait de l’annonce et écritures dans les deux profils se font dans une même opération synchrone. La déconnexion retire les annonces appartenant à la connexion et rend les objets au sac avant d’écrire la sauvegarde. Les sessions d’authentification facultatives restent en mémoire; la progression du joueur, elle, est relue depuis `save/` à la connexion.
 
 ## Points d’extension
 
 - Remplacer un héros par un modèle glTF dans `model` et adapter `animate`. Conserver l’origine aux pieds, la face vers +Z et la hauteur dans `userData.height`. Le serveur traite uniquement des données logiques.
 - Pour une classe ou une espèce, fournir les données JSON, les règles particulières du combat ou de l’IA, puis associer visuels et icônes. Les modèles et certaines mécaniques spécifiques utilisent actuellement les indices des tableaux.
 - Pour une région, synchroniser relief et obstacles dans le module partagé, puis intégrer les nouveaux décors dans les secteurs du client. Vérifier les trajets avec des entrées normales.
-- Le groupe, la guilde, l’équipement, les familiers et la maison de guilde sont déjà traités par le serveur. Une progression durable demanderait un stockage distinct des sessions en mémoire. Filtrer les champs publics dans `replication.js` et tester les nouvelles règles avant de les exposer dans l’interface.
+- Le groupe, la guilde, l’équipement, les familiers et la maison de guilde sont déjà traités par le serveur. La progression individuelle est déjà écrite dans `save/`. Les groupes, les guildes et le marché restent en mémoire. Filtrer les champs publics dans `replication.js` et tester les nouvelles règles avant de les exposer dans l’interface.

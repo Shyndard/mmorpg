@@ -38,7 +38,7 @@ export function recordCatch(sim, p, site, perfect, random = Math.random) {
     const reward = fishing.milestones.find((m) => m.count === Object.keys(journal.records).length)
     if (reward) {
       addItem(profile, reward.item, reward.amount)
-      notify(sim, p, 'Collection · ' + reward.amount + ' × ' + items[reward.item].name)
+      notify(sim, p, 'Collection · ' + reward.amount + ' × ' + items[reward.item].name, 'Pêche')
     }
   }
   notify(
@@ -53,6 +53,7 @@ export function recordCatch(sim, p, site, perfect, random = Math.random) {
     ]
       .filter(Boolean)
       .join(' · '),
+    'Pêche',
   )
   return id
 }

@@ -14,7 +14,7 @@ export function equip(sim, p, id) {
   p.profile.gear[slot] = id
   applyStats(p)
   p.profileDirty = true
-  notify(sim, p, 'Équipé · ' + items[id].name)
+  notify(sim, p, 'Équipé · ' + items[id].name, 'Équipement')
 }
 
 export function unequip(sim, p, slot) {
@@ -25,5 +25,5 @@ export function unequip(sim, p, slot) {
   addItem(p.profile, id, 1)
   applyStats(p)
   p.profileDirty = true
-  notify(sim, p, 'Retiré · ' + items[id].name)
+  notify(sim, p, 'Retiré · ' + items[id].name, 'Équipement')
 }

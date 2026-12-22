@@ -2,7 +2,7 @@
 
 ## Inclus dans le prototype
 
-Le serveur unique, le village, les quatre territoires alentour, les douze combinaisons de race et de classe, dont le prêtre, les animations, le chat, les combats partagés, les dix niveaux, les arbres de talents, les mini-boss, le méga-boss, les quatre métiers, l’équipement, les familiers, les quêtes, l’hôtel des ventes, les groupes, les guildes, la maison de guilde, la nage, la carte des zones, l’interface tactile, l’authentification Authentik facultative et le maître du jeu du compte `akadmin`, y compris le passage de tous les héros au niveau maximum, constituent la boucle de jeu. Le monde est commun à toutes les connexions. Il n’existe aucun client solo.
+Le serveur unique, le village, les quatre territoires alentour, les douze combinaisons de race et de classe, dont le prêtre, les animations, le chat, les combats partagés, les dix niveaux, les arbres de talents, les mini-boss, le méga-boss, les quatre métiers, l’équipement, les familiers, les quêtes, l’hôtel des ventes, les groupes, les guildes, la maison de guilde, la nage, la carte des zones, l’interface tactile, l’authentification Authentik facultative et le maître du jeu ouvert à chaque héros pour le moment, y compris le passage de tous les héros au niveau maximum, constituent la boucle de jeu. Le monde est commun à toutes les connexions. Il n’existe aucun client solo. Chaque joueur est sauvegardé dans `save/` et rechargé à la connexion. Un personnage déjà créé retrouve sa fiche à l’écran d’entrée.
 
 ## Prochaines vérifications
 
@@ -13,4 +13,4 @@ Le serveur unique, le village, les quatre territoires alentour, les douze combin
 
 ## À envisager après le prototype
 
-Équipement visible sur le modèle, montures, météo, audio spatialisé, nouveaux territoires, comptes et persistance restent hors périmètre. Leur introduction demanderait des décisions de conception distinctes.
+Équipement visible sur le modèle, montures, météo, audio spatialisé, nouveaux territoires et persistance des groupes, guildes et du marché restent hors périmètre. Leur introduction demanderait des décisions de conception distinctes.

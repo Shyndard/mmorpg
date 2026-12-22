@@ -17,6 +17,8 @@ import { useSkill, enemy } from './combat.js'
 import { replicate } from './replication.js'
 import { command } from './commands.js'
 import { displayName, gmAction, isGmAccount } from './gm.js'
+import { applySave, readSave, saveKey, writeSave } from './save.js'
+import { mkdirSync } from 'node:fs'
 
 const forestKey = (x, z) => Math.floor(x / server.treeRange) + ',' + Math.floor(z / server.treeRange)
 function input(p, msg, time) {
@@ -42,9 +44,13 @@ function input(p, msg, time) {
 // One instance per world. The transport provides the send callback and the
 // trusted authorization flag. Commands never accept positions or health as input.
 export class Simulation {
-  constructor() {
+  constructor({ saveDir = null, saveSeconds = server.saveSeconds } = {}) {
     this.time = 0
     this.hour = game.startingHour
+    this.saveDir = saveDir
+    this.saveSeconds = saveSeconds
+    this.savedAt = Date.now()
+    if (this.saveDir) mkdirSync(this.saveDir, { recursive: true })
     this.clients = new Map()
     this.players = new Map()
     this.mobs = new Map()
@@ -145,12 +151,26 @@ export class Simulation {
     return c
   }
 
+  savePlayer(p) {
+    if (!this.saveDir || !p) return
+    const account = this.clients.get(p.id)?.account ?? p.account ?? null
+    writeSave(this.saveDir, account, p)
+  }
+
+  saveAll() {
+    if (!this.saveDir) return
+    for (const p of this.players.values()) this.savePlayer(p)
+    this.savedAt = Date.now()
+  }
+
   disconnect(c) {
-    leaveTeams(this, this.players.get(c.id))
-    endCut(this, this.players.get(c.id))
+    const p = this.players.get(c.id)
     removeListings(this, c.id)
+    if (p) this.savePlayer(p)
+    leaveTeams(this, p)
+    endCut(this, p)
     this.clients.delete(c.id)
-    const pet = this.players.get(c.id)?.pet
+    const pet = p?.pet
     if (pet) this.pets.delete(pet)
     this.players.delete(c.id)
     for (const mob of this.mobs.values()) mob.participants.delete(c.id)
@@ -180,18 +200,34 @@ export class Simulation {
       !/^#[0-9a-f]{6}$/i.test(color)
     )
       return this.error(c, 'Apparence invalide.')
+    if (c.account)
+      for (const other of this.players.values())
+        if (other.account && other.account.toLowerCase() === c.account.toLowerCase())
+          return this.error(c, 'Ce compte est déjà en jeu.')
+    let saved = null
+    if (this.saveDir) {
+      saved = readSave(this.saveDir, c.account, name)
+      if (saved === false) return this.error(c, 'Sauvegarde illisible.')
+    }
+    const hero = saved
+      ? { name: saved.name, race: saved.race, job: saved.job, color: saved.color }
+      : { name, race, job, color }
     for (const p of this.players.values())
-      if (p.name.toLowerCase() === name.toLowerCase()) return this.error(c, 'Ce nom est déjà pris.')
-    const p = player(c.id, { name, race, job, color })
+      if (p.name.toLowerCase() === hero.name.toLowerCase()) return this.error(c, 'Ce nom est déjà pris.')
+    const p = player(c.id, hero)
+    if (saved) applySave(p, { ...saved, name: hero.name })
+    p.account = c.account
+    p.saveKey = saveKey(c.account, p.name)
     p.gm = isGmAccount(c.account)
     // Stagger new arrivals so that two players can immediately see each other.
-    for (let i = 0; i < server.maxPlayers; i++) {
-      const x = game.spawn.x + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 1.25
-      if (!Array.from(this.players.values()).some((other) => distance({ x, z: p.z }, other) < 1)) {
-        p.x = x
-        break
+    if (!saved)
+      for (let i = 0; i < server.maxPlayers; i++) {
+        const x = game.spawn.x + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 1.25
+        if (!Array.from(this.players.values()).some((other) => distance({ x, z: p.z }, other) < 1)) {
+          p.x = x
+          break
+        }
       }
-    }
     this.players.set(c.id, p)
     spawnPet(this, p)
     c.send({ op: 'welcome', id: c.id })
@@ -261,7 +297,7 @@ export class Simulation {
         c.chatTime = this.time + server.chatCooldown
         if (channel)
           return teamChat(this, p, channel[1].toLowerCase() === 'g' ? 'guild' : 'party', channel[2])
-        this.emit({ op: 'chat', name: displayName(p), text, channel: 'Chat' })
+        this.emit({ op: 'chat', name: displayName(p), text })
         break
       }
     }
@@ -285,5 +321,6 @@ export class Simulation {
         this.regrowing.delete(node)
       }
     replicate(this)
+    if (this.saveDir && Date.now() - this.savedAt >= this.saveSeconds * 1000) this.saveAll()
   }
 }

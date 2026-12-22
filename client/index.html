@@ -38,21 +38,33 @@
     </div>
     <form id="creator" class="panel" hidden>
       <i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i>
-      <h2>Création du héros</h2>
+      <h2 id="creator-title">Création du héros</h2>
       <div class="trim">◆</div>
-      <label for="name">Pseudonyme</label>
-      <div class="input">
-        <input id="name" maxlength="18" required autocomplete="off" spellcheck="false"
-          placeholder="Nom du héros" /><button type="button" id="random" title="Nom aléatoire"
-          aria-label="Nom aléatoire"></button>
+      <div id="create-fields">
+        <label for="name">Pseudonyme</label>
+        <div class="input">
+          <input id="name" maxlength="18" required autocomplete="off" spellcheck="false"
+            placeholder="Nom du héros" /><button type="button" id="random" title="Nom aléatoire"
+            aria-label="Nom aléatoire"></button>
+        </div>
+        <h3>Race</h3>
+        <div id="races" class="choices"></div>
+        <h3>Classe</h3>
+        <div id="jobs" class="choices"></div>
+        <p id="role"></p>
+        <h3>Couleur de la tenue</h3>
+        <div id="colors"></div>
       </div>
-      <h3>Race</h3>
-      <div id="races" class="choices"></div>
-      <h3>Classe</h3>
-      <div id="jobs" class="choices"></div>
-      <p id="role"></p>
-      <h3>Couleur de la tenue</h3>
-      <div id="colors"></div>
+      <div id="hero-info" hidden>
+        <strong id="hero-name"></strong>
+        <dl>
+          <div><dt>Race</dt><dd id="hero-race"></dd></div>
+          <div><dt>Classe</dt><dd id="hero-job"></dd></div>
+          <div><dt>Niveau</dt><dd id="hero-level"></dd></div>
+          <div><dt>Or</dt><dd id="hero-gold"></dd></div>
+        </dl>
+        <p id="hero-role"></p>
+      </div>
       <button class="primary" id="enter">Entrer dans le monde</button>
       <div id="invalid" role="alert"></div>
     </form>

@@ -196,6 +196,7 @@ const app = {
     $('creation').hidden = false
     $('debug').hidden = true
     creator.group.visible = true
+    refreshCreator()
     say.value = ''
     app.open('')
     cutter.clear()
@@ -209,6 +210,46 @@ mountMobile(app, controls)
 const entities = roster(scene, camera, controls, world.replaceFir)
 const cutter = cutting(send, controls, entities.all)
 const book = journal(app, send, me, entities.all, creator.portrait)
+let sessionState = null
+let pendingName = ''
+const rememberedHero = () => {
+  try {
+    return localStorage.getItem('frostvale-hero') || ''
+  } catch {
+    return ''
+  }
+}
+const rememberHero = (name) => {
+  try {
+    if (name) localStorage.setItem('frostvale-hero', name)
+  } catch {}
+}
+async function loadCharacter(session) {
+  if (session.enabled && !session.authenticated) return null
+  let url = '/character'
+  if (!session.enabled) {
+    const name = rememberedHero()
+    if (!name) return null
+    url += '?name=' + encodeURIComponent(name)
+  }
+  const response = await fetch(url, { cache: 'no-store' })
+  if (response.status === 401) return null
+  if (!response.ok) throw Error('Personnage indisponible.')
+  const body = await response.json()
+  if (body.error) $('invalid').textContent = body.error
+  if (body.error && !body.character) $('enter').disabled = true
+  return body.character && typeof body.character === 'object' ? body.character : null
+}
+async function refreshCreator() {
+  if (!sessionState) return
+  try {
+    creator.present(await loadCharacter(sessionState))
+  } catch (error) {
+    console.error(error)
+    creator.present(null)
+    $('invalid').textContent = 'Impossible de lire le personnage sauvegardé.'
+  }
+}
 async function initializeAuthentication() {
   const panel = $('auth-required')
   const creatorForm = $('creator')
@@ -223,7 +264,10 @@ async function initializeAuthentication() {
       (session.username !== null && typeof session.username !== 'string')
     )
       throw Error('Réponse d’authentification invalide.')
+    sessionState = session
     if (session.enabled && session.authenticated && session.username) $('name').value = session.username
+    else if (!session.enabled && rememberedHero()) $('name').value = rememberedHero()
+    if (!(session.enabled && !session.authenticated)) await refreshCreator()
     creatorForm.hidden = session.enabled && !session.authenticated
     panel.hidden = !session.enabled || session.authenticated
     logout.hidden = !session.enabled || !session.authenticated
@@ -251,6 +295,7 @@ say.onfocus = () => controls.stop()
 $('pause').onclick = () => app.open('pause')
 function join(data) {
   if (socket) return
+  pendingName = data.name
   $('enter').disabled = true
   const input = () => {
     const move = controls.packet()
@@ -285,6 +330,7 @@ function receive(msg) {
   switch (msg.op) {
     case 'welcome':
       id = msg.id
+      rememberHero(pendingName)
       break
     case 'pong':
       ping = Math.round(performance.now() - msg.t)
@@ -327,7 +373,7 @@ function receive(msg) {
       book.visit(msg.target)
       break
     case 'log':
-      line(msg.text)
+      line(msg.text, undefined, msg.channel)
       toast(msg.text, dialog === 'book' ? 'feedback' : 'alert', 2500)
       break
     case 'chat':

@@ -404,6 +404,43 @@ h3 {
   right: 5%;
   left: auto;
 }
+#hero-info {
+  margin: 1.45em 0 1.7em;
+}
+#hero-info strong {
+  display: block;
+  font: normal 1.45em var(--title);
+  text-align: center;
+  color: var(--pale);
+  margin-bottom: 1.05em;
+}
+#hero-info dl {
+  margin: 0;
+  display: grid;
+  gap: 0.72em;
+}
+#hero-info dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1em;
+  border-bottom: 1px solid #b7935840;
+  padding-bottom: 0.38em;
+}
+#hero-info dt {
+  color: var(--gold);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-size: 0.82em;
+}
+#hero-info dd {
+  margin: 0;
+  text-align: right;
+}
+#hero-role {
+  margin-top: 1.05em;
+  line-height: 1.45;
+  color: #e3e7ec;
+}
 #invalid {
   font-size: 0.82em;
   position: absolute;

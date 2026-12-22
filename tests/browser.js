@@ -2,10 +2,19 @@ import { chromium } from 'playwright'
 import { strict as assert } from 'node:assert'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { blocked, clearLine } from '../shared/world.js'
 import bosses from '../config/bosses.json' with { type: 'json' }
 const server = spawn(process.execPath, ['server/index.js'], {
-  env: { ...process.env, PORT: '0', HOST: '127.0.0.1', FROSTVALE_DEV: '1' },
+  env: {
+    ...process.env,
+    PORT: '0',
+    HOST: '127.0.0.1',
+    FROSTVALE_DEV: '1',
+    FROSTVALE_SAVE_DIR: mkdtempSync(join(tmpdir(), 'frostvale-save-')),
+  },
   stdio: ['ignore', 'pipe', 'inherit'],
 })
 let browser
@@ -85,7 +94,9 @@ try {
     console.log('Joining', name)
     await page.waitForSelector('#game')
     await page.evaluate(() => window.stepFrame?.())
-    assert.equal(await page.locator('#player').textContent(), name)
+    assert.match(await page.locator('#player').textContent(), new RegExp(name + '$'))
+    assert.match(await page.locator('#feed').textContent(), /\[Système\] Bienvenue à Fort-Givre/)
+    assert.match(await page.locator('#feed').textContent(), /\[Aide\] V pour tourner la vue/)
     console.log('Connected', name)
     return { page, seen, events, mobs }
   }

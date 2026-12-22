@@ -16,9 +16,14 @@ export function line(text, name, channel) {
   const item = document.createElement('div')
   if (name) {
     const n = document.createElement('b')
-    n.textContent = (channel ? '[' + channel + '] ' : '') + name + ' › '
+    n.textContent = (channel && channel !== 'Chat' ? '[' + channel + '] ' : '') + name + ' › '
     item.append(n)
-  } else item.className = 'system'
+  } else {
+    item.className = 'system'
+    const n = document.createElement('b')
+    n.textContent = '[' + (channel || 'Système') + '] '
+    item.append(n)
+  }
   item.append(document.createTextNode(text))
   const feed = $('feed')
   feed.append(item)
@@ -42,11 +47,13 @@ export function initHUD(p, use, consume) {
   $('feed').replaceChildren()
   line(
     'Bienvenue à Fort-Givre ! Contournez la fontaine puis suivez la route du nord pour trouver les marmottes.',
+    undefined,
+    'Système',
   )
-  line('V pour tourner la vue · E pour interagir · J pour les quêtes · Tab pour cibler')
-  line('M pour les métiers · L pour la collection de poissons')
-  line('P pour le JcJ · Dans le périmètre bleu, la garde poursuit les agresseurs.')
-  line('G · Groupe   U · Guilde   C · Carte   K · Équipement   F · Familier   5 · Consommable')
+  line('V pour tourner la vue · E pour interagir · J pour les quêtes · Tab pour cibler', undefined, 'Aide')
+  line('M pour les métiers · L pour la collection de poissons', undefined, 'Aide')
+  line('P pour le JcJ · Dans le périmètre bleu, la garde poursuit les agresseurs.', undefined, 'Aide')
+  line('G · Groupe   U · Guilde   C · Carte   K · Équipement   F · Familier   5 · Consommable', undefined, 'Aide')
   useSkill = use
   consumeItem = consume
   slotKey = null
@@ -355,7 +362,7 @@ export function menu(mode, app) {
   } else if (mode === 'lost') {
     add('h2', 'Connexion perdue')
     add('p', 'La session multijoueur est terminée.')
-    button('Créer un héros', app.leave)
+    button('Retour', app.leave)
   } else if (mode === 'help') {
     add('h2', 'Commandes')
     for (const [title, lines] of [
@@ -429,7 +436,7 @@ export function menu(mode, app) {
     button('Retour', back)
   } else if (mode === 'confirm') {
     add('h2', 'Quitter le monde ?')
-    add('p', 'Ce héros et sa progression seront perdus.')
+    add('p', 'Vous reviendrez à l’écran de votre héros.')
     button('Rester', back)
     button('Quitter la session', app.leave)
   } else if (mode === 'gm') {
