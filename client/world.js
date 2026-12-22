@@ -1,0 +1,162 @@
+import * as T from 'three'
+import { Batch } from './world/geometry.js'
+import { village } from './world/village.js'
+import { wilderness } from './world/wilderness.js'
+import { landmarks } from './world/landmarks.js'
+import { height, random } from '../shared/world.js'
+import graphics from '../config/graphics.json' with { type: 'json' }
+
+function softSpot() {
+  const data = new Uint8Array(64 * 64 * 4)
+  for (let i = 0; i < 64; i++)
+    for (let j = 0; j < 64; j++) {
+      const a = 1 - Math.min(1, Math.hypot(i - 31.5, j - 31.5) / 32)
+      data.set([255, 255, 255, Math.round(a * a * (3 - 2 * a) * 255)], (i * 64 + j) * 4)
+    }
+  const map = new T.DataTexture(data, 64, 64)
+  map.magFilter = T.LinearFilter
+  map.needsUpdate = true
+  return map
+}
+export function buildWorld(scene) {
+  const spot = softSpot()
+  const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
+  const lit = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })
+  const shade = new T.MeshBasicMaterial({
+    map: spot,
+    color: 0x243c6c,
+    transparent: true,
+    opacity: 0.61,
+    depthWrite: false,
+  })
+  const smokeMat = new T.SpriteMaterial({
+    map: spot,
+    color: 0xe9f3ff,
+    opacity: 0.31,
+    transparent: true,
+    depthWrite: false,
+  })
+  const rng = random(1150),
+    mist = [],
+    lights = [],
+    dots = [],
+    flameData = [],
+    tmp = new T.Object3D()
+  const ctx = {
+    scene,
+    b: new Batch(),
+    l: new Batch(),
+    shadow(x, z, w, d) {
+      dots.push([x, z, w, d])
+    },
+    smoke(x, y, z) {
+      for (let i = 0; i < 5; i++) {
+        const s = new T.Sprite(smokeMat)
+        scene.add(s)
+        mist.push([s, x, y, z, (rng() + i) * 0.196])
+      }
+    },
+    flames(x, y, z, i) {
+      flameData.push([x, y, z, i])
+    },
+    glow(x, y, z, size, color = 0xff922c) {
+      const o = new T.Sprite(
+        new T.SpriteMaterial({
+          map: spot,
+          color,
+          blending: T.AdditiveBlending,
+          transparent: true,
+          opacity: 0.29,
+          depthWrite: false,
+        }),
+      )
+      o.position.set(x, y, z)
+      o.scale.setScalar(size)
+      lights.push(o)
+      scene.add(o)
+    },
+  }
+  const chunks = wilderness(ctx, mat, shade)
+  village(ctx)
+  const villageMesh = ctx.b.mesh(scene, mat),
+    villageLights = ctx.l.mesh(scene, lit, false)
+  const water = landmarks(ctx)
+  const landmarksMesh = ctx.b.mesh(scene, mat),
+    landmarkLights = ctx.l.mesh(scene, lit, false)
+  const shadows = new T.InstancedMesh(new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), shade, dots.length)
+  dots.forEach(([x, z, w, d], i) => {
+    tmp.position.set(x, height(x, z) + 0.036, z)
+    tmp.scale.set(w, 1, d)
+    tmp.updateMatrix()
+    shadows.setMatrixAt(i, tmp.matrix)
+  })
+  scene.add(shadows)
+  const flames = new T.InstancedMesh(
+    new T.ConeGeometry(0.31, 1, 5),
+    new T.MeshBasicMaterial(),
+    flameData.length,
+  )
+  flames.frustumCulled = false
+  flameData.forEach((v, i) => flames.setColorAt(i, new T.Color([0xffce34, 0xff6532, 0xffff96][i % 3])))
+  scene.add(flames)
+  // Reuse a small fixed number of point lights, even in busy village squares.
+  const nearby = Array.from({ length: 3 }, () => {
+    const light = new T.PointLight(0xff9b43, 0, 6, 1.9)
+    scene.add(light)
+    return light
+  })
+  const pos = new T.Vector3()
+  let prevX = Infinity,
+    prevZ = Infinity,
+    last = -1
+  return {
+    chunks: 0,
+    update(x, z, t, dt, daylight, quality) {
+      const dist = Math.hypot(x, z),
+        far = graphics[quality].far
+      if (Math.abs(x - prevX) + Math.abs(z - prevZ) > 1 || quality !== last) {
+        this.chunks = chunks(x, z, quality)
+        prevX = x
+        prevZ = z
+        last = quality
+        villageMesh.visible = villageLights.visible = dist < far + 33
+        landmarksMesh.visible = landmarkLights.visible = dist < far + 270
+        pos.set(x, height(x, z) + 1.4, z)
+        lights.sort((a, b) => a.position.distanceToSquared(pos) - b.position.distanceToSquared(pos))
+      }
+      water(t)
+      for (let i = 0; i < nearby.length; i++) {
+        const point = nearby[i],
+          sprite = lights[i]
+        point.position.copy(sprite.position)
+        point.color.copy(sprite.material.color)
+        const d = point.position.distanceTo(pos)
+        point.intensity =
+          i > quality
+            ? 0
+            : (6 + 24 * (1 - daylight)) * Math.max(0, 1 - d / 17) * (1 + 0.057 * Math.sin(t * 7 + i))
+      }
+      for (const o of lights) {
+        o.visible = o.position.distanceToSquared(pos) < 6400
+        if (o.visible)
+          o.material.opacity = 0.28 + (1 - daylight) * 0.49 + 0.03 * Math.sin(t * 5 + o.position.x)
+      }
+      for (const [s, u, h, v, f] of mist) {
+        s.visible = (u - x) ** 2 + (v - z) ** 2 < 2000
+        if (!s.visible) continue
+        const a = (t * 0.187 + f) % 1
+        s.position.set(u + a * a * 2 + a * 0.3 * Math.sin(a * 9 + t), h + a * 5, v + a * 0.48)
+        s.scale.setScalar(0.52 + 1.67 * Math.sin(a * 3.13))
+      }
+      flameData.forEach(([u, h, v, i], index) => {
+        const k = 0.74 + 0.28 * Math.sin(t * 6 + i) + 0.26 * Math.sin(t * 8 + i * 12)
+        tmp.position.set(u, h + k * 0.45, v)
+        tmp.scale.set(0.74, k, 0.88)
+        tmp.rotation.z = Math.sin(t * 3 + i) * 0.32
+        tmp.updateMatrix()
+        flames.setMatrixAt(index, tmp.matrix)
+      })
+      flames.instanceMatrix.needsUpdate = true
+    },
+  }
+}

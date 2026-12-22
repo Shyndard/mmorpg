@@ -1,0 +1,14 @@
+{
+  "thresholds": [
+    60,
+    125,
+    210,
+    315
+  ],
+  "hpPerLevel": 26,
+  "damagePerLevel": 0.25,
+  "levelAdjustment": 0.15,
+  "minMultiplier": 0.25,
+  "maxMultiplier": 1.75,
+  "resourcePerLevel": 5
+}

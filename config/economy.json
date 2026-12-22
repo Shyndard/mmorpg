@@ -1,0 +1,48 @@
+{
+  "startingGold": 25, "startingBag": {"bread": 1}, "foodDelay": 6, "maxLots": 10, "maxPrice": 99999, "maxQuantity": 100,
+  "items": {
+    "wheat":{"name":"Blé solaire","icon":"wheat","npc":"n0","value":2},
+    "rye":{"name":"Seigle bleu","icon":"wheat","npc":"n0","value":3},
+    "bread":{"name":"Pain du refuge","icon":"bread","npc":"n0","value":7,"heal":45},
+    "tea":{"name":"Infusion d’aurore","icon":"potion","npc":"n0","value":10,"energy":55},
+    "pie":{"name":"Tourte des cimes","icon":"bread","npc":"n0","value":24,"heal":90,"energy":70},
+    "log":{"name":"Bois de sapin","icon":"tree","npc":"n1","value":3},
+    "cedar":{"name":"Cèdre rouge","icon":"tree","npc":"n1","value":5},
+    "plank":{"name":"Planche polie","icon":"wood","npc":"n1","value":9},
+    "sled":{"name":"Luge à défenses","icon":"wood","npc":"n1","value":36},
+    "totem":{"name":"Totem des aurores","icon":"staff","npc":"n1","value":75},
+    "crystal":{"name":"Croc de cristal","icon":"ice","npc":"n2","value":9},
+    "rune":{"name":"Rune du dégel","icon":"flake","npc":"n2","value":16},
+    "crown":{"name":"Couronne de givre","icon":"crown","npc":"n2","value":50},
+    "fur":{"name":"Duvet de marmotte","icon":"fur","npc":"n3","value":4},
+    "tusk":{"name":"Défense nacrée","icon":"ice","npc":"n3","value":6},
+    "gear":{"name":"Rouage gobelin","icon":"spin","npc":"n3","value":12}
+  },
+  "shops": {
+    "n0":{"name":"Auberge","location":"dans l’auberge, à l’ouest de la place","stock":["wheat","rye","bread","tea","pie"]},
+    "n1":{"name":"Scierie","location":"devant la forge, au nord-est de la place","stock":["log","cedar","plank","sled","totem"]},
+    "n2":{"name":"Hôtel des ventes","location":"au nord-ouest de la fontaine","stock":["crystal","rune"]},
+    "n3":{"name":"Chasse","location":"sur la route du nord","stock":["fur","tusk","gear"]}
+  },
+  "shopMarkup":2,
+  "ranks":[4,10],
+  "trades": {
+    "lumber":{"name":"Bûcheron","npc":"n1","hint":"Suivez la route nord pour couper les sapins marqués de turquoise. Les cèdres poussent plus loin, près des sangliers."},
+    "farm":{"name":"Paysan","npc":"n0","hint":"Sortez à l’est pour le blé ou à l’ouest pour le seigle. Repérez les épis dorés sur la mini-carte."}
+  },
+  "recipes": {
+    "plank":{"trade":"lumber","rank":1,"cost":{"log":2}},
+    "sled":{"trade":"lumber","rank":2,"cost":{"plank":2,"tusk":1}},
+    "totem":{"trade":"lumber","rank":3,"cost":{"cedar":3,"crystal":1,"gear":1}},
+    "bread":{"trade":"farm","rank":1,"cost":{"wheat":2}},
+    "tea":{"trade":"farm","rank":1,"cost":{"rye":2}},
+    "pie":{"trade":"farm","rank":2,"cost":{"wheat":2,"rye":2,"bread":1}}
+  },
+  "gatherDistance":3.8, "gatherDelay":1.2, "regrowth":32, "yield":2, "masterBonus":1,
+  "fields": {
+    "log":{"trade":"lumber","name":"Sapin d’argent","sites":[[-5,-31],[6,-36],[-6,-43],[5,-52],[-5,33],[5,38]]},
+    "cedar":{"trade":"lumber","name":"Cèdre rouge","sites":[[-6,-67],[7,-76],[-8,-89],[6,-102]]},
+    "wheat":{"trade":"farm","name":"Blé solaire","sites":[[30,5],[34,6],[38,5],[32,9],[36,10],[43,-5]]},
+    "rye":{"trade":"farm","name":"Seigle bleu","sites":[[-30,-5],[-34,-6],[-38,-5],[-32,-9],[-36,-10],[-43,5]]}
+  }
+}
