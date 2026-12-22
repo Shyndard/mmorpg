@@ -1,0 +1,24 @@
+# CapRover > App Configs > Service Update Override
+# Créer d’abord le répertoire persistant /app/save. Coller Mounts remplace la liste :
+# fusionner ce tmpfs avec le montage de sauvegarde déjà présent, sans le supprimer.
+TaskTemplate:
+  Resources:
+    Limits:
+      MemoryBytes: 805306368
+      NanoCPUs: 1000000000
+      Pids: 128
+  ContainerSpec:
+    ReadOnly: true
+    CapabilityDrop:
+      - ALL
+    Mounts:
+      - Type: tmpfs
+        Target: /tmp
+        TmpfsOptions:
+          SizeBytes: 33554432
+          Mode: 1023 # 01777
+      - Type: volume
+        Source: frostvale-save
+        Target: /app/save
+        VolumeOptions:
+          NoCopy: false

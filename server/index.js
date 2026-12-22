@@ -86,7 +86,34 @@ const saveDir =
   process.env.FROSTVALE_SAVE === '0' ? null : process.env.FROSTVALE_SAVE_DIR || join(root, server.saveDir || 'save')
 const sim = new Simulation({ saveDir })
 const auth = createAuth()
+if (process.env.FROSTVALE_PRODUCTION === '1') {
+  const redirect = process.env.AUTHENTIK_REDIRECT_URI || ''
+  if (!auth.enabled || !redirect.startsWith('https://')) {
+    console.error(
+      'Production : définir AUTHENTIK_ISSUER, AUTHENTIK_CLIENT_ID, AUTHENTIK_CLIENT_SECRET et AUTHENTIK_REDIRECT_URI=https://…/auth/callback.',
+    )
+    process.exit(1)
+  }
+}
+
+function serveHealth(req, res) {
+  const url = new URL(req.url, 'http://localhost')
+  if (url.pathname !== '/healthz') return false
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.writeHead(405).end()
+    return true
+  }
+  res.writeHead(200, {
+    'Content-Type': 'text/plain; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  })
+  res.end(req.method === 'HEAD' ? undefined : 'ok')
+  return true
+}
+
 const http = createServer(async (req, res) => {
+  if (serveHealth(req, res)) return
   if (await auth.handle(req, res)) return
   if (serveCharacter(req, res)) return
   await serve(req, res)

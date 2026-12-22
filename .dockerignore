@@ -1,0 +1,17 @@
+*
+!package.json
+!package-lock.json
+!client
+!client/**
+!config
+!config/**
+!server
+!server/**
+!shared
+!shared/**
+!assets
+!assets/**
+!tests
+!tests/**
+!save
+!save/.gitkeep

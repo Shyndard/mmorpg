@@ -1,6 +1,6 @@
 # Architecture de Frostvale
 
-Le navigateur et le serveur utilisent des modules JavaScript ES. Node.js sert les modules et les données sur le même port que WebSocket. Three.js est lu depuis le paquet installé. Chaque joueur est enregistré dans `save/`. En l’absence de configuration Authentik, le nom du héros identifie le fichier de sauvegarde.
+Le navigateur et le serveur utilisent des modules JavaScript ES. Node.js sert les modules et les données sur le même port que WebSocket. Three.js est lu depuis le paquet installé. Chaque joueur est enregistré dans `save/`. En l’absence de configuration Authentik, le nom du héros identifie le fichier de sauvegarde. L’image Docker écoute sur le port 8080, répond à `GET /healthz` et, lorsque `FROSTVALE_PRODUCTION=1`, refuse de démarrer sans Authentik et une URI de redirection HTTPS. Le workflow GitHub publie cette image sur GHCR puis la déploie sur CapRover. Une seule instance est prévue. Le volume `/app/save` conserve les héros; le monde, les groupes, les guildes et le marché restent en mémoire.
 
 ## Flux de jeu
 
@@ -32,6 +32,7 @@ Le navigateur et le serveur utilisent des modules JavaScript ES. Node.js sert le
 | client/control.js, network.js | Entrées, prédiction, caméra et connexion WebSocket |
 | client/creation.js, hud.js, icons.js | Création ou fiche du héros existant, portraits, mini-carte, interface et menu |
 | client/main.js, sky.js | Boucle graphique, états de session, ciel, neige et cycle lumineux |
+| Dockerfile, compose.yaml, .github/workflows/caprover.yml | Image de production, tests au build, publication GHCR et déploiement CapRover |
 
 ## Réglages
 

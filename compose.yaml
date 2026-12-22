@@ -1,0 +1,36 @@
+services:
+  frostvale:
+    build: .
+    environment:
+      PORT: 8080
+      HOST: 0.0.0.0
+      FROSTVALE_DEV: '0'
+      FROSTVALE_PRODUCTION: '1'
+      FROSTVALE_SAVE_DIR: /app/save
+      AUTHENTIK_ISSUER: ${AUTHENTIK_ISSUER:?Définir AUTHENTIK_ISSUER dans .env}
+      AUTHENTIK_CLIENT_ID: ${AUTHENTIK_CLIENT_ID:?Définir AUTHENTIK_CLIENT_ID dans .env}
+      AUTHENTIK_CLIENT_SECRET: ${AUTHENTIK_CLIENT_SECRET:?Définir AUTHENTIK_CLIENT_SECRET dans .env}
+      AUTHENTIK_REDIRECT_URI: ${AUTHENTIK_REDIRECT_URI:?Définir AUTHENTIK_REDIRECT_URI dans .env}
+    ports:
+      - '127.0.0.1:8080:8080'
+    volumes:
+      - frostvale-save:/app/save
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 768m
+    cpus: 1
+    pids_limit: 128
+    init: true
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: '5m'
+        max-file: '2'
+
+volumes:
+  frostvale-save:

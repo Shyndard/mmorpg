@@ -42,6 +42,66 @@ npm run dev
 
 Le fournisseur doit autoriser les scopes `openid`, `profile` et `email`. Le nom d’utilisateur Authentik (`preferred_username`) est proposé comme pseudonyme initial lors de la création; le joueur peut alors le modifier. Un héros déjà sauvegardé conserve son nom, sa race, sa classe et sa couleur. Pour le moment, chaque héros connecté reçoit le rôle de maître du jeu. La connexion utilise PKCE et des sessions temporaires conservées en mémoire; un redémarrage du serveur invalide les sessions. Le serveur refuse les WebSocket non authentifiés. L’adresse HTTP convient au réseau local indiqué, mais ne chiffre pas le trafic ni le cookie de session sur le réseau; pour un accès Internet ou un réseau non fiable, utilisez une URL HTTPS stable et remplacez cette URI par `https://votre-domaine/auth/callback`.
 
+## Déploiement derrière un reverse proxy
+
+Prérequis : Docker Engine et Docker Compose v2. Le proxy externe termine TLS. L’image écoute sur le port 8080, exige Authentik en HTTPS et refuse de démarrer sans les quatre variables Authentik. Une seule instance : le monde, les groupes, les guildes et le marché restent en mémoire. Les sauvegardes des joueurs doivent vivre dans un volume monté sur `/app/save`.
+
+```sh
+cp .env.example .env
+# Renseigner l’émetteur, l’identifiant, le secret et l’URI HTTPS de redirection
+docker compose build --pull
+docker compose up -d
+docker compose ps
+curl -fsS http://127.0.0.1:8080/healthz
+```
+
+Le port 8080 est publié sur `127.0.0.1` seulement. Si le proxy est un autre conteneur, retirer `ports`, relier les services à un réseau Docker privé et utiliser `http://frostvale:8080`. Le proxy doit conserver `Host` et `Origin`, transmettre le WebSocket et garder une lecture d’au moins une heure. `nginx.example.conf` donne les directives à intégrer dans un serveur HTTPS existant.
+
+### Docker sans Compose
+
+```sh
+docker build --pull -t frostvale .
+docker volume create frostvale-save
+docker run --rm --init --name frostvale \
+  --env-file .env \
+  -e PORT=8080 -e HOST=0.0.0.0 -e FROSTVALE_DEV=0 -e FROSTVALE_PRODUCTION=1 \
+  -e FROSTVALE_SAVE_DIR=/app/save \
+  -p 127.0.0.1:8080:8080 \
+  -v frostvale-save:/app/save \
+  --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777 \
+  --cap-drop ALL --security-opt no-new-privileges:true \
+  --memory 768m --cpus 1 --pids-limit 128 \
+  frostvale
+```
+
+Le processus tourne sous l’utilisateur 10001. Le volume `/app/save` doit être accessible en écriture à cet utilisateur; Docker recopie les droits du répertoire de l’image lors de la première création d’un volume vide. `GET /healthz` répond `ok` sans authentification. Un arrêt `SIGTERM` sauvegarde les joueurs connectés avant la sortie.
+
+### Publication sur GitHub Container Registry et CapRover
+
+Chaque envoi sur `main` ou création d’un tag `vX.Y.Z` déclenche `.github/workflows/caprover.yml`. Le workflow construit l’image Linux AMD64, y lance `npm test`, la publie sur GHCR avec `GITHUB_TOKEN`, puis la déploie sur CapRover. Sur `main`, le tag Docker est `ci-<sha>`. Le tag Git `v1.0.0` donne le tag Docker `1.0.0`. L’image publiée est `ghcr.io/shyndard/frostvale`.
+
+1. Dans CapRover, créer une application avec **une seule instance**, port HTTP du conteneur `8080`, HTTPS forcé, et support WebSocket. Ajouter le répertoire persistant `/app/save`, accessible en écriture à l’utilisateur 10001. Définir les quatre variables Authentik, avec `AUTHENTIK_REDIRECT_URI=https://frostvale.example.org/auth/callback`.
+2. GHCR publie les nouveaux paquets en mode privé par défaut. Dans CapRover, ajouter le registre `ghcr.io` avec le nom d’utilisateur GitHub et un jeton disposant de `read:packages`. Pour une image publique, rendre le paquet public après la première publication.
+3. Dans Settings → Environments → `production`, définir `CAPROVER_URL` et `CAPROVER_APP`. Ajouter le secret `CAPROVER_APP_TOKEN` généré dans l’onglet Deployment de l’application.
+4. Une fois le workflow sur `main`, publier un tag :
+
+```sh
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+Suivre le déploiement dans Actions, puis vérifier `https://frostvale.example.org/healthz`. Le redémarrage invalide les sessions Authentik en mémoire; les héros sont relus depuis le volume de sauvegarde. Les groupes, les guildes et le marché repartent à zéro.
+
+Dans **App Configs → Service Update Override**, intégrer `caprover.override.yml` sans supprimer le montage `/app/save`. Le profil demande une racine en lecture seule, un `/tmp` en mémoire, aucune capacité Linux, 768 Mio de RAM, 1 CPU et 128 tâches. Après déploiement, contrôler les limites et le montage :
+
+```sh
+service=srv-captain--frostvale
+docker service inspect "$service" --format '{{json .Spec.TaskTemplate.Resources.Limits}}'
+docker service inspect "$service" --format '{{with .Spec.TaskTemplate.ContainerSpec}}{{.ReadOnly}} {{json .CapabilityDrop}} {{json .Mounts}}{{end}}'
+```
+
+Dependabot propose chaque semaine les mises à jour des actions, des paquets npm et de l’image de base. Reconstruire régulièrement avec `--pull`.
+
 ## Première expédition
 
 Depuis Fort-Givre, contournez la fontaine par la droite puis reprenez la route du nord. Les premières marmottes se trouvent à environ 45 m du départ. Le nord est en haut de la mini-carte. Les points rouges indiquent les ennemis, les points jaunes les habitants et les points turquoise les autres joueurs. Dans le lac et la rivière, le héros nage. Les truites givrées et les poulpes des brumes restent dans l’eau.

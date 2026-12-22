@@ -73,6 +73,62 @@ test('Unauthenticated development mode stays available and reports disabled auth
   assert.equal(auth.username(null), null)
 })
 
+test('Production refuses to start without HTTPS Authentik', async () => {
+  const child = spawn(process.execPath, ['server/index.js'], {
+    env: {
+      ...process.env,
+      PORT: '0',
+      HOST: '127.0.0.1',
+      FROSTVALE_PRODUCTION: '1',
+      FROSTVALE_SAVE: '0',
+      AUTHENTIK_ISSUER: '',
+      AUTHENTIK_CLIENT_ID: '',
+      AUTHENTIK_CLIENT_SECRET: '',
+      AUTHENTIK_REDIRECT_URI: '',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  const code = await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      child.kill()
+      reject(Error('Production server stayed up without Authentik'))
+    }, 5000)
+    child.once('error', reject)
+    child.once('exit', (status) => {
+      clearTimeout(timeout)
+      resolve(status)
+    })
+  })
+  assert.notEqual(code, 0)
+})
+
+test('Production refuses an HTTP Authentik redirect', async () => {
+  const child = spawn(process.execPath, ['server/index.js'], {
+    env: {
+      ...process.env,
+      ...env,
+      PORT: '0',
+      HOST: '127.0.0.1',
+      FROSTVALE_PRODUCTION: '1',
+      FROSTVALE_SAVE: '0',
+      AUTHENTIK_REDIRECT_URI: 'http://192.168.1.25:3000/auth/callback',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  const code = await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      child.kill()
+      reject(Error('Production server stayed up with an HTTP redirect'))
+    }, 5000)
+    child.once('error', reject)
+    child.once('exit', (status) => {
+      clearTimeout(timeout)
+      resolve(status)
+    })
+  })
+  assert.notEqual(code, 0)
+})
+
 test('Authentik configuration must be complete', () => {
   assert.throws(
     () => createAuth({ AUTHENTIK_ISSUER: env.AUTHENTIK_ISSUER }),
