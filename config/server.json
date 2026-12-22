@@ -1,0 +1,12 @@
+{
+  "port": 3000,
+  "tickRate": 25,
+  "maxPlayers": 10,
+  "viewRange": 130,
+  "heartbeatSeconds": 15,
+  "maxPacketsPerSecond": 120,
+  "inputTimeout": 1.2,
+  "chatLength": 180,
+  "chatCooldown": 0.4,
+  "maxExtraMobs": 24
+}

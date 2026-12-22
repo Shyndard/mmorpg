@@ -1,0 +1,196 @@
+import * as T from 'three'
+import { model, animate } from './models.js'
+import { icon } from './icons.js'
+import races from '../config/races.json' with { type: 'json' }
+import classes from '../config/classes.json' with { type: 'json' }
+const $ = (id) => document.getElementById(id)
+const palette = {
+  Carmin: '#c02b3f',
+  Saphir: '#306ad0',
+  Émeraude: '#18a086',
+  Améthyste: '#8553c6',
+  Ambre: '#e68c2c',
+  Ivoire: '#e6dfc7',
+  Ardoise: '#42516a',
+}
+const names = [
+  'Eldric',
+  'Lior',
+  'Kaél',
+  'Solveig',
+  'Noria',
+  'Ylvan',
+  'Runa',
+  'Astrid',
+  'Thoren',
+  'Aldren',
+  'Lyra',
+  'Varek',
+  'Éloi',
+  'Fenrik',
+  'Hilda',
+  'Gwen',
+  'Doran',
+  'Orrin',
+  'Tilda',
+]
+export function createHero(scene, renderer, join) {
+  const group = new T.Group()
+  scene.add(group)
+  group.position.set(0, 0.01, 10)
+  const previewLight = new T.PointLight(0xffdda9, 7, 5)
+  previewLight.position.set(-1.6, 2.7, 2.1)
+  group.add(previewLight)
+  const rim = new T.PointLight(0x82cdff, 9, 5)
+  rim.position.set(1, 2.6, -1.6)
+  group.add(rim)
+  function tier(r, y, h, c) {
+    const disk = new T.Mesh(
+      new T.CylinderGeometry(r, r + 0.024, h, 48),
+      new T.MeshStandardMaterial({ color: c, flatShading: true }),
+    )
+    disk.position.y = y
+    disk.receiveShadow = true
+    group.add(disk)
+  }
+  tier(1.38, 0.025, 0.13, 0x263953)
+  tier(1.35, 0.094, 0.035, 0xba8047)
+  tier(1.327, 0.13, 0.06, 0x586579)
+  function ring(r, w) {
+    const disk = new T.Mesh(new T.RingGeometry(r - w, r, 96), new T.MeshBasicMaterial({ color: 0xe9bd76 }))
+    disk.rotation.x = -Math.PI / 2
+    disk.position.y = 0.163
+    group.add(disk)
+  }
+  ring(1.24, 0.015)
+  ring(0.96, 0.012)
+  ring(0.89, 0.022)
+  const geom = new T.OctahedronGeometry(0.075),
+    gold = new T.MeshBasicMaterial({ color: 0xface78 })
+  for (let i = 0; i < 32; i++) {
+    const m = new T.Mesh(geom, gold),
+      a = (i * Math.PI) / 16
+    m.scale.set(0.55, 0.14, i % 4 === 0 ? 1.64 : 0.89)
+    m.position.set(1.1 * Math.sin(a), 0.166, 1.1 * Math.cos(a))
+    m.rotation.y = a
+    group.add(m)
+  }
+  const shade = new T.Mesh(
+    new T.CircleGeometry(0.65, 32),
+    new T.MeshBasicMaterial({ color: 0x020714, transparent: true, opacity: 0.43 }),
+  )
+  shade.scale.y = 0.61
+  shade.rotation.x = -Math.PI / 2
+  shade.position.y = 0.165
+  group.add(shade)
+  const choice = { kind: 'player', race: 0, job: 0, color: palette.Carmin }
+  function portrait(e) {
+    const s = new T.Scene(),
+      hero = model(e)
+    const light = new T.DirectionalLight(0xffedde, 2.1)
+    light.position.set(-2, 3, 3)
+    s.add(new T.HemisphereLight(0xe4f6ff, 0xd3c0eb, 2), light, hero)
+    hero.rotation.y = 0.27
+    const camera = new T.OrthographicCamera(-0.56, 0.56, 0.56, -0.56, 0.1, 8)
+    camera.position.set(0, 1.735 * hero.scale.y, 3)
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 144
+    const size = renderer.getSize(new T.Vector2()),
+      ratio = renderer.getPixelRatio()
+    renderer.setPixelRatio(1)
+    renderer.setSize(144, 144, false)
+    renderer.render(s, camera)
+    canvas.getContext('2d').drawImage(renderer.domElement, 0, 0)
+    renderer.setPixelRatio(ratio)
+    renderer.setSize(size.x, size.y, false)
+    return canvas.toDataURL()
+  }
+  let hero,
+    angle = -0.12
+  function refresh() {
+    if (hero) group.remove(hero)
+    hero = model(choice)
+    group.add(hero)
+    hero.position.y = 0.168
+    for (const [id, key] of [
+      ['races', 'race'],
+      ['jobs', 'job'],
+      ['colors', 'color'],
+    ]) {
+      Array.from($(id).children).forEach((b, i) =>
+        b.setAttribute(
+          'aria-pressed',
+          String((id === 'colors' ? Object.values(palette)[i] : i) === choice[key]),
+        ),
+      )
+    }
+  }
+  function option(id, label, html, apply) {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.setAttribute('aria-label', label)
+    b.title = label
+    b.innerHTML = html
+    b.onclick = () => {
+      apply()
+      refresh()
+    }
+    $(id).append(b)
+    return b
+  }
+  races.forEach(({ name }, i) =>
+    option(
+      'races',
+      name,
+      '<img alt="" src="' + portrait({ ...choice, race: i }) + '">' + name,
+      () => (choice.race = i),
+    ),
+  )
+  classes.forEach(({ name }, i) =>
+    option('jobs', name, icon(['sword', 'staff', 'knives'][i]) + name, () => (choice.job = i)),
+  )
+  for (const [label, color] of Object.entries(palette))
+    option('colors', label, '', () => (choice.color = color)).style.setProperty('--accent', color)
+  $('random').innerHTML = icon('dice')
+  $('random').onclick = () => {
+    const available = names.filter((n) => n !== $('name').value)
+    $('name').value = available[Math.floor(Math.random() * available.length)]
+  }
+  $('random').click()
+  $('rotate').innerHTML = icon('rotate') + 'Glissez pour faire pivoter le héros'
+  $('creator').onsubmit = (event) => {
+    event.preventDefault()
+    $('name').blur()
+    $('invalid').textContent = ''
+    $('face').src = portrait(choice)
+    join({ op: 'join', ...choice, name: $('name').value.trim() })
+  }
+  refresh()
+  return {
+    group,
+    rotate(dx) {
+      angle += dx
+    },
+    draw(camera, t, dt) {
+      animate(hero, choice, t, dt)
+      hero.rotation.y = angle
+      const tall = innerWidth <= innerHeight
+      const y = 1.48 + Math.max(0, hero.userData.height - 2.28) * 0.36
+      camera.position.set(
+        0,
+        1.68,
+        10 + Math.max(3.96, (hero.userData.height + 0.35) * 1.5) * (tall ? 1.61 : 1),
+      )
+      camera.lookAt(0, y, 10)
+      camera.fov = 52
+      camera.setViewOffset(
+        innerWidth,
+        innerHeight,
+        tall ? 0 : 0.19 * innerWidth,
+        tall ? 0.234 * innerHeight : 0,
+        innerWidth,
+        innerHeight,
+      )
+    },
+  }
+}

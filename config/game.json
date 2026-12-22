@@ -1,0 +1,11 @@
+{
+  "speed": 7.8, "jump": 8, "gravity": 21,
+  "spawn": {"x":0,"z":10,"yaw":3.14159265359},
+  "startingHour": 10, "daySeconds": 720,
+  "criticalChance": 0.15, "criticalMultiplier": 1.65,
+  "recoveryDelay": 5, "recoveryRate": 0.075,
+  "participationWindow": 16, "rewardRadius": 40,
+  "respawnDelay": 18, "leash": 32, "wanderSpeed": 1.35,
+  "attackDuration": 0.42, "hurtDuration": 0.2, "globalCooldown": 0.4,
+  "interactionDistance": 6, "targetDistance": 60
+}

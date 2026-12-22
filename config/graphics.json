@@ -1,0 +1,5 @@
+[
+  {"name":"Faible","ratio":0.76,"far":130,"flakes":225,"shadows":false},
+  {"name":"Moyen","ratio":1.1,"far":200,"flakes":590,"shadows":false},
+  {"name":"Élevé","ratio":1.65,"far":285,"flakes":1000,"shadows":true}
+]

@@ -1,0 +1,818 @@
+// One colored vertex buffer per articulated part. Coordinates are in metres, +Z forward.
+import * as T from 'three'
+
+const black = 0x1d1927,
+  coal = 0x322535,
+  navy = 0x203153,
+  steel = 0x657da3,
+  light = 0xb3d6e8,
+  white = 0xfff8df,
+  ice = 0x81edff,
+  gem = 0x20aed8,
+  gold = 0xffba39,
+  shine = 0xffeb91,
+  bronze = 0xad5a22,
+  leather = 0x6a362d,
+  strap = 0x964934,
+  red = 0xd9373d
+const mat = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.72 })
+const cache = new Map()
+const mix = (c, d, f) => new T.Color(c).lerp(new T.Color(d), f)
+const v = ([x, y, z]) => new T.Vector3(x, y, z)
+const pi = Math.PI
+function part(parent, name, x = 0, y = 0, z = 0) {
+  const b = new T.Group()
+  b.name = name
+  b.position.set(x, y, z)
+  parent.add(b)
+  return b
+}
+function paint(b, draw) {
+  const points = [],
+    colors = []
+  function tri(a, b, c, col) {
+    points.push(...a, ...b, ...c)
+    const { r, g, b: blue } = new T.Color(col)
+    for (let i = 0; i < 3; i++) colors.push(r, g, blue)
+  }
+  function connect(a, b, c) {
+    for (let i = 0; i < a.length; i++) {
+      const j = (i + 1) % a.length
+      tri(a[i], a[j], b[j], c)
+      tri(a[i], b[j], b[i], c)
+    }
+  }
+  // Loft through elliptical sections [y, radiusX, radiusZ, x, z, bandColor].
+  function loft(col, rings, n = 10, phase = 0.5) {
+    let last
+    for (const [y, w, d = w, x = 0, z = 0, c = col] of rings) {
+      const ring = Array.from({ length: n }, (_, i) => {
+        const a = ((i + phase) * 2 * pi) / n
+        return [x + w * Math.sin(a), y, z + d * Math.cos(a)]
+      })
+      if (last) connect(last, ring, c)
+      else for (let j = 2; j < n; j++) tri(ring[0], ring[j], ring[j - 1], c)
+      last = ring
+    }
+    for (let j = 2; j < n; j++) tri(last[0], last[j - 1], last[j], col)
+  }
+  function oval(c, x, y, z, w, h, d, n = 9) {
+    loft(
+      c,
+      [
+        [-1, 0.2],
+        [-0.65, 0.78],
+        [0, 1],
+        [0.65, 0.78],
+        [1, 0.2],
+      ].map(([a, s]) => [y + a * h, w * s, d * s, x, z]),
+      n,
+    )
+  }
+  function rod(c, a, b, r, s = r, n = 7) {
+    const dir = v(b).sub(v(a)).normalize()
+    const vec = dir
+      .clone()
+      .cross(Math.abs(dir.y) > 0.9 ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 1, 0))
+      .normalize()
+    const ortho = dir.clone().cross(vec)
+    function circle(p, d) {
+      return Array.from({ length: n }, (_, i) => {
+        const angle = (i * 2 * pi) / n
+        return v(p)
+          .addScaledVector(vec, d * Math.cos(angle))
+          .addScaledVector(ortho, d * Math.sin(angle))
+          .toArray()
+      })
+    }
+    const l = circle(a, r),
+      u = circle(b, s)
+    connect(l, u, c)
+    for (let j = 2; j < n; j++) {
+      tri(l[0], l[j], l[j - 1], c)
+      tri(u[0], u[j - 1], u[j], c)
+    }
+  }
+  function jewel(c, x, y, z, w, h, d) {
+    const edge = [
+      [x, y + h, z],
+      [x - w, y, z],
+      [x, y - h, z],
+      [x + w, y, z],
+    ]
+    for (let i = 0; i < 4; i++) tri(edge[i], edge[(i + 1) % 4], [x, y, z + d], c)
+  }
+  draw({ tri, loft, oval, rod, jewel })
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', new T.Float32BufferAttribute(points, 3))
+  g.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  g.computeVertexNormals()
+  const mesh = new T.Mesh(g, mat)
+  mesh.castShadow = true
+  b.add(mesh)
+}
+const sides = [-1, 1]
+function hero(root, e) {
+  const dwarf = e.race === 2,
+    elf = e.race === 1,
+    mage = e.job === 1,
+    rogue = e.job === 2
+  const cloth = e.color || '#225cd8',
+    dark = mix(cloth, black, 0.55),
+    pale = mix(cloth, white, 0.24)
+  const skin = dwarf ? 0xe99566 : elf ? 0xffcd9c : 0xedaa7a,
+    hair = dwarf ? 0xc64b1d : elf ? 0xffdc92 : 0x803221
+  const shadow = mix(hair, black, 0.44),
+    tip = mix(hair, elf ? white : 0xff9f40, 0.33)
+  const plate = mage ? cloth : rogue ? leather : steel,
+    trim = rogue ? light : gold
+  root.scale.set(dwarf ? 1.13 : elf ? 0.91 : 1, dwarf ? 0.8 : elf ? 1.075 : 1, 1)
+  const body = part(root, 'body', 0, 0.76, 0)
+  const head = part(body, 'head', 0, 0.995, 0)
+  paint(part(head, 'eyes', 0, -0.035, 0), ({ oval }) => {
+    for (const i of sides) {
+      const u = i * 0.145
+      oval(black, u, 0.003, 0.322, 0.088, 0.107, 0.041)
+      oval(white, u, -0.006, 0.328, 0.084, 0.093, 0.041)
+      oval(elf ? 0x0b796d : 0x225580, i * 0.134, -0.001, 0.351, 0.061, 0.084, 0.03)
+      oval(black, i * 0.134, 0.013, 0.369, 0.047, 0.07, 0.021)
+      oval(white, i * 0.134 - 0.016, 0.046, 0.39, 0.021, 0.022, 0.009, 6)
+    }
+  })
+  paint(head, ({ loft, oval, rod, jewel }) => {
+    loft(
+      skin,
+      [
+        [-0.325, 0.135, 0.17, 0, 0.03],
+        [-0.23, 0.292, 0.285, 0, 0.04],
+        [-0.105, 0.365, 0.343, 0, 0.018],
+        [0.109, 0.361, 0.336],
+        [0.26, 0.295, 0.25],
+        [0.33, 0.16, 0.17],
+      ],
+      12,
+    )
+    oval(shadow, 0, 0.086, -0.073, 0.393, mage ? 0.23 : 0.328, mage ? 0.281 : 0.35, 12)
+    for (const i of sides) {
+      if (!rogue || elf) oval(skin, 0.355 * i, -0.041, -0.015, 0.082, 0.103, 0.071)
+      if (elf) {
+        rod(skin, [0.34 * i, -0.064, 0], [0.645 * i, 0.164, -0.102], 0.119, 0.002)
+        rod(0xe18260, [0.367 * i, -0.058, 0.061], [0.575 * i, 0.115, -0.047], 0.064, 0.001)
+        oval(gold, 0.432 * i, -0.082, 0.04, 0.031, 0.048, 0.036)
+        jewel(ice, 0.431 * i, -0.142, 0.052, 0.03, 0.063, 0.029)
+      }
+      oval(0xee886a, i * 0.233, -0.133, 0.263, 0.063, 0.025, 0.018)
+      rod(shadow, [i * 0.045, 0.066, 0.358], [i * 0.234, 0.119, 0.306], 0.028, 0.037)
+      rod(shadow, [i * 0.234, 0.119, 0.306], [i * 0.296, 0.104, 0.25], 0.037, 0.001)
+      if (!dwarf) rod(leather, [0, -0.214, 0.319], [i * 0.072, -0.194, 0.32], 0.009, 0.006, 5)
+      // Tapered layered sideburns and swept fringe.
+      if (!rogue)
+        loft(
+          hair,
+          [
+            [-0.13, 0.009, 0.012, 0.327 * i, 0.165],
+            [0.16, 0.093, 0.12, 0.324 * i, 0.123],
+            [0.29, 0.125, 0.12, 0.23 * i, 0.099],
+          ],
+          7,
+        )
+      if (!rogue) {
+        for (let j = 0; j < 4; j++) {
+          const a = j * 0.54
+          const x = Math.cos(a) * i,
+            z = -Math.sin(a)
+          loft(
+            j % 2 ? shadow : hair,
+            [
+              [elf ? -0.51 : -0.24 + 0.025 * j, 0.007, 0.007, 0.43 * x, z * 0.42],
+              [0.082, 0.104, 0.142, 0.332 * x, z * 0.33],
+              [0.27, 0.125, 0.148, 0.23 * x, z * 0.24],
+            ],
+            7,
+          )
+        }
+      }
+    }
+    if (!rogue) {
+      oval(hair, 0, mage ? 0.193 : 0.246, -0.031, 0.422, mage ? 0.124 : 0.196, 0.39, 11)
+      for (let j = -2; j <= 2; j++) {
+        const x = j * 0.124,
+          z = 0.327 - x * x * 1.6
+        loft(
+          j % 2 ? hair : tip,
+          [
+            [0.094 + Math.abs(j) * 0.032, 0.005, 0.006, x + 0.068, z + 0.044],
+            [mage ? 0.209 : 0.258, 0.13, 0.109, x, z],
+            [mage ? 0.258 : 0.386, 0.134, 0.122, x - 0.082, z - 0.112],
+            [mage ? 0.317 : 0.458 + 0.03 * Math.cos(j), 0.01, 0.012, x - 0.18, z - 0.24],
+          ],
+          7,
+        )
+      }
+    } else {
+      loft(
+        dark,
+        [
+          [-0.306, 0.347, 0.326, 0, -0.081],
+          [0.1, 0.475, 0.436, 0, -0.1],
+          [0.21, 0.474, 0.421, 0, -0.076],
+          [0.39, 0.394, 0.402, 0, -0.056],
+          [0.53, 0.1, 0.132, 0, -0.186],
+          [0.535, 0.021, 0.016, 0, -0.324],
+        ],
+        10,
+      )
+      for (const i of sides) {
+        rod(cloth, [i * 0.334, -0.26, 0.16], [i * 0.326, 0.23, 0.186], 0.098, 0.124)
+        rod(cloth, [i * 0.326, 0.23, 0.186], [0, 0.36, 0.25], 0.125, 0.134)
+        rod(trim, [i * 0.33, 0.163, 0.288], [0, 0.272, 0.375], 0.017)
+      }
+      jewel(gold, 0, 0.28, 0.388, 0.058, 0.096, 0.036)
+      loft(
+        dark,
+        [
+          [-0.334, 0.231, 0.248, 0, 0.087],
+          [-0.178, 0.354, 0.337, 0, 0.06],
+          [-0.134, 0.344, 0.339, 0, 0.061, cloth],
+        ],
+        12,
+      )
+    }
+    oval(
+      dwarf ? 0xeb8053 : skin,
+      0,
+      -0.127,
+      0.356,
+      dwarf ? 0.105 : 0.041,
+      dwarf ? 0.079 : 0.045,
+      dwarf ? 0.093 : 0.042,
+    )
+    if (dwarf) {
+      loft(
+        shadow,
+        [
+          [-0.64, 0.06, 0.052, 0, 0.384],
+          [-0.411, 0.318, 0.208, 0, 0.261],
+          [-0.141, 0.387, 0.2, 0, 0.124],
+        ],
+        9,
+      )
+      for (let j = -2; j <= 2; j++) {
+        const z = 0.412 - 0.03 * j * j,
+          x = j * 0.135
+        loft(
+          j % 2 ? tip : hair,
+          [
+            [-0.685 + 0.055 * Math.abs(j), 0.006, 0.006, x * 0.72, z + 0.05],
+            [-0.486, 0.091, 0.088, x * 0.81, z],
+            [-0.295, 0.131, 0.118, x, z],
+            [-0.157, 0.112, 0.094, x, 0.283 - 0.022 * j * j],
+          ],
+          7,
+        )
+        if (j % 2) rod(gold, [x * 0.79, -0.528, z], [x * 0.86, -0.459, z], 0.085, 0.102)
+      }
+      for (const i of sides) {
+        rod(tip, [i * 0.028, -0.203, 0.387], [i * 0.224, -0.25, 0.354], 0.075, 0.094)
+        rod(tip, [i * 0.224, -0.25, 0.354], [i * 0.397, -0.163, 0.23], 0.094, 0.002)
+      }
+    }
+    if (mage) {
+      loft(
+        cloth,
+        [
+          [0.19, 0.67, 0.59],
+          [0.254, 0.684, 0.601, 0, 0, gold],
+          [0.328, 0.43, 0.392],
+          [0.41, 0.4, 0.358, 0, 0, leather],
+          [0.438, 0.38, 0.35, 0, 0, gold],
+          [0.711, 0.231, 0.225, -0.021, -0.11],
+          [0.82, 0.149, 0.12, 0.133, -0.183],
+          [0.681, 0.018, 0.02, 0.428, -0.172],
+        ],
+        12,
+      )
+      jewel(shine, 0, 0.346, 0.414, 0.111, 0.166, 0.049)
+      jewel(gem, 0, 0.346, 0.469, 0.067, 0.102, 0.034)
+      oval(gold, 0.419, 0.672, -0.171, 0.054, 0.072, 0.054)
+    }
+  })
+  paint(body, ({ loft, oval, rod, jewel }) => {
+    loft(dark, [
+      [-0.121, 0.31, 0.217],
+      [0.165, 0.234, 0.165],
+      [0.441, 0.345, 0.21],
+      [0.575, 0.28, 0.203],
+      [0.654, 0.146, 0.13],
+    ])
+    loft(
+      plate,
+      [
+        [0.193, 0.25, 0.176],
+        [0.314, 0.311, 0.216],
+        [0.504, 0.364, 0.24],
+        [0.577, 0.295, 0.214],
+      ],
+      9,
+      0,
+    )
+    loft(cloth, [
+      [mage ? -0.581 : -0.185, mage ? 0.429 : 0.362, mage ? 0.32 : 0.257],
+      [mage ? -0.527 : -0.13, mage ? 0.417 : 0.35, mage ? 0.309 : 0.243, 0, 0, trim],
+      [0.123, 0.266, 0.192],
+    ])
+    for (const i of sides) {
+      rod(trim, [0, 0.28, 0.236], [i * 0.296, 0.488, 0.128], 0.026)
+      rod(bronze, [i * 0.036, 0.018, 0.202], [i * 0.175, 0.013, 0.16], 0.022)
+    }
+    jewel(gold, 0, 0.39, 0.247, 0.084, 0.143, 0.031)
+    jewel(cloth, 0, 0.398, 0.283, 0.049, 0.093, 0.026)
+    loft(leather, [
+      [0.041, 0.304, 0.215],
+      [0.071, 0.304, 0.215, 0, 0, bronze],
+      [0.17, 0.282, 0.198],
+      [0.19, 0.28, 0.198, 0, 0, bronze],
+    ])
+    jewel(gold, 0, 0.116, 0.216, 0.119, 0.107, 0.035)
+    jewel(coal, 0, 0.116, 0.252, 0.069, 0.061, 0.016)
+    if (mage) {
+      for (const i of sides) {
+        rod(gold, [i * 0.062, -0.57, 0.304], [i * 0.047, 0.019, 0.212], 0.009)
+        jewel(shine, 0.18 * i, -0.41, 0.264, 0.039, 0.079, 0.014)
+      }
+      jewel(shine, 0, -0.35, 0.298, 0.045, 0.099, 0.022)
+    }
+    oval(leather, 0.273, 0.046, 0.09, 0.104, 0.115, 0.118)
+    oval(gold, 0.277, 0.057, 0.206, 0.026, 0.026, 0.018)
+    loft(cloth, [
+      [0.484, 0.286, 0.24, 0, 0.052],
+      [0.565, 0.374, 0.28, 0, 0.039],
+      [0.644, 0.337, 0.256, 0, 0.024, pale],
+      [0.685, 0.303, 0.262],
+    ])
+    oval(gold, -0.226, 0.55, 0.238, 0.082, 0.083, 0.035)
+    jewel(ice, -0.226, 0.551, 0.281, 0.044, 0.059, 0.022)
+  })
+  paint(part(body, 'cape', 0, 0.566, -0.13), ({ tri, jewel }) => {
+    const row = (t, j) => [
+      j * (0.067 + t * 0.051),
+      -t * (mage ? 1.19 : 1.04) + Math.abs(j) * 0.018 * t,
+      -0.13 - 0.306 * t * t - 0.046 * (j % 2 === 0 ? 0 : 1) + j * j * 0.008,
+    ]
+    for (let j = -4; j < 4; j++) {
+      const l = [j * 0.054, 0.008, 0.092],
+        r = [(j + 1) * 0.054, 0.008, 0.092]
+      tri(l, r, row(0, j), dark)
+      tri(row(0, j), r, row(0, j + 1), dark)
+    }
+    for (let k = 0; k < 4; k++) {
+      const y = [0, 0.48, 0.903, 0.96, 1]
+      for (let j = -4; j < 4; j++) {
+        const a = row(y[k], j),
+          b = row(y[k], j + 1),
+          c = row(y[k + 1], j + 1),
+          d = row(y[k + 1], j)
+        const col = k === 2 || j === -4 || j === 3 ? trim : j % 2 === 0 ? cloth : mix(cloth, dark, 0.31)
+        tri(a, b, c, col)
+        tri(a, c, d, col)
+      }
+    }
+    // Sew the crest into the folds, just above the woven surface.
+    function badge(col, w, h, depth) {
+      function p(x, y) {
+        const t = -y / (mage ? 1.19 : 1.04)
+        return [x, y, -0.185 - 0.306 * t * t - depth]
+      }
+      const top = p(0, -0.47 + h),
+        bottom = p(0, -0.47 - h),
+        center = p(0, -0.47)
+      for (const i of sides) {
+        const edge = p(w * i, -0.47)
+        tri(center, edge, top, col)
+        tri(center, bottom, edge, col)
+      }
+    }
+    badge(trim, 0.172, 0.34, 0.018)
+    badge(dark, 0.123, 0.241, 0.042)
+    badge(shine, 0.054, 0.126, 0.06)
+  })
+  for (const i of sides) {
+    const leg = part(body, 'leg' + i, 0.159 * i, 0, 0)
+    paint(leg, ({ loft, oval, rod, jewel }) => {
+      loft(navy, [
+        [-0.596, 0.102],
+        [-0.317, 0.115],
+        [-0.06, 0.096],
+        [0.05, 0.091],
+      ])
+      loft(mage ? cloth : leather, [
+        [-0.759, 0.147, 0.219, 0, 0.061],
+        [-0.697, 0.147, 0.228, 0, 0.065, coal],
+        [-0.624, 0.14, 0.212, 0, 0.061, leather],
+        [-0.555, 0.113, 0.126],
+        [-0.352, 0.135, 0.137],
+        [-0.308, 0.159, 0.149, 0, 0, mage ? cloth : trim],
+      ])
+      if (!mage)
+        loft(plate, [
+          [-0.58, 0.119, 0.115, 0, 0.021],
+          [-0.428, 0.156, 0.148, 0, 0.031],
+          [-0.378, 0.129, 0.143, 0, 0.033],
+        ])
+      if (!mage) {
+        oval(trim, 0, -0.399, 0.175, 0.038, 0.045, 0.02)
+        rod(bronze, [-0.09, -0.595, 0.189], [0.09, -0.595, 0.189], 0.021)
+        jewel(trim, 0, -0.597, 0.207, 0.04, 0.031, 0.011)
+      }
+    })
+    const arm = part(body, 'arm' + i, 0.382 * i, 0.496, 0)
+    paint(arm, ({ loft, oval, rod, jewel }) => {
+      rod(dark, [0, 0, 0], [i * 0.079, -0.34, 0.018], 0.135, 0.098)
+      rod(leather, [i * 0.079, -0.34, 0.018], [i * 0.124, -0.562, 0.155], 0.096, 0.09)
+      rod(plate, [i * 0.079, -0.299, 0.021], [i * 0.124, -0.533, 0.134], 0.144, 0.103)
+      rod(trim, [i * 0.079, -0.311, 0.018], [i * 0.089, -0.354, 0.04], 0.15, 0.146)
+      rod(trim, [i * 0.124, -0.534, 0.134], [i * 0.125, -0.567, 0.155], 0.111, 0.108)
+      oval(coal, i * 0.124, -0.628, 0.186, 0.121, 0.133, 0.123)
+      oval(leather, i * 0.045, -0.608, 0.243, 0.058, 0.065, 0.063)
+      const w = mage || rogue ? 0.176 : 0.223
+      loft(
+        plate,
+        [
+          [-0.157, w * 0.94, w, 0, 0],
+          [-0.113, w * 1.06, w, 0, 0, bronze],
+          [-0.061, w * 1.07, w * 1.02, 0, 0, trim],
+          [0.09, w * 0.91, w * 0.94],
+          [0.164, w * 0.54, w * 0.63],
+          [0.18, w * 0.42, w * 0.48, 0, 0, trim],
+        ],
+        9,
+        0,
+      )
+      for (const j of sides) oval(trim, j * 0.106, 0.015, w * 0.759, 0.024, 0.024, 0.024, 6)
+      jewel(gold, 0, 0.021, w, 0.081, 0.099, 0.042)
+      jewel(cloth, 0, 0.021, w + 0.046, 0.049, 0.064, 0.023)
+    })
+    if (i === 1 && !rogue) continue
+    const weapon = part(arm, 'weapon' + i, i * 0.124, -0.628, 0.19)
+    weapon.rotation.set(
+      mage ? 0.12 : rogue ? 0.66 : 0.51,
+      -0.28,
+      mage ? 0.327 : -i * (rogue ? 2.16 : 0.91),
+      'ZXY',
+    )
+    paint(weapon, ({ loft, rod, oval, jewel, tri }) => {
+      rod(leather, [0, mage ? -0.568 : -0.226, 0], [0, mage ? 1.081 : 0.222, 0], 0.044)
+      for (const h of [mage ? -0.547 : -0.227, mage ? 0.94 : 0.18]) oval(gold, 0, h, 0, 0.069, 0.074, 0.069)
+      if (mage) {
+        loft(bronze, [
+          [0.961, 0.067],
+          [1.14, 0.11],
+          [1.21, 0.163, 0.163, 0, 0, gold],
+        ])
+        for (const j of sides) {
+          rod(gold, [0, 1.161, 0], [j * 0.222, 1.341, 0], 0.067, 0.041)
+          rod(shine, [j * 0.222, 1.341, 0], [j * 0.19, 1.565, 0], 0.041, 0.003)
+        }
+        loft(
+          ice,
+          [
+            [1.203, 0.004],
+            [1.407, 0.145, 0.145, 0, 0, gem],
+            [1.691, 0.004],
+          ],
+          6,
+        )
+      } else {
+        for (const j of sides) {
+          rod(gold, [0, 0.192, 0], [j * 0.226, 0.24, 0], 0.078, 0.041)
+          rod(shine, [j * 0.226, 0.24, 0], [j * 0.261, 0.322, 0], 0.043, 0.004)
+          const axis = [0, 0.209, j * 0.058],
+            high = [0, rogue ? 0.623 : 1.164, j * 0.047],
+            p = [0, rogue ? 0.795 : 1.437, 0]
+          for (const k of sides) {
+            const left = [k * (rogue ? 0.064 : 0.098), 0.265, 0],
+              right = [k * (rogue ? 0.075 : 0.125), rogue ? 0.586 : 1.106, 0]
+            const tint = k === j ? white : light
+            tri(left, right, axis, tint)
+            tri(axis, right, high, tint)
+            tri(right, high, p, tint)
+          }
+          jewel(gold, 0, 0.252, j * 0.065, 0.114, 0.166, j * 0.032)
+          jewel(gem, 0, 0.252, j * 0.104, 0.072, 0.091, j * 0.024)
+          if (!rogue) jewel(steel, 0, 0.62, j * 0.06, 0.047, 0.253, j * 0.01)
+        }
+      }
+    })
+  }
+}
+function creature(root, type) {
+  const marmot = type === 0,
+    boar = type === 1,
+    wolf = type === 2,
+    goblin = type === 3,
+    golem = type === 4
+  const fur = [0xa75a32, 0xc3d0db, 0x326597, 0x6ab07d, 0x5ca7d2][type]
+  const belly = [0xffd69a, 0xfff6e8, 0xdaffff, 0xa6d789, 0x94ecff][type]
+  const shade = mix(fur, navy, 0.53)
+  const four = boar || wolf
+  const base = [0.435, 0.701, 0.758, 0.682, 1.04][type]
+  const body = part(root, 'body', 0, base, 0)
+  const head = part(
+    body,
+    'head',
+    0,
+    ...[
+      [0.327, 0.158],
+      [0.064, 0.535],
+      [0.363, 0.549],
+      [0.622, 0.089],
+      [0.993, 0.152],
+    ][type],
+  )
+  paint(body, ({ loft, rod, oval, jewel }) => {
+    if (golem) {
+      loft(
+        shade,
+        [
+          [-0.282, 0.31],
+          [0.187, 0.457],
+          [0.701, 0.814],
+          [1.003, 0.397],
+        ],
+        6,
+      )
+      jewel(ice, 0, 0.49, 0.617, 0.426, 0.472, 0.154)
+      jewel(navy, 0, 0.491, 0.783, 0.246, 0.297, 0.081)
+      jewel(white, 0, 0.492, 0.871, 0.122, 0.218, 0.048)
+      for (let j = -2; j <= 2; j++)
+        rod(
+          j % 2 ? ice : gem,
+          [j * 0.24, 0.678, -0.23],
+          [j * 0.414, 1.507 - j * j * 0.1, -0.614],
+          0.226,
+          0.009,
+          5,
+        )
+    } else if (goblin) {
+      loft(0x5e4479, [
+        [-0.237, 0.36],
+        [0.14, 0.322],
+        [0.341, 0.224],
+        [0.438, 0.325],
+      ])
+      rod(leather, [0, -0.091, 0], [0, 0.031, 0], 0.367, 0.351, 10)
+      jewel(gold, 0, -0.026, 0.367, 0.102, 0.107, 0.041)
+      rod(red, [0, 0.262, 0], [0, 0.412, 0], 0.409, 0.346)
+      rod(red, [0.241, 0.322, -0.235], [0.487, -0.087, -0.416], 0.089, 0.091)
+    } else {
+      oval(fur, 0, 0, 0, boar ? 0.509 : 0.358, boar ? 0.493 : 0.397, four ? 0.684 : 0.344)
+      oval(belly, 0, -0.057, four ? 0.217 : 0.141, boar ? 0.422 : 0.296, 0.312, four ? 0.482 : 0.253)
+      rod(
+        fur,
+        [0, 0.015, four ? -0.461 : -0.214],
+        [0, wolf ? 0.412 : 0.178, wolf ? -1.132 : boar ? -0.832 : -0.631],
+        0.131,
+        wolf ? 0.208 : boar ? 0.033 : 0.106,
+      )
+      if (wolf) rod(white, [0, 0.412, -1.132], [0, 0.86, -1.281], 0.208, 0.006)
+      if (four)
+        for (let j = 0; j < 6; j++) {
+          rod(
+            wolf ? ice : shade,
+            [0, 0.308, 0.409 - j * 0.148],
+            [0, 0.812 - j * 0.048, 0.253 - j * 0.148],
+            0.142,
+            0.003,
+            5,
+          )
+        }
+    }
+  })
+  paint(head, ({ loft, oval, rod, jewel }) => {
+    const w = wolf ? 0.319 : goblin ? 0.428 : 0.377
+    if (golem) {
+      loft(
+        navy,
+        [
+          [-0.269, 0.272],
+          [0.088, 0.387],
+          [0.364, 0.247],
+        ],
+        7,
+      )
+      loft(
+        fur,
+        [
+          [0.064, 0.456],
+          [0.347, 0.383],
+          [0.578, 0.148],
+        ],
+        7,
+      )
+      for (const i of sides) {
+        rod(ice, [i * 0.037, -0.034, 0.368], [i * 0.236, 0.012, 0.29], 0.047, 0.063)
+        rod(ice, [i * 0.29, 0.196, 0], [i * 0.537, 0.737, -0.1], 0.154, 0.001)
+      }
+      return
+    }
+    oval(fur, 0, 0, 0, w, 0.333, 0.349)
+    for (const i of sides) {
+      const x = w * 0.422 * i
+      if (marmot) {
+        oval(fur, 0.294 * i, 0.229, 0, 0.088, 0.106, 0.064)
+        oval(strap, 0.294 * i, 0.229, 0.032, 0.055, 0.071, 0.044)
+      } else if (goblin) {
+        rod(fur, [i * 0.314, 0, 0], [i * 0.807, 0.245, -0.142], 0.165, 0.004)
+        rod(belly, [i * 0.377, 0.005, 0.083], [i * 0.69, 0.193, -0.06], 0.098, 0.004)
+        oval(gold, i * 0.493, -0.086, 0, 0.041, 0.067, 0.041)
+      } else {
+        rod(fur, [i * 0.194, 0.188, -0.061], [i * 0.371, 0.551, -0.156], 0.163, 0.006)
+        rod(wolf ? gem : 0xe98799, [i * 0.224, 0.212, 0.04], [i * 0.345, 0.491, -0.093], 0.098, 0.002)
+        if (wolf) rod(light, [i * 0.208, 0.066, 0.032], [i * 0.511, -0.158, -0.257], 0.226, 0.005)
+      }
+      oval(black, x, 0.035, 0.291, 0.081, 0.099, 0.063)
+      oval(marmot ? white : wolf ? ice : shine, x, 0.031, 0.308, 0.072, 0.077, 0.068)
+      oval(black, x * 0.93, 0.031, 0.355, 0.043, 0.062, 0.032)
+      oval(white, x * 0.93 - 0.012, 0.048, 0.383, 0.017, 0.022, 0.009, 5)
+      if (!marmot) rod(shade, [i * 0.058, 0.103, 0.341], [i * 0.291, 0.164, 0.238], 0.041, 0.055)
+      if (boar || goblin)
+        rod(
+          white,
+          [i * 0.183, -0.214, 0.293],
+          [i * (boar ? 0.283 : 0.166), boar ? 0.054 : -0.091, 0.461],
+          boar ? 0.077 : 0.042,
+          0.003,
+        )
+    }
+    if (marmot) {
+      for (const i of sides) {
+        rod(white, [i * 0.046, -0.159, 0.363], [i * 0.046, -0.262, 0.353], 0.048, 0.038, 4)
+        rod(belly, [i * 0.021, -0.11, 0.34], [i * 0.229, -0.173, 0.312], 0.082, 0.071)
+        rod(belly, [i * 0.229, -0.173, 0.312], [i * 0.409, -0.034, 0.29], 0.071, 0.001)
+      }
+      oval(black, 0, -0.071, 0.406, 0.077, 0.054, 0.044)
+    } else if (boar) {
+      rod(0xe89594, [0, -0.123, 0.242], [0, -0.118, 0.488], 0.157, 0.151, 9)
+      for (const i of sides) oval(coal, 0.062 * i, -0.126, 0.487, 0.034, 0.051, 0.011)
+    } else if (wolf) {
+      rod(white, [0, -0.112, 0.244], [0, -0.129, 0.543], 0.153, 0.093)
+      oval(black, 0, -0.068, 0.517, 0.089, 0.073, 0.064)
+      jewel(ice, 0, 0.203, 0.302, 0.073, 0.12, 0.064)
+    } else {
+      rod(fur, [0, 0.022, 0.291], [0, -0.111, 0.487], 0.109, 0.064)
+      rod(navy, [-0.17, -0.16, 0.306], [0.17, -0.16, 0.306], 0.013)
+      loft(0x674699, [
+        [0.154, 0.446, 0.357],
+        [0.25, 0.472, 0.411, 0, 0, white],
+        [0.395, 0.348, 0.283],
+        [0.542, 0.137, 0.142, 0.159, -0.137],
+        [0.421, 0.028, 0.021, 0.432, -0.143],
+      ])
+      oval(white, 0.432, 0.421, -0.143, 0.106, 0.107, 0.104)
+    }
+  })
+  for (const i of sides) {
+    const leg = part(body, 'leg' + i, i * (golem ? 0.27 : 0.211), 0, four ? -0.374 : 0)
+    const arm = part(
+      body,
+      'arm' + i,
+      i * (golem ? 0.738 : four ? 0.211 : 0.313),
+      four ? 0 : goblin ? 0.281 : golem ? 0.654 : 0.109,
+      four ? 0.377 : 0.053,
+    )
+    for (const limb of [leg, arm])
+      paint(limb, ({ rod, oval }) => {
+        const hand = limb === arm && !four
+        const w = golem ? (hand ? 0.321 : 0.25) : boar ? 0.162 : 0.112
+        const y = hand ? (golem ? -1.084 : goblin ? -0.55 : -0.32) : -base
+        const x = hand ? i * (golem ? 0.352 : 0.093) : 0,
+          z = hand ? 0.222 : 0.079
+        rod(goblin ? leather : fur, [0, 0.027, 0], [x, y + 0.091, z], w * 1.23, w * 0.737)
+        oval(
+          golem ? gem : goblin && hand ? fur : shade,
+          x,
+          y + w * 0.733,
+          z + 0.02,
+          w * 1.138,
+          w * 0.733,
+          w * 1.351,
+        )
+        if (golem) {
+          rod(ice, [x * 0.491, y * 0.491, z * 0.491], [x * 0.614, y * 0.614, z * 0.614], w * 1.066, w * 1.19)
+          oval(fur, x, y + 0.237, z, w * 1.209, 0.24, w * 1.208, 6)
+          if (hand) rod(ice, [0, 0, 0], [i * 0.328, 0.501, -0.105], 0.333, 0.006)
+        }
+        if (goblin && hand && i < 0) {
+          rod(leather, [x, y - 0.151, z], [x - 0.34, y + 0.584, z + 0.25], 0.045, 0.066)
+          rod(ice, [x - 0.214, y + 0.313, z + 0.172], [x - 0.416, y + 0.692, z + 0.316], 0.109, 0.184)
+        }
+      })
+  }
+}
+
+// Mesh data stays shared across clones. Release the catalogue on renderer shutdown.
+export function disposeModels() {
+  for (const group of cache.values()) group.traverse((node) => node.geometry?.dispose())
+  cache.clear()
+  mat.dispose()
+}
+export function model(e) {
+  const key = e.kind === 'mob' ? 'm' + e.type : [e.race, e.job, e.color].join('/')
+  if (!cache.has(key)) {
+    const template = new T.Group()
+    if (e.kind === 'mob') creature(template, e.type)
+    else hero(template, e)
+    template.userData.height = new T.Box3().setFromObject(template, true).max.y
+    cache.set(key, template)
+  }
+  const group = cache.get(key).clone()
+  const bones = {}
+  group.traverse((o) => {
+    if (o.name) bones[o.name] = o
+  })
+  group.userData.rig = { bones, base: bones.body.position.y, phase: 0, age: 0, previous: '', swing: 0 }
+  return group
+}
+
+export function animate(group, e, t, dt) {
+  const { rig: r } = group.userData
+  const { bones: b, base } = r
+  const anim = e.anim || 'idle'
+  if (anim !== r.previous) {
+    r.age = 0
+    r.previous = anim
+  }
+  r.age += dt
+  const mob = e.kind === 'mob',
+    four = mob && (e.type === 1 || e.type === 2)
+  const walk = anim === 'walk',
+    strafe = anim === 'strafe',
+    run = anim === 'run' || strafe
+  const air = anim === 'jump' || anim === 'fall',
+    dead = anim === 'dead',
+    hurt = anim === 'hurt'
+  const cast = anim === 'cast',
+    attack = anim === 'attack'
+  const strength = Math.sin(pi * Math.min(1, r.age / (cast ? 0.75 : 0.46)))
+  const hit = attack ? strength : 0,
+    spell = cast ? 0.54 + strength * 0.46 : 0
+  const pulse = Math.sin(t * 2.7),
+    ease = 1 - Math.exp(-dt * (dead ? 6 : 15))
+  r.phase += dt * (run ? 12 : walk ? 7 : 2)
+  r.swing += ((run ? 0.71 : walk ? 0.371 : 0) - r.swing) * ease
+  const stride = r.swing * Math.sin(r.phase),
+    bounce = r.swing * Math.abs(Math.cos(r.phase))
+  const windup = attack ? Math.sin(2 * pi * Math.min(1, r.age / 0.46)) : 0
+  const whirl = !mob && attack && e.job === 0 && e.skill === 2
+  const twist = whirl
+    ? 2 * pi * Math.min(1, r.age / 0.37)
+    : attack && !mob
+      ? 0.98 * hit - 0.45 * windup
+      : stride * 0.117
+  const blend = (obj, key, value) => {
+    obj[key] += (value - obj[key]) * ease
+  }
+  blend(b.body.position, 'y', dead ? 0.244 : base + 0.008 * pulse + 0.076 * bounce - 0.151 * stride * stride)
+  blend(b.body.rotation, 'x', dead ? -1.48 : hurt ? -0.39 : hit * 0.285 + r.swing * 0.197)
+  blend(b.body.rotation, 'z', dead ? 0.267 : strafe ? -0.157 : stride * 0.061)
+  if (!whirl && b.body.rotation.y > pi) b.body.rotation.y -= pi * 2
+  blend(b.body.rotation, 'y', twist)
+  if (b.eyes) {
+    const blink = Math.abs(((t + group.id * 0.113) % 4.21) - 2.105)
+    b.eyes.scale.y = dead ? 0.073 : Math.min(1, 0.073 + blink * 13)
+  }
+  blend(b.head.rotation, 'x', pulse * 0.036 - stride * 0.083 + (air ? 0.112 : 0) + (four ? hit * 0.343 : 0))
+  blend(b.head.rotation, 'y', Math.sin(t * 1.57) * 0.091 - (mob ? 0 : hit * 0.76))
+  if (b.cape) blend(b.cape.rotation, 'x', 0.06 + pulse * 0.044 + r.swing * 0.567 + (air ? 0.483 : 0))
+  for (const i of sides) {
+    const arm = b['arm' + i].rotation,
+      leg = b['leg' + i].rotation
+    blend(leg, 'x', air ? 0.521 * i : strafe ? 0 : stride * i * (!mob && e.job === 1 ? 0.58 : 1))
+    blend(leg, 'z', strafe ? i * (0.255 + stride * 0.286) : i * 0.075)
+    const action = four
+      ? -0.42 * hit
+      : spell * (i < 0 ? -2.36 : -1.16) -
+        hit * (i < 0 ? 1.526 : e.job === 2 ? 0.891 : 0.277) -
+        (i < 0 ? windup * 0.49 : 0)
+    blend(arm, 'x', -stride * i * (four ? 1 : 0.711) + action + pulse * 0.038 - (air ? 0.513 : 0))
+    blend(
+      arm,
+      'z',
+      four ? 0 : i * (0.071 + (air ? 0.812 : 0) + (dead ? 0.344 : 0) + spell * 0.322 + hit * 0.209),
+    )
+    blend(arm, 'y', i * (hit * 0.47 + spell * 0.433))
+    const weapon = b['weapon' + i]
+    if (weapon) {
+      const mage = e.job === 1,
+        rogue = e.job === 2
+      const grip = mage ? 0.12 : rogue ? 0.66 : 0.51
+      blend(
+        weapon.rotation,
+        'x',
+        grip + hit * (rogue ? 0.79 : 1.54) + spell * 1.85 + stride * i * 0.65 - windup * 0.472,
+      )
+      blend(weapon.rotation, 'y', -0.28 + hit * i * 0.8)
+      blend(weapon.rotation, 'z', mage ? 0.327 : -i * (rogue ? 2.16 - hit * 1.29 : 0.91 - hit * 0.83))
+    }
+  }
+}

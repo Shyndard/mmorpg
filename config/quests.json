@@ -1,0 +1,9 @@
+[
+  {"name":"Réveil en fanfare","goal":"Vaincre deux marmottes sur la route du nord.","event":"kill","key":0,"count":2,"npc":"n3","gold":12,"xp":30},
+  {"name":"Luge de secours","goal":"Tailler deux planches chez Borin pour réparer la luge du facteur.","event":"craft","key":"plank","count":2,"npc":"n1","gold":14,"xp":35},
+  {"name":"Chaud devant","goal":"Cuire un pain du refuge à l’auberge avec du blé de l’est.","event":"craft","key":"bread","count":1,"npc":"n0","gold":10,"xp":25},
+  {"name":"La sieste du siècle","goal":"Vaincre Dame Ronflette au nord-est du village, près du premier bosquet.","requires":0,"event":"boss","key":0,"count":1,"npc":"n3","gold":32,"xp":70},
+  {"name":"Course sur glace","goal":"Fabriquer une luge à défenses avec deux planches et une défense de sanglier.","requires":1,"event":"craft","key":"sled","count":1,"npc":"n1","gold":30,"xp":50},
+  {"name":"Le petit déjeuner d’Ilwen","goal":"Préparer une tourte des cimes avec les céréales des deux champs.","requires":2,"event":"craft","key":"pie","count":1,"npc":"n2","gold":25,"xp":55},
+  {"name":"Le dernier écho","goal":"Abattre le Colosse des Échos au fond de la mine, loin au nord.","requires":3,"event":"boss","key":4,"count":1,"npc":"n2","gold":120,"xp":160}
+]

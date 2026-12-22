@@ -1,0 +1,129 @@
+[
+  [
+    {
+      "name": "Frappe brutale",
+      "description": "Une frappe puissante à l’épée.",
+      "cost": 15,
+      "damage": 26,
+      "range": 3.6,
+      "cd": 2.4,
+      "cast": 0
+    },
+    {
+      "name": "Charge",
+      "description": "Fonce sur l’ennemi et frappe au contact.",
+      "cost": 0,
+      "damage": 18,
+      "range": 20,
+      "cd": 7,
+      "cast": 0,
+      "chargeSpeed": 44,
+      "gain": 18
+    },
+    {
+      "name": "Tourbillon",
+      "description": "Balaye tous les ennemis à moins de 5 m.",
+      "cost": 30,
+      "damage": 33,
+      "range": 5,
+      "cd": 6,
+      "cast": 0,
+      "area": true
+    },
+    {
+      "name": "Verdict du nord",
+      "description": "Frappe et rend 50 PV à l’impact.",
+      "cost": 40,
+      "damage": 68,
+      "range": 4,
+      "cd": 14,
+      "cast": 0,
+      "heal": 50
+    }
+  ],
+  [
+    {
+      "name": "Projectile incandescent",
+      "description": "Lance une boule de feu à distance.",
+      "cost": 14,
+      "damage": 32,
+      "range": 27,
+      "cd": 1.8,
+      "cast": 0.65
+    },
+    {
+      "name": "Éclat de givre",
+      "description": "Blesse la cible et la ralentit de 55 % pendant 4 s.",
+      "cost": 20,
+      "damage": 23,
+      "range": 25,
+      "cd": 5,
+      "cast": 0.35,
+      "slow": 0.55,
+      "duration": 4
+    },
+    {
+      "name": "Onde glaciale",
+      "description": "Gèle l’air dans un rayon de 9 m.",
+      "cost": 35,
+      "damage": 39,
+      "range": 9,
+      "cd": 8,
+      "cast": 0.55,
+      "area": true
+    },
+    {
+      "name": "Comète boréale",
+      "description": "Inflige de lourds dégâts et ralentit de 80 % pendant 5 s.",
+      "cost": 45,
+      "damage": 95,
+      "range": 29,
+      "cd": 12,
+      "cast": 1,
+      "slow": 0.8,
+      "duration": 5
+    }
+  ],
+  [
+    {
+      "name": "Entaille rapide",
+      "description": "Porte une estocade éclair.",
+      "cost": 14,
+      "damage": 17,
+      "range": 3.4,
+      "cd": 0.95,
+      "cast": 0
+    },
+    {
+      "name": "Coup sournois",
+      "description": "Plante les deux lames dans la cible.",
+      "cost": 35,
+      "damage": 44,
+      "range": 3.1,
+      "cd": 5,
+      "cast": 0
+    },
+    {
+      "name": "Sprint",
+      "description": "Augmente la vitesse de 75 % pendant 5 s.",
+      "cost": 16,
+      "damage": 0,
+      "range": 0,
+      "cd": 11,
+      "cast": 0,
+      "sprint": 1.75,
+      "duration": 5
+    },
+    {
+      "name": "Danse des ombres",
+      "description": "Frappe les ennemis proches et récupère 15 points d’énergie par cible.",
+      "cost": 45,
+      "damage": 62,
+      "range": 6,
+      "cd": 10,
+      "cast": 0,
+      "area": true,
+      "refund": 15
+    }
+  ]
+]

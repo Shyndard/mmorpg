@@ -1,0 +1,5 @@
+[
+  {"name":"Guerrier","resource":"Rage","hp":165,"maxResource":100,"regen":2,"damage":12,"range":3.3,"period":1.25,"onAttack":12,"onHurt":5},
+  {"name":"Mage","resource":"Mana","hp":110,"maxResource":120,"regen":7,"damage":9,"range":23,"period":1.65},
+  {"name":"Voleur","resource":"Énergie","hp":135,"maxResource":100,"regen":13,"damage":8,"range":3.1,"period":0.8}
+]
