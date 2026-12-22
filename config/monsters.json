@@ -111,5 +111,11 @@
     "gold": 6,
     "bonusChance": 0.28,
     "aquatic": true
+  },
+  {
+    "name": "Poulpe impérial", "level": 4, "hp": 164, "damage": 17,
+    "range": 3.8, "period": 2.3, "speed": 3.4, "aggro": 8, "wander": 4,
+    "windup": 0.7, "dodgeTime": 0.65, "xp": 95, "loot": "pearl",
+    "gold": 14, "bonusChance": 0.8, "aquatic": true
   }
 ]

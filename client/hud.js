@@ -1,9 +1,11 @@
 import { icon, icons } from './icons.js'
+import game from '../config/game.json' with { type: 'json' }
+import social from '../config/social.json' with { type: 'json' }
 import economy from '../config/economy.json' with { type: 'json' }
 import { items } from '../shared/items.js'
 import zones from '../config/zones.json' with { type: 'json' }
 import { unlocked, killXp, dangerTier } from '../shared/rules.js'
-import { trees, zone, river } from '../shared/world.js'
+import { trees, zone, river, inTown, cityRadius } from '../shared/world.js'
 import world from '../config/world.json' with { type: 'json' }
 import classes from '../config/classes.json' with { type: 'json' }
 import skills from '../config/skills.json' with { type: 'json' }
@@ -25,6 +27,7 @@ export function line(text, name, channel) {
 }
 const timers = {}
 export function toast(text, id = 'alert', duration = 1700) {
+  if (id === 'notice') $(id).classList.toggle('zoneName', text === $('location').textContent)
   $(id).textContent = text
   clearTimeout(timers[id])
   timers[id] = setTimeout(() => ($(id).textContent = ''), duration)
@@ -41,13 +44,16 @@ export function initHUD(p, use, consume) {
     'Bienvenue à Fort-Givre ! Contournez la fontaine puis suivez la route du nord pour trouver les marmottes.',
   )
   line('V pour tourner la vue · E pour interagir · J pour les quêtes · Tab pour cibler')
-  line('Les ateliers sont des meubles : établi, four, ponton et enclume. M pour les métiers.')
+  line('M pour les métiers · L pour la collection de poissons')
+  line('P pour le JcJ · Dans le périmètre bleu, la garde poursuit les agresseurs.')
   line('G · Groupe   U · Guilde   C · Carte   K · Équipement   F · Familier   5 · Consommable')
   useSkill = use
   consumeItem = consume
   slotKey = null
   $('pause').innerHTML = icon('menu')
-  $('self').querySelectorAll('.bar')[1].style.setProperty('--bar', ['#d4523f', '#307ac6', '#d7ad31', '#3cb58a'][p.job])
+  $('self')
+    .querySelectorAll('.bar')[1]
+    .style.setProperty('--bar', ['#d4523f', '#307ac6', '#d7ad31', '#3cb58a'][p.job])
 }
 function slots(p, learned, consumable) {
   const key = learned.join(',') + '|' + (consumable || '')
@@ -112,11 +118,13 @@ function slots(p, learned, consumable) {
 function skillReady(p, target, spec) {
   if (spec.area || spec.sprint) return true
   if (spec.restore && (!spec.damage || target?.kind === 'player')) return true
-  if (!target?.hp || target.kind !== 'mob') return false
+  if (!target?.hp || (target.kind !== 'mob' && p.auto !== target.id)) return false
   return Math.hypot(p.x - target.x, p.z - target.z) <= spec.range + 0.4
 }
-export function updateHUD(p, target, profile) {
+export function updateHUD(p, target, profile, allies = []) {
   if (!profile) return
+  $('law').hidden = !p.wanted && !p.protected
+  $('law').textContent = p.wanted ? 'Garde en alerte · ' + p.wanted + ' s' : 'Protection JcJ'
   $('level').textContent = p.level
   const bars = $('self').querySelectorAll('.bar')
   bar(bars[0], p.hp, p.maxHp)
@@ -146,11 +154,24 @@ export function updateHUD(p, target, profile) {
   $('target').hidden = !target
   if (target) {
     const enemy = target.kind === 'mob'
+    const duel = target.kind === 'player' && p.auto === target.id
+    const ally = (p.guild && p.guild === target.guild) || allies.some((a) => a.id === target.id)
+    const guarded = inTown(p.x, p.z) || inTown(target.x, target.z)
+    const button = $('pvp')
+    button.hidden = target.kind !== 'player' || target === p || !target.hp || !!ally
+    button.disabled = target.protected || Math.hypot(p.x - target.x, p.z - target.z) > game.targetDistance
+    button.textContent = duel
+      ? 'P · Cesser le JcJ'
+      : target.protected
+        ? 'Cible protégée'
+        : guarded
+          ? 'P · JcJ · Alerte la garde'
+          : 'P · Attaquer en JcJ'
     $('target').querySelector('strong').textContent =
       (target.boss ? '♛ ' : '') +
       target.name +
       (enemy || target.kind === 'player' ? ' · ' + target.level : '')
-    $('target').querySelector('.bar').hidden = ['node', 'npc','station'].includes(target.kind)
+    $('target').querySelector('.bar').hidden = ['node', 'npc', 'station', 'guard'].includes(target.kind)
     bar($('target').querySelector('.bar'), target.hp, target.maxHp)
     $('range').textContent =
       Math.round(Math.hypot(p.x - target.x, p.z - target.z)) +
@@ -158,14 +179,18 @@ export function updateHUD(p, target, profile) {
       (target.wave
         ? ' · Éloignez-vous !'
         : p.auto === target.id
-          ? ' · Attaque auto'
+          ? duel
+            ? ' · Combat JcJ'
+            : ' · Attaque auto'
           : enemy && p.nextXp
             ? ' · ' + killXp(p.level, target) + ' XP'
             : target.kind === 'node'
               ? ' · Récolter'
-              : target.kind==='station'?' · Atelier':target.kind === 'npc'
-                ? ' · Parler'
-                : '')
+              : target.kind === 'station'
+                ? ' · Atelier'
+                : target.kind === 'npc'
+                  ? ' · Parler'
+                  : '')
   }
 }
 const ctx = $('map').getContext('2d')
@@ -177,7 +202,9 @@ function dot(x, z, r, color) {
 }
 export function map(p, entities, angle, hour, allies) {
   const ring = zones[dangerTier(p.x, p.z)]
-  $('location').textContent = zone(p.x, p.z) + ' · Niv. ' + ring.level
+  $('location').textContent = p.instance
+    ? p.guild + ' · Maison ' + (p.homeIndex + 1)
+    : zone(p.x, p.z) + ' · Niv. ' + ring.level
   $('time').textContent = [Math.floor(hour), Math.floor((hour % 1) * 60)]
     .map((n) => ('0' + n).slice(-2))
     .join(' h ')
@@ -203,8 +230,13 @@ export function map(p, entities, angle, hour, allies) {
     if (Math.abs(x - p.x) < 49 && Math.abs(z - p.z) < 49 && entities.get('f' + i)?.hp !== 0)
       dot(x, z, r * 0.2, '#345e60')
   })
+  ctx.strokeStyle = '#33639e'
+  ctx.lineWidth = 0.9
+  ctx.strokeRect(-cityRadius, -cityRadius, 2 * cityRadius, 2 * cityRadius)
   ctx.fillStyle = '#5e4650'
   for (const [x, z] of world.houses) ctx.fillRect(x - 4, z - 3.5, 8, 7)
+  dot(social.house.door.x, social.house.door.z, 2.4, '#352346')
+  dot(social.house.door.x, social.house.door.z, 1.8, '#feb6ed')
   ctx.fillStyle = '#43495a'
   ctx.fillRect(-24, -262, 48, 64)
   ctx.fillStyle = '#84869d'
@@ -213,7 +245,8 @@ export function map(p, entities, angle, hour, allies) {
     if (e !== p && e.hp && Math.abs(p.x - e.x) < 48 && Math.abs(p.z - e.z) < 48) {
       if (e.fir !== undefined) continue
       if (e.kind === 'node') {
-        ctx.fillStyle = economy.fields[e.item].trade === 'farm' ? '#ffcd3c' : '#5cffaf'
+        const trade = economy.fields[e.item].trade
+        ctx.fillStyle = trade === 'fish' ? '#abeaff' : trade === 'farm' ? '#ffcd3c' : '#5cffaf'
         ctx.strokeStyle = '#21313a'
         ctx.lineWidth = 0.6
         ctx.beginPath()
@@ -225,16 +258,30 @@ export function map(p, entities, angle, hour, allies) {
         ctx.stroke()
         continue
       }
-      if(e.kind==='station'){dot(e.x,e.z,1.8,'#ff9944');continue}
+      if (e.kind === 'station') {
+        dot(e.x, e.z, 1.8, '#ff9944')
+        continue
+      }
       if (e.kind === 'pet') {
         if (e.owner !== p.id) continue
         dot(e.x, e.z, 1.7, '#1c2c46')
         dot(e.x, e.z, 1.2, '#ff9ad5')
         continue
       }
-      if (e.boss||e.mega) dot(e.x, e.z, 3.3, '#ffcb36')
+      if (e.boss || e.mega) dot(e.x, e.z, 3.3, '#ffcb36')
       dot(e.x, e.z, 1.99, '#1c2c46')
-      dot(e.x, e.z, 1.47, e.kind === 'mob' ? '#ff5743' : e.kind === 'npc' ? '#ffe383' : '#33ffda')
+      dot(
+        e.x,
+        e.z,
+        1.47,
+        e.kind === 'guard'
+          ? '#82baff'
+          : e.kind === 'mob' || e.wanted
+            ? '#ff5743'
+            : e.kind === 'npc'
+              ? '#ffe383'
+              : '#33ffda',
+      )
     }
   ctx.restore()
   const pins = []
@@ -288,6 +335,7 @@ export function menu(mode, app) {
   const el = $('menu')
   el.classList.remove('gm')
   el.replaceChildren()
+  el.scrollTop = 0
   const add = (tag, text) => {
     const a = document.createElement(tag)
     a.textContent = text
@@ -310,41 +358,74 @@ export function menu(mode, app) {
     button('Créer un héros', app.leave)
   } else if (mode === 'help') {
     add('h2', 'Commandes')
-    for (const s of [
-      'Z Q S D · Se déplacer  /  Joystick tactile sur mobile',
-      'Maj · Marcher  /  Espace · Sauter',
-      'Verr Num · Course automatique',
-      'V · Suivre la souris ou libérer le curseur',
-      'Bouton gauche maintenu · Tourner la caméra',
-      'Bouton droit maintenu · Orienter le héros',
-      'Deux boutons · Avancer',
-      'Molette · Zoomer',
-      'Clic gauche · Sélectionner',
-      'Clic droit · Attaquer ou parler',
-      'E · Parler ou récolter à proximité',
-      'Coupe et moisson · Espace dans le vert, Échap pour arrêter',
-      'I · Sac  /  J · Quêtes  /  T · Talents  /  M · Métiers',
-      'K · Équipement  /  F · Familier  /  5 · Consommable',
-      'G · Groupe  /  U · Guilde  /  C · Carte du monde',
-      'Tab · Ennemi suivant  /  1 2 3 4 · Compétences',
-      'Entrée · Chat  /  F3 · Diagnostic',
-      'Échap · Fermer ou désélectionner',
-      'Maître du jeu · Échap, puis Maître du jeu, avec le compte akadmin',
+    for (const [title, lines] of [
+      [
+        'Déplacements et caméra',
+        [
+          'Z Q S D ou joystick tactile · Se déplacer',
+          'Maj · Marcher  /  Espace · Sauter  /  Verr Num · Course automatique',
+          'V · Suivre la souris ou libérer le curseur',
+          'Maintenir le clic gauche · Tourner la caméra',
+          'Maintenir le clic droit · Orienter le héros',
+          'Deux boutons · Avancer  /  Molette · Zoomer',
+        ],
+      ],
+      [
+        'Combat et interactions',
+        [
+          'Clic gauche · Sélectionner  /  Clic droit · Attaquer ou parler',
+          'Tab · Monstre le plus proche  /  1 à 4 · Compétences  /  5 · Consommable',
+          'P · Attaquer le joueur sélectionné. En ville, la garde intervient.',
+          'E · Parler, ouvrir un atelier ou récolter',
+          'Récolte · Espace dans le jaune, Échap pour arrêter',
+        ],
+      ],
+      [
+        'Personnage et métiers',
+        [
+          'I · Inventaire  /  K · Équipement  /  T · Talents',
+          'J · Quêtes  /  F · Familier',
+          'M · Métiers  /  L · Collection de poissons',
+        ],
+      ],
+      [
+        'Groupe, guilde et carte',
+        [
+          'G · Groupe  /  U · Guilde  /  C · Carte du monde',
+          'Maisons · Appuyez sur E au portail rose au sud-est de la place.',
+          'Entrée · Chat  /  /p · Groupe  /  /g · Guilde',
+        ],
+      ],
+      [
+        'Système',
+        [
+          'Échap · Fermer ou désélectionner  /  F3 · Diagnostic',
+          ...(app.isGm ? ['Échap puis Maître du jeu · Administration'] : []),
+        ],
+      ],
     ]) {
-      const line = add('div', s)
-      line.style.lineHeight = '1.3'
-      line.style.marginBottom = '0.15em'
+      const section = add('details', '')
+      section.name = 'help'
+      const heading = document.createElement('summary')
+      heading.textContent = title
+      section.append(heading)
+      for (const text of lines) {
+        const line = document.createElement('p')
+        line.textContent = text
+        section.append(line)
+      }
     }
     button('Retour', back)
   } else if (mode === 'settings') {
     add('h2', 'Graphismes')
-    graphics.forEach(
-      ({ name }, i) =>
-        (button(name, () => {
-          app.quality = i
-          app.open('settings')
-        }).className = app.quality === i ? 'primary' : ''),
-    )
+    // Keep the original URL indices while listing presets from lightest to heaviest.
+    for (const [i, profile] of [...graphics.entries()].sort((a, b) => a[1].ratio - b[1].ratio)) {
+      const option = button(profile.name, () => {
+        app.quality = i
+        app.open('settings')
+      })
+      if (app.quality === i) option.className = 'primary'
+    }
     button('Retour', back)
   } else if (mode === 'confirm') {
     add('h2', 'Quitter le monde ?')

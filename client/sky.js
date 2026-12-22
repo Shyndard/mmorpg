@@ -131,6 +131,7 @@ export function sky(scene, renderer) {
     const config = graphics[quality]
     if (quality !== last) {
       renderer.shadowMap.enabled = sun.castShadow = config.shadows
+      snow.visible = config.flakes > 0
       snowGeo.setDrawRange(0, config.flakes)
       fog.near = config.far * 0.23
       fog.far = config.far

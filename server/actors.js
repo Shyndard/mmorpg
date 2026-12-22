@@ -73,6 +73,7 @@ export function creature(id, type, x, z, boss = false) {
     action: 0,
     aggro: null,
     returning: false,
+    intruder: false,
     yaw: Math.random() * Math.PI * 2,
     wander: Math.random() * 3,
     swing: 0,
@@ -90,7 +91,8 @@ export function stepPlayer(sim, p) {
     p[key] = Math.max(0, p[key] - dt)
   for (let i = 0; i < p.cd.length; i++) p.cd[i] = Math.max(0, p.cd[i] - dt)
   p.swim = swimming(p.x, p.z)
-  if (!p.sprint) p.speed = p.swim ? game.swim : game.speed
+  p.slowTime = Math.max(0, p.slowTime - dt)
+  p.speed = (p.sprint ? p.sprintSpeed : p.swim ? game.swim : game.speed) * (p.slowTime ? 1 - p.slow : 1)
   p.resource = Math.min(p.maxResource, p.resource + dt * cls.regen)
   if (!p.recovery) p.hp = Math.min(p.maxHp, p.hp + dt * game.recoveryRate * p.maxHp)
 

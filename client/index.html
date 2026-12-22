@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/client/book.css" />
   <link rel="stylesheet" href="/client/cutting.css" />
   <link rel="stylesheet" href="/client/adventure.css" />
+  <link rel="stylesheet" href="/client/menus.css" />
   <script type="importmap">
       { "imports": { "three": "/vendor/build/three.module.js", "three/addons/": "/vendor/examples/jsm/" } }
     </script>
@@ -64,6 +65,7 @@
         <div class="portrait"><img id="face" alt="" /><b id="level"></b></div>
         <div class="stats">
           <strong id="player"></strong>
+          <small id="law" hidden></small>
           <div class="bar"><i></i><small></small></div>
           <div class="bar"><i></i><small></small></div>
         </div>
@@ -73,6 +75,7 @@
           <strong></strong>
           <div class="bar"><i></i><small></small></div>
           <small id="range"></small>
+          <button type="button" id="pvp" hidden>Attaquer en JcJ</button>
         </div>
       </div>
     </div>

@@ -1,10 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { recordCatch } from '../server/fishing.js'
+import { rewardKill } from '../server/progression.js'
+import { gearBonus, canWear } from '../shared/equipment.js'
+import { rarity, items } from '../shared/items.js'
 import { Simulation } from '../server/sim.js'
 import { hit } from '../server/combat.js'
 import { setLevel, dt, monsters } from '../server/data.js'
 import { maxLevel } from '../shared/rules.js'
-import { height, blocked, canInteract, trees } from '../shared/world.js'
+import { height, blocked, canInteract, trees, random } from '../shared/world.js'
 import zones from '../config/zones.json' with { type: 'json' }
 import socialRules from '../config/social.json' with { type: 'json' }
 import { dangerTier, killXp, rank, activeQuest } from '../shared/rules.js'
@@ -149,19 +153,19 @@ test('Wheat and rye require a timed harvest and only reward the farmer holding t
     a.send({ op: 'cancelCut', id: a.p.cut.id })
     assert(node.hp && !node.cutter)
     b.send(request)
-  playCut(sim, b, 0)
-  assert(node.hp && !node.cutter)
-  assert(!b.profile.bag[item])
-  assert.equal(b.profile.trades.farm, 0)
-  b.messages.length = 0
-  a.send(request)
-  const hits = item === 'wheat' ? cutting.required : cutting.rounds
-  playCut(sim, a, hits)
-  assert.equal(b.messages.filter((m) => m.op === 'cropHit' && m.target === node.id).length, hits)
-  assert.equal(
-    a.profile.bag[item],
-    hits < cutting.rounds ? cutting.partialYield : economy.yield + cutting.bonus,
-  )
+    playCut(sim, b, 0)
+    assert(node.hp && !node.cutter)
+    assert(!b.profile.bag[item])
+    assert.equal(b.profile.trades.farm, 0)
+    b.messages.length = 0
+    a.send(request)
+    const hits = item === 'wheat' ? cutting.required : cutting.rounds
+    playCut(sim, a, hits)
+    assert.equal(b.messages.filter((m) => m.op === 'cropHit' && m.target === node.id).length, hits)
+    assert.equal(
+      a.profile.bag[item],
+      hits < cutting.rounds ? cutting.partialYield : economy.yield + cutting.bonus,
+    )
     assert.equal(a.profile.trades.farm, 1)
     assert.equal(a.profile.trades.lumber, 0)
     b.send(request)
@@ -315,7 +319,8 @@ test('Mini-boss shockwave is avoidable, XP scales, max-level participants still 
     b = join(sim),
     spectator = join(sim)
   setLevel(a.p, maxLevel)
-  const m = sim.spawn(0, 0, 12, true)
+  for (const actor of [a, b, spectator]) actor.move({ x: actor.p.x, z: 40 })
+  const m = sim.spawn(0, 0, 42, true)
   const normal = { ...m, boss: false }
   assert(killXp(1, m) > killXp(1, normal))
   assert(killXp(1, normal) > killXp(4, normal))
@@ -324,7 +329,7 @@ test('Mini-boss shockwave is avoidable, XP scales, max-level participants still 
   m.hp = Math.floor(m.maxHp / 2)
   sim.tick()
   assert(m.wave > 0)
-  b.move({ x: 0, z: 19 })
+  b.move({ x: 0, z: 49 })
   advance(sim, bosses.shockwave.windup)
   assert(a.p.hp < a.p.maxHp)
   assert.equal(b.p.hp, b.p.maxHp)
@@ -591,16 +596,19 @@ test('Guild treasury buys a house and city trees stay protected', () => {
   social(a, 'guild', 'create', null, { name: 'Les Maisons' })
   a.p.guild.gold = 200
   a.send({ op: 'house', action: 'buy', upgrade: 'house' })
-  assert(a.p.guild.house)
+  const home = a.p.guild.homes[0]
+  assert(home)
   a.send({ op: 'house', action: 'buy', upgrade: 'room' })
-  assert.equal(a.p.guild.rooms.length, 1)
+  assert.equal(home.rooms.length, 1)
   a.send({ op: 'house', action: 'buy', upgrade: 'roomStorage', room: 0 })
-  assert(a.p.guild.rooms[0].chest)
+  assert(home.rooms[0].chest)
+  a.move(socialRules.house.door)
+  a.send({ op: 'house', action: 'enter', index: 0 })
   a.send({ op: 'house', action: 'assign', room: 0, target: a.p.id })
-  a.move(socialRules.house)
   a.profile.bag.bread = 1
   a.send({ op: 'house', action: 'deposit', room: 0, item: 'bread', quantity: 1 })
-  assert.equal(a.p.guild.rooms[0].bag.bread, 1)
+  assert.equal(home.rooms[0].bag.bread, 1)
+  a.send({ op: 'house', action: 'exit' })
   const city = sim.nodes.get('f0')
   a.move({ x: city.x + 1.5, z: city.z })
   a.send({ op: 'auto', target: city.id })
@@ -712,4 +720,250 @@ test('Harvest quality follows yellow and green timing', async () => {
   assert.equal(grade(['hit', 'hit', 'hit']).bonus, 0)
   assert.equal(grade(['perfect', 'hit', 'hit']).bonus, cutting.mixedBonus)
   assert.equal(grade(['perfect', 'perfect', 'perfect']).bonus, cutting.bonus)
+})
+
+test('Casting from the riverbank keeps the fisher dry, with synchronized bites and exclusive harvest', () => {
+  const sim = new Simulation()
+  sim.mobs.clear()
+  const a = join(sim),
+    b = join(sim)
+  const node = sim.fields.find((n) => n.item === 'fish')
+  const request = { op: 'auto', target: node.id }
+  a.send(request)
+  assert(!a.p.cut)
+  for (const actor of [a, b]) {
+    actor.move({ x: 81.7, z: 8 })
+    actor.send(request)
+  }
+  sim.tick()
+  assert.equal(node.cutter, a.p.id)
+  assert(!b.p.cut)
+  assert.equal(a.p.anim, 'fish')
+  assert.equal(a.p.cut.round, -1)
+  const cast = b.messages.at(-1).entities.find((e) => e.id === a.p.id)
+  assert.equal(cast.castLine, dt)
+  playCut(sim, a, 3)
+  assert.equal(a.p.x, 81.7)
+  assert(!a.p.swim)
+  assert.equal(node.hp, 0)
+  assert.equal(b.messages.filter((e) => e.op === 'fishHit' && e.perfect).length, 3)
+  assert.equal(a.profile.bag.fish, economy.yield + cutting.bonus)
+  assert.equal(b.profile.bag.fish, undefined)
+  assert.equal(a.profile.trades.fish, 1)
+})
+
+test('Fish records respect time, bait, water, trophy size and one-time milestones', () => {
+  const sim = new Simulation()
+  const a = join(sim)
+  const { fishing, bag } = a.profile
+  const cast = (roll, size = 0, water = 'fish', perfect = 0) => {
+    const sequence = [roll, size]
+    return recordCatch(sim, a.p, water, perfect, () => sequence.shift())
+  }
+  sim.hour = 6
+  assert.equal(cast(0.93), 'sunfish')
+  sim.hour = 18
+  assert.equal(cast(0.96), 'eel')
+  assert.equal(bag.catch_eel, 1)
+  assert.equal(cast(0.999, 0.999, 'lakefish'), 'ancient')
+  assert.equal(fishing.records.ancient.best, 255)
+  assert.equal(bag.bait, 5)
+  a.action('bait', { on: true })
+  assert.equal(cast(0.999, 0, 'lakefish'), 'ancient')
+  assert.equal(bag.bait, 4)
+  assert.deepEqual(fishing.records.ancient, { count: 2, best: 255, trophies: 1 })
+  assert.equal(fishing.last.fresh, false)
+  assert.equal(fishing.last.record, false)
+  assert.equal(fishing.total, 4)
+  const b = join(sim)
+  assert.equal(
+    recordCatch(sim, b.p, 'fish', 0, () => 0.83),
+    'fin',
+  )
+  const c = join(sim)
+  c.profile.bag.bait = 1
+  c.action('bait', { on: true })
+  assert.equal(
+    recordCatch(sim, c.p, 'fish', 3, () => 0.83),
+    'eel',
+  )
+  assert.equal(c.profile.bag.bait, undefined)
+  assert.equal(join(sim).profile.fishing.total, 0)
+})
+
+test('All twelve species can be caught, milestones pay once, and trading preserves personal records', () => {
+  const sim = new Simulation()
+  const a = join(sim),
+    b = join(sim)
+  const roll = random(83)
+  for (const site of ['fish', 'lakefish']) {
+    for (const hour of [12, 22]) {
+      sim.hour = hour
+      for (let i = 0; i < 100; i++) recordCatch(sim, a.p, site, 3, roll)
+    }
+  }
+  const { fishing, bag } = a.profile
+  assert.equal(Object.keys(fishing.records).length, 12)
+  assert.equal(fishing.total, 400)
+  assert.equal(bag.pearl, 3)
+  assert.equal(bag.alloy, 2)
+  assert.equal(bag.star, 1)
+  assert.equal(a.messages.filter((m) => m.text?.startsWith('Collection ·')).length, 4)
+  const count = fishing.records.ancient.count
+  assert.equal(bag.catch_ancient, count)
+  for (const actor of [a, b]) actor.visit('n2')
+  a.action('list', { item: 'catch_ancient', target: 'n2', quantity: 1, price: 8 })
+  b.action('purchase', { id: [...sim.lots.keys()][0], target: 'n2' })
+  assert.equal(b.profile.bag.catch_ancient, 1)
+  assert.equal(b.profile.fishing.total, 0)
+  assert.equal(fishing.records.ancient.count, count)
+  assert.equal(bag.catch_ancient, count - 1)
+})
+
+test('Missing all three bites consumes no bait and creates no catch', () => {
+  const sim = new Simulation()
+  sim.mobs.clear()
+  const a = join(sim)
+  a.move({ x: 81.7, z: 8 })
+  a.profile.bag.bait = 1
+  a.action('bait', { on: true })
+  a.send({ op: 'auto', target: sim.fields.find((n) => n.item === 'fish').id })
+  playCut(sim, a, 0)
+  assert.equal(a.profile.fishing.total, 0)
+  assert.equal(a.profile.bag.bait, 1)
+  assert.equal(a.profile.bag.fish, undefined)
+})
+
+test('Guild homes isolate occupants, storage and interactions even at identical coordinates', () => {
+  const sim = new Simulation()
+  const a = join(sim),
+    b = join(sim),
+    c = join(sim)
+  for (const u of [a, b, c]) u.visit(socialRules.hall)
+  const house = (u, action, index = 0, extra = {}) => u.send({ op: 'house', action, index, ...extra })
+  for (const [u, name] of [
+    [a, 'La neige'],
+    [c, 'Le vent'],
+  ]) {
+    social(u, 'guild', 'create', null, { name })
+    u.p.guild.gold = 500
+    for (let i = 0; i < 4; i++) house(u, 'buy', i, { upgrade: 'house' })
+    assert.equal(u.p.guild.homes.length, 3)
+    assert.equal(u.p.guild.gold, 365)
+    house(u, 'enter')
+    assert(!u.p.instance)
+  }
+  recruit(a, b, 'guild')
+  for (const u of [a, b, c]) u.move(socialRules.house.door)
+  a.p.wantedUntil = sim.time + 1
+  house(a, 'enter')
+  assert(!a.p.instance)
+  a.p.wantedUntil = 0
+  house(a, 'enter')
+  house(c, 'enter')
+  house(b, 'enter', 1)
+  house(a, 'depositStash', 0, { item: 'bread' })
+  const take = { item: 'bread' }
+  house(b, 'withdrawStash', 0, take)
+  house(c, 'withdrawStash', 0, take)
+  sim.tick()
+  assert.equal(a.p.guild.homes[0].stash.bread, 1)
+  assert.equal(b.messages.at(-1).social.guild.homes[0].stash, undefined)
+  for (const u of [a, b, c]) {
+    assert(u.p.instance)
+    assert.deepEqual([...u.client.seen.keys()], [u.p.id])
+  }
+  house(b, 'exit')
+  house(b, 'enter')
+  sim.tick()
+  assert(b.client.seen.has(a.p.id))
+  for (const quantity of [0, -1, '1', null, 1.1, 2]) house(b, 'withdrawStash', 0, { ...take, quantity })
+  assert.equal(b.profile.bag.bread, 1)
+  house(b, 'withdrawStash', 0, take)
+  assert.equal(b.profile.bag.bread, 2)
+  social(a, 'guild', 'kick', b)
+  assert(!b.p.instance)
+  assert.equal(b.p.z, socialRules.house.door.z)
+  house(b, 'enter')
+  assert(!b.p.instance)
+})
+
+test('Guild donations, merchant commissions and craft contracts use verified amounts', () => {
+  const sim = new Simulation()
+  const a = join(sim)
+  a.visit(socialRules.hall)
+  social(a, 'guild', 'create', null, { name: 'Les artisans' })
+  const team = a.p.guild
+  const donate = (quantity) => a.send({ op: 'house', action: 'donate', quantity })
+  for (const bad of [0, null, '1', -1, 1.5, 26, Infinity]) donate(bad)
+  assert.equal(team.gold, 0)
+  donate(10)
+  assert.equal(a.profile.gold, 15)
+  assert.equal(team.donations, 10)
+  a.visit('n1')
+  a.profile.bag.sled = 1
+  a.action('sell', { target: 'n1', item: 'sled' })
+  const sale = economy.items.sled.value
+  assert.equal(a.profile.gold, 15 + sale)
+  assert.equal(team.commissions, Math.floor(sale * socialRules.salesShare))
+  assert.equal(team.gold, team.commissions + team.donations)
+  a.move(sim.stations.get('oven'))
+  a.profile.bag.wheat = 10
+  const batch = (quantity) => a.action('craft', { item: 'bread', target: 'oven', quantity })
+  for (const q of [-1, 0, 1.5, '1', null, 6, 101]) batch(q)
+  assert.equal(a.profile.bag.wheat, 10)
+  batch(5)
+  assert.equal(a.profile.bag.bread, 6)
+  assert.equal(a.profile.trades.farm, 5)
+  const score = (event) => team.counts[socialRules.contracts.findIndex((q) => q.event === event)]
+  assert.equal(score('craft'), 5)
+  assert.equal(score('cook'), 0)
+  team.renown = 40
+  recordCatch(sim, a.p, 'fish', 0, () => 0.999)
+  assert.equal(score('rareFish'), 1)
+})
+
+test('Boss drops fit every class, sets grant thresholds, and forging consumes only bag items', () => {
+  const sim = new Simulation()
+  for (let job = 0; job < 4; job++) {
+    const u = join(sim, job)
+    rewardKill(sim, u.p, { type: 0, tier: 0, boss: true })
+    const drops = Object.keys(u.profile.bag).filter((id) => items[id].slot)
+    assert.equal(drops.length, 1)
+    assert(canWear(job, drops[0]))
+    assert.equal(rarity(drops[0]), 2)
+  }
+  const a = join(sim)
+  const bag = a.profile.bag
+  const base = a.p.maxHp
+  for (const item of ['steelhelm', 'steelcuirass', 'steellegs', 'steelboots']) {
+    bag[item] = 1
+    a.action('equip', { item })
+    if (item === 'steelcuirass') assert.equal(a.p.maxHp, base + 26 + 40 + 18)
+  }
+  assert.equal(gearBonus(a.profile.gear).damage, 2)
+  a.action('unequip', { slot: 'legs' })
+  assert.equal(gearBonus(a.profile.gear).damage, 0)
+  a.action('salvage', { item: 'steellegs' })
+  assert(!bag.scrap)
+  a.move(sim.stations.get('forge'))
+  a.action('salvage', { item: 'steellegs' })
+  a.action('salvage', { item: 'steelhelm' })
+  assert.equal(bag.scrap, 3)
+  assert.equal(a.profile.gear.head, 'steelhelm')
+  Object.assign(bag, { scrap: 4, steelblade: 1, star: 1, wheat: 2 })
+  const forge = (item, method = 'forge') => a.action(method, { target: 'forge', item })
+  forge('frostbrand')
+  assert(!bag.frostbrand)
+  a.profile.trades.mine = 18
+  forge('bread')
+  forge('frostbrand', 'craft')
+  assert.equal(bag.wheat, 2)
+  assert(!bag.frostbrand)
+  forge('frostbrand')
+  forge('frostbrand')
+  assert.equal(bag.frostbrand, 1)
+  for (const id of ['star', 'scrap', 'steelblade']) assert(!bag[id])
+  a.action('equip', { item: 'frostbrand' })
+  assert.equal(a.profile.gear.weapon, 'frostbrand')
 })

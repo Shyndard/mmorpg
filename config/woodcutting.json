@@ -11,6 +11,7 @@
   "reach": 1.57,
   "cropReach": 1.25,
   "approachTimeout": 1.2,
+  "castTime": 0.65,
   "swing": 0.48,
   "impact": 0.16,
   "fall": 0.9,

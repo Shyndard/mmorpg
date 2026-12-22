@@ -4,14 +4,15 @@
   "guildSize": 10,
   "inviteSeconds": 60,
   "hall": "n4",
-  "house": { "x": 18, "z": 18 },
+  "house": { "x": 18, "z": 18, "door": { "x": 18, "z": 13.5 }, "range": 2.8, "slots": 12 },
+  "salesShare": 0.15,
   "ranks": [
     { "name": "Éclaireurs", "renown": 0, "gold": 0 },
     { "name": "Gardiens", "renown": 40, "gold": 1 },
     { "name": "Légendes", "renown": 100, "gold": 2 }
   ],
   "upgrades": {
-    "house": { "name": "Maison de guilde", "cost": 80, "rank": 1 },
+    "house": { "name": "Maison de guilde", "cost": 45, "rank": 1, "max": 3 },
     "room": { "name": "Chambre", "cost": 25, "rank": 1, "max": 10 },
     "roomStorage": { "name": "Coffre de chambre", "cost": 15, "rank": 1 },
     "stash": { "name": "Réserve commune", "cost": 20, "rank": 1, "max": 3 }
@@ -70,6 +71,13 @@
       "rank": 3,
       "renown": 50,
       "gold": 30
-    }
+    },
+    { "name": "La tournée des pontons", "goal": "Réussir 3 parties de pêche", "event": "fish", "count": 3, "rank": 1, "renown": 15, "gold": 12 },
+    { "name": "Sous la montagne", "goal": "Extraire 3 filons", "event": "mine", "count": 3, "rank": 1, "renown": 20, "gold": 12 },
+    { "name": "Les mains du village", "goal": "Fabriquer 5 objets", "event": "craft", "count": 5, "rank": 1, "renown": 15, "gold": 10 },
+    { "name": "L’encre du lac", "goal": "Vaincre 2 poulpes du lac", "event": "octopus", "count": 2, "rank": 2, "renown": 25, "gold": 18 },
+    { "name": "Cabinet de curiosités", "goal": "Pêcher 2 spécimens rares ou supérieurs", "event": "rareFish", "count": 2, "rank": 2, "renown": 30, "gold": 24 },
+    { "name": "Armurerie du nord", "goal": "Forger 3 équipements", "event": "forge", "count": 3, "rank": 2, "renown": 25, "gold": 22 },
+    { "name": "La dernière aurore", "goal": "Terrasser Vesper", "event": "vesper", "count": 1, "rank": 3, "renown": 70, "gold": 60 }
   ]
 }

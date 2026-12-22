@@ -19,12 +19,12 @@ Le navigateur et le serveur utilisent des modules JavaScript ES. Node.js sert le
 | server/sim.js, data.js | Cycle du monde, validation des intentions, création et statistiques |
 | server/actors.js, combat.js | Gravité, mouvement, poursuite, attaque, compétences, attribution d’XP |
 | server/woodcutting.js, client/cutting.js | Réservation des ressources, cadence, validation des gestes et affichage de la jauge |
-| server/progression.js, economy.js, market.js, gear.js | Profils de session, récompenses, transactions, équipement et lots des joueurs |
+| server/progression.js, economy.js, fishing.js, market.js, gear.js | Profils de session, récompenses, transactions, équipement et lots des joueurs |
 | server/social.js, housing.js, shared/social.js | Invitations, droits, contrats, coffre, maison de guilde et états privés |
 | server/familiars.js, raid.js, gm.js | Familiers, soins chez Joël, méga-boss, phases d’attaque et maître du jeu |
 | client/social.js, atlas.js, ui.js, adventure.css, mobile.js | Fiches du groupe, guilde, carte, carnet et commandes tactiles |
 | shared/rules.js, items.js, equipment.js, professions.js, harvest.js, raid.js | Niveau maximal, XP, talents, objets, équipement, métiers, qualité de récolte et zones du méga-boss |
-| client/book.js, book.css, world/resources.js | Carnet, ateliers, équipement, familiers, récoltes et alertes de boss |
+| client/book.js, catalog.js, book.css, menus.css, world/resources.js | Carnet, ateliers, équipement, familiers, récoltes et alertes de boss |
 | server/commands.js, gm.js, replication.js | Commandes de développement, actions du maître du jeu, culling des entités lointaines et sérialisation |
 | shared/world.js | Relief, génération déterministe, grille spatiale et collisions partagées |
 | client/world.js, client/world/ | Découpage en secteurs, géométrie, maisons, transparence du bâtiment occupé, points de repère et éclairages locaux |
@@ -41,6 +41,7 @@ Modifiez les JSON dans `config/`, puis redémarrez le serveur et rechargez les c
 | --- | --- |
 | game.json | Lieu de départ, mouvement, nage, gravité, critiques, poursuite, régénération et horloge |
 | server.json | Port, cadence, capacité, portée de réplication et débit des messages |
+| fishing.json, rewards.json | Espèces, habitats, poids, tailles, paliers, raretés, chances de butin, recyclage et bonus de panoplie |
 | social.json | Tailles des groupes et guildes, portée du partage, expiration des invitations, hall, contrats, rangs et améliorations de maison |
 | zones.json | Seuils radiaux croissants depuis la fontaine, niveaux minimaux, multiplicateurs et couleurs |
 | world.json | Taille, graine, régions, positions des bâtiments, habitants, arbres et feux |
@@ -53,20 +54,26 @@ Modifiez les JSON dans `config/`, puis redémarrez le serveur et rechargez les c
 | woodcutting.json | Durée des passages, fenêtre de réussite, précision, portée, bonus jaune et rendement partiel |
 | economy.json, professions.json, equipment.json, familiars.json | Prix, ateliers, arbres de métiers, équipement, recettes de forge et familiers |
 | quests.json | Événements, étapes préalables, objectifs, récompenses et habitants |
-| graphics.json | Trois profils de résolution, profondeur de vue, neige et ombres |
+| graphics.json | Quatre profils de résolution, profondeur de vue, neige, ombres, éclairages locaux et détail des arbres |
 | auth.json | Durée des sessions et des états OIDC, délai des requêtes Authentik, compte maître du jeu |
 
 Le fournisseur OIDC, l’identifiant, le secret et l’URI de retour Authentik sont fournis par variables d’environnement documentées dans README.md. Les secrets ne sont pas enregistrés en configuration.
 
-Les secteurs du terrain mesurent 64 m. Les secteurs visibles sont générés à la demande puis conservés en cache. Arbres et rochers partagent des géométries instanciées. Le relief et les obstacles restent disponibles au serveur, indépendamment de la caméra. Le client regroupe les surfaces statiques par matériau et les surfaces animées par articulation. Chaque maison possède ses propres matériaux. Lorsque le héros entre dans un bâtiment, ce bâtiment reste visible et passe en transparence; les autres maisons restent opaques. À la sortie, le matériau d’origine est rétabli.
+Les secteurs du terrain mesurent 64 m. Les secteurs visibles sont générés à la demande puis conservés en cache. Arbres et rochers partagent des géométries instanciées. Le relief et les obstacles restent disponibles au serveur, indépendamment de la caméra. Le client regroupe les surfaces statiques par matériau et les surfaces animées par articulation. Chaque maison possède ses propres matériaux. Lorsque le héros entre dans un bâtiment, ce bâtiment reste visible et passe en transparence; les autres maisons restent opaques. À la sortie, le matériau d’origine est rétabli. Pour la maison de guilde, le client remplace la façade par un intérieur dont les quatre murs sont masqués individuellement selon la position de la caméra.
 
 Les identifiants `f0` à `f4398` reprennent les indices des sapins générés par la graine actuelle. Le serveur cherche les arbres voisins dans une grille de pas `server.treeRange` et suit séparément les ressources en repousse. À moins de 12 m, le client remplace une instance de forêt et son ombre par un modèle interactif. Les souches sont répliquées même au-delà de cette portée, pour garder la forêt cohérente à distance. Le retour de l’instance se fait à la sortie du rayon ou à la repousse.
 
 ## Vie sociale et combats
 
+Le client désigne une cible adverse par `pvp: true` dans les messages `auto` et `skill`. Le serveur vérifie la portée et la ligne de vue, puis contrôle à nouveau les alliances et la protection à l’impact. Les familiers restent cantonnés au combat contre les monstres. Le serveur ne traite jamais la mort d’un joueur comme celle d’un monstre.
+
+La frontière de Fort-Givre est partagée avec les cartes via `inTown` et `cityRadius`. Les coups entre joueurs impliquant une position en ville déclenchent `wantedUntil` sur l’attaquant. Le serveur assigne un garde disponible par menace, avec une préférence pour la poursuite déjà engagée. Les trajets directs utilisent les collisions partagées. En présence d’un obstacle, `server/guards.js` cherche un détour en largeur sur une grille d’un mètre. Les postes, dégâts, vitesses, durées et marge de poursuite figurent dans `config/defense.json`. Les gardes sont invulnérables et visibles à la distance des habitants.
+
 Le serveur traite `social` pour `party` et `guild`. Une invitation désigne un émetteur et une équipe précise. À l’acceptation, le serveur revérifie les droits, la capacité et le délai. La fondation et la validation des contrats exigent une interaction possible avec Solveig. L’état `social` regroupe le répertoire public et les affiliations et invitations du destinataire. Seuls les partenaires du groupe reçoivent les positions et jauges distantes dans `allies`. Les deux états sont envoyés sur changement.
 
 À la mort du monstre, deux ensembles distincts dédupliquent les bénéficiaires d’XP et les guildes participantes. Les gains individuels et la progression des quêtes personnelles restent liés à la participation directe. Les contrats comptent les événements validés par le serveur. Une valeur de −1 marque un contrat payé. La disparition du dernier membre supprime l’équipe.
+
+Le message `house` gère les dons, les achats, les affectations, les transferts et les changements de maison. Le serveur dérive la clé d’instance de l’identifiant de guilde et de l’indice acheté. Chaque maison réutilise la même géométrie et les mêmes collisions. Seule la porte extérieure autorise l’entrée. La distance entre instances est infinie pour la réplication, le combat et l’XP. La carte des alliés indique la porte lorsqu’un membre se trouve dans une autre maison. Les sorties et exclusions ramènent le héros à la porte. Seuls les occupants autorisés reçoivent le contenu des coffres. Le dernier départ de la guilde libère toutes ses maisons.
 
 La fonction partagée `dangerTier` classe la position d’apparition dans un anneau de difficulté. Le serveur calcule le niveau, la vie et les dégâts, puis réplique le palier pour que le client utilise le même calcul d’XP. La carte et la mini-carte utilisent les mêmes seuils.
 
@@ -74,13 +81,17 @@ Le message `gm` porte une action d’administration. Le serveur l’accepte seul
 
 ## Progression et transactions
 
-La propriété privée `profile` de `state` est envoyée au propriétaire à la création et après modification. Elle regroupe sac, or, talents, compteurs de quêtes, expérience des métiers, équipement, consommable de la barre et familier. Un compteur à −1 signifie que la récompense a déjà été versée. Les indices de quête et de talent correspondent aux positions dans les fichiers de configuration. Les identifiants n0 à n6 reprennent l’ordre des habitants dans world.json.
+La propriété privée `profile` de `state` est envoyée au propriétaire à la création et après modification. Elle regroupe sac, or, talents, compteurs de quêtes, expérience des métiers, carnet de pêche, équipement, consommable de la barre et familier. Un compteur à −1 signifie que la récompense a déjà été versée. Les indices de quête et de talent correspondent aux positions dans les fichiers de configuration. Les identifiants n0 à n6 reprennent l’ordre des habitants dans world.json.
 
 Le niveau maximal vaut `experience.thresholds.length + 1`, actuellement 10. Chaque seuil de `experience.json` est l’XP nécessaire pour passer au niveau suivant. Au plafond, `nextXp` vaut 0 et l’XP supplémentaire est ignorée. Un passage de niveau ajoute 26 PV, 5 points de ressource maximale, 25 % de dégâts de base et un point de talent. Les nœuds de `talents.json` se débloquent aux niveaux 2, 3, 5, puis 6 à 10. Un héros de niveau 10 dispose de neuf points pour dix talents.
 
 Le message `auto` cible un ennemi, un habitant ou une parcelle. La distance et les obstacles sont vérifiés dans `shared/world.js`. Les souches gardent une collision au sol pendant la repousse. La simulation contrôle la disponibilité des ressources. Le message `action` demande une opération individuelle. Le serveur vérifie la vie, les prérequis, le contenu du sac et la proximité du spécialiste lorsque nécessaire. Les prix des boutiques et les gains proviennent de la configuration.
 
-La coupe, la moisson, la pêche et l’extraction suivent le même rythme. Le serveur réserve la ressource dans `cutter` et avance le héros à portée de son outil en respectant les collisions partagées. Les arbres dont `max(|x|, |z|) < 32` restent protégés dans le village. Le champ privé `cut` transmet au joueur le passage courant, la cible temporelle et ses résultats. Chaque commande `chop` indique l’identifiant de la récolte et le numéro de passage. Seul le premier essai du passage compte. Le serveur compare le temps simulé à la cible. Le client interpole la jauge entre deux états, en tenant compte du ping. Les joueurs alentour reçoivent la pose (`chop` pour le bois et le minerai, `reap` pour les céréales et la pêche), le mouvement de l’outil (`toolSwing`), les impacts (`woodHit` ou `cropHit`) et la direction de chute. L’arrêt manuel `cancelCut`, les interruptions et la déconnexion libèrent la ressource.
+La fabrication par lot vérifie la station, la catégorie de recette, les prérequis, la quantité entière et tous les coûts avant de débiter le sac. Le recyclage consomme une pièce du sac à l’enclume. Les statistiques des panoplies sont calculées dans `shared/equipment.js` pour la simulation et les comparaisons du client.
+
+Après un ferrage réussi, `server/fishing.js` filtre les espèces par site et heure, pondère les prises selon les découvertes, les gestes parfaits et l’appât, puis tire la longueur en centimètres. Les fiches et les récompenses de découverte sont privées. Les spécimens échangeables sont définis par espèce dans `shared/items.js`. Leur vente conserve les records du carnet.
+
+La coupe, la moisson, la pêche et l’extraction suivent le même rythme. Le serveur réserve la ressource dans `cutter` et avance le héros à portée de son outil en respectant les collisions partagées. Pour la pêche, le héros reste à sa position et lance la ligne jusqu’à `economy.castDistance`. Les arbres dont `max(|x|, |z|) < 32` restent protégés dans le village. Le champ privé `cut` transmet au joueur le passage courant, la cible temporelle et ses résultats. Chaque commande `chop` indique l’identifiant de la récolte et le numéro de passage. Seul le premier essai du passage compte. Le serveur compare le temps simulé à la cible. Le client interpole la jauge entre deux états, en tenant compte du ping. Les joueurs alentour reçoivent la pose (`chop` pour le bois et le minerai, `reap` pour les céréales, `fish` et `landFish` pour la pêche), le mouvement de l’outil (`toolSwing`), les impacts (`woodHit`, `cropHit` ou `fishHit`) et la direction de chute. L’arrêt manuel `cancelCut`, les interruptions et la déconnexion libèrent la ressource.
 
 Le champ public `lots` est transmis à la connexion et à chaque changement du marché. Le dépôt retire les objets du sac. L’achat référence uniquement l’identifiant du lot. Vérifications, retrait de l’annonce et écritures dans les deux profils se font dans une même opération synchrone. La déconnexion retire les annonces appartenant à la connexion. Les sessions d’authentification facultatives ne donnent aucun accès à une progression passée.
 

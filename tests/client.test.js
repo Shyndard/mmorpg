@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Scene, Vector3 } from 'three'
 import { Controls } from '../client/control.js'
+import { nearestMob } from '../client/targeting.js'
+import { updateShoal } from '../client/world/fishing.js'
 import { model, animate } from '../client/models.js'
 import cutting from '../config/woodcutting.json' with { type: 'json' }
 import { resource, updateResource } from '../client/world/resources.js'
@@ -16,13 +18,20 @@ test('All hero and monster rigs have independent joints and finite transforms', 
     job: i % 4,
     color: '#475da2',
   }))
-  const mobs = Array.from({ length: 7 }, (_, type) => ({ kind: 'mob', type }))
+  const mobs = Array.from({ length: 8 }, (_, type) => ({ kind: 'mob', type }))
   const pets = ['octopus', 'boss0', 'boss1', 'boss2', 'boss3', 'boss4', 'vesper'].map((type) => ({
     kind: 'pet',
     type,
   }))
   for (const e of [...heroes, ...mobs, ...pets]) {
     const o = model(e)
+    if (e.type === 'octopus') {
+      const rig = o.userData.rig.bones
+      for (let i = 0; i < 8; i++) assert.ok(rig['limb' + i])
+      assert.ok(rig.liquid.children.some((mesh) => mesh.geometry?.type === 'CircleGeometry'))
+      assert.ok(rig.bowl.children.some((mesh) => mesh.material?.transparent && mesh.material.opacity < 0.5))
+      assert.ok(rig.bubble4)
+    }
     assert.ok(o.userData.height > 0.5)
     assert.notEqual(o.userData.rig.bones.head, model(e).userData.rig.bones.head)
     for (const anim of ['idle', 'walk', 'run', 'strafe', 'jump', 'fall', 'attack', 'cast', 'hurt', 'dead']) {
@@ -165,7 +174,7 @@ test('Entering a house fades only that house, then restores it on exit', () => {
     forge = world.houses[1]
   assert.equal(inn.visible, true)
   assert.equal(forge.visible, true)
-  assert.ok(materials(inn).every((material) => material.transparent && material.opacity === 0.32))
+  assert.ok(materials(inn).every((material) => material.transparent && material.opacity === 0.25))
   assert.ok(materials(forge).every((material) => !material.transparent && material.opacity === 1))
   world.update(0, 10, 0, 0.04, 1, 1)
   assert.ok(materials(inn).every((material) => !material.transparent && material.opacity === 1))
@@ -211,4 +220,44 @@ test('Woodcutting animates the axe for all nine heroes and leaves the stump afte
     updateResource(e, 0.04)
     assert(trunk.visible && trunk.scale.x === 1 && trunk.rotation.x === 0)
   }
+})
+
+test('Tab always resolves to the closest living monster, independent of iteration order', () => {
+  const player = { x: 0, z: 0 }
+  const mob = { kind: 'mob', x: 2, z: 1, id: 'm2', hp: 30 }
+  const list = [
+    { ...mob, x: 0, kind: 'player' },
+    { ...mob, x: 0, kind: 'guard' },
+    { ...mob, x: 0, hp: 0 },
+    { ...mob, x: 0, returning: true },
+    { ...mob, x: 55 },
+  ]
+  assert.equal(nearestMob(player, list), null)
+  list.push({ ...mob, id: 'm1', z: 9 }, mob)
+  assert.equal(nearestMob(player, list), mob)
+  assert.equal(nearestMob(player, list.reverse()), mob)
+  assert.equal(nearestMob({ x: 0, z: 8 }, list).id, 'm1')
+})
+
+test('Fishing rods, flexible tips and line endpoints follow every hero rig', () => {
+  for (let job = 0; job < 4; job++)
+    for (let race = 0; race < 3; race++) {
+      const p = { kind: 'player', job, race, color: '#4488cc', anim: 'fish', x: 0, z: 0 }
+      p.obj = model(p)
+      const b = p.obj.userData.rig.bones
+      const node = { item: 'fish', x: 0, z: 4, hp: 1, cutter: 'a', obj: resource('fish'), shade: {} }
+      node.obj.position.z = 4
+      animate(p.obj, p, 1, 0.04)
+      const before = b.lineTip.getWorldPosition(new Vector3())
+      p.toolSwing = cutting.swing - cutting.impact
+      animate(p.obj, p, 1.1, 0.04)
+      assert(b.pole.visible && !b.sickle.visible && !b.axe.visible && !b['weapon-1'].visible)
+      const tip = b.lineTip.getWorldPosition(new Vector3())
+      assert(tip.y > before.y)
+      updateShoal(node, new Map([['a', p]]), 1.1, 0.04)
+      const line = node.obj.getObjectByName('line')
+      assert(line.visible && line.localToWorld(new Vector3(0, 0.5, 0)).distanceTo(tip) < 0.001)
+      animate(p.obj, { ...p, anim: 'idle' }, 2, 0.04)
+      assert(!b.pole.visible && b['weapon-1'].visible)
+    }
 })

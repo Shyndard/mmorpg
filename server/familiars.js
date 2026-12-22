@@ -31,6 +31,7 @@ export function spawnPet(sim, p) {
   const pet = {
     id: 'f' + p.id,
     kind: 'pet',
+    instance: p.instance,
     owner: p.id,
     type: p.profile.familiar,
     name: stats.name,

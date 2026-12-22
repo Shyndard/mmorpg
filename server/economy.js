@@ -1,10 +1,13 @@
+import social from '../config/social.json' with { type: 'json' }
+import rewards from '../config/rewards.json' with { type: 'json' }
+import { recordCatch } from './fishing.js'
 import { contribute } from './social.js'
 import economy from '../config/economy.json' with { type: 'json' }
 import equipment from '../config/equipment.json' with { type: 'json' }
 import quests from '../config/quests.json' with { type: 'json' }
 import { activeQuest, canLearn, rank } from '../shared/rules.js'
-import { canLearnTrade, unlockedGather, unlockedRecipe } from '../shared/professions.js'
-import { items } from '../shared/items.js'
+import { knownTrade, canLearnTrade, unlockedGather, unlockedRecipe } from '../shared/professions.js'
+import { items, rarity } from '../shared/items.js'
 import { living } from './data.js'
 import { canInteract, cityTree } from '../shared/world.js'
 import { addItem, grantXp, progress, notify } from './progression.js'
@@ -14,9 +17,10 @@ import { equip, unequip } from './gear.js'
 import { familiarAction } from './familiars.js'
 
 const { shops, recipes, fields } = economy
-function practice(sim, p, key) {
-  const xp = ++p.profile.trades[key]
-  if (rank(xp) > rank(xp - 1)) notify(sim, p, economy.trades[key].name + ' · Rang ' + rank(xp) + ' atteint !')
+function practice(sim, p, key, amount = 1) {
+  const xp = (p.profile.trades[key] += amount)
+  if (rank(xp) > rank(xp - amount))
+    notify(sim, p, economy.trades[key].name + ' · Rang ' + rank(xp) + ' atteint !')
 }
 
 export function gather(sim, p, node) {
@@ -30,10 +34,10 @@ export function gather(sim, p, node) {
   return beginCut(sim, p, node)
 }
 
-export function harvest(sim, p, { node, bonus, quantity }) {
+export function harvest(sim, p, { node, bonus, quantity, gold }) {
   const { item } = node,
     key = fields[item].trade
-  const count = quantity + (rank(p.profile.trades[key]) > economy.ranks.length ? economy.masterBonus : 0)
+  const count = quantity + (rank(p.profile.trades[key]) === rank(Infinity) ? economy.masterBonus : 0)
   node.hp = 0
   sim.regrowing.add(node)
   node.readyAt = sim.time + economy.regrowth
@@ -44,13 +48,15 @@ export function harvest(sim, p, { node, bonus, quantity }) {
   p.profileDirty = true
   const loot = count + ' × ' + items[item].name
   notify(sim, p, bonus ? 'Récolte de qualité · ' + loot + ' (bonus +' + bonus + ')' : 'Récolte · ' + loot)
+  if (key === 'fish') recordCatch(sim, p, item, gold)
 }
 function eat(sim, p, item) {
   const profile = p.profile,
     spec = typeof item === 'string' && Object.hasOwn(items, item) && items[item]
-  if (!spec || !(profile.bag[item] > 0) || (!spec.heal && !spec.energy))
+  if (!spec || spec.slot || !(profile.bag[item] > 0) || (!spec.heal && !spec.energy))
     return sim.error(p, 'Aliment indisponible.')
-  if (p.foodUntil > sim.time) return sim.error(p, 'Patientez encore ' + Math.ceil(p.foodUntil - sim.time) + ' s.')
+  if (p.foodUntil > sim.time)
+    return sim.error(p, 'Patientez encore ' + Math.ceil(p.foodUntil - sim.time) + ' s.')
   const hp = Math.min(p.maxHp, p.hp + (spec.heal || 0)),
     energy = Math.min(p.maxResource, p.resource + (spec.energy || 0))
   if (hp === p.hp && energy === p.resource) return sim.error(p, 'Vos réserves sont déjà pleines.')
@@ -69,7 +75,17 @@ export function action(sim, p, msg) {
     { bag, learned } = profile
   const spec = typeof item === 'string' && Object.hasOwn(items, item) && items[item]
   const error = (text) => sim.error(p, text)
-  if (action === 'learn') {
+  if (action === 'bait') {
+    if (typeof msg.on !== 'boolean') return
+    profile.fishing.useBait = msg.on
+  } else if (action === 'salvage') {
+    const forge = sim.stations.get('forge')
+    if (!spec?.slot || !bag[item] || !canInteract(p, forge)) return error('Apportez la pièce à l’enclume.')
+    const amount = rewards.salvage[rarity(item)]
+    addItem(profile, item, -1)
+    addItem(profile, 'scrap', amount)
+    notify(sim, p, 'Recyclage · ' + amount + ' × Fragment forgé')
+  } else if (action === 'learn') {
     if (!canLearn(p.level, learned, index)) return error('Talent indisponible.')
     learned.push(index)
     notify(sim, p, 'Talent appris.')
@@ -80,7 +96,7 @@ export function action(sim, p, msg) {
   } else if (action === 'equip') return equip(sim, p, item)
   else if (action === 'unequip') return unequip(sim, p, msg.slot)
   else if (action === 'bind') {
-    if (item && (!spec || (!spec.heal && !spec.energy) || !(bag[item] > 0)))
+    if (item && (!spec || spec.slot || (!spec.heal && !spec.energy) || !(bag[item] > 0)))
       return error('Choisissez un consommable de votre sac.')
     profile.consumable = item || null
     notify(sim, p, item ? items[item].name + ' assigné à la barre.' : 'Consommable retiré.')
@@ -89,6 +105,7 @@ export function action(sim, p, msg) {
     if (!id) return error('Aucun consommable assigné.')
     return eat(sim, p, id)
   } else if (['rename', 'summon', 'dismiss', 'petTask', 'learnPet', 'revivePet'].includes(action)) {
+    if (p.instance) return error('Retrouvez votre familier à la sortie de la maison.')
     familiarAction(sim, p, msg)
   } else if (action === 'eat') {
     eat(sim, p, item)
@@ -96,7 +113,11 @@ export function action(sim, p, msg) {
     const station = sim.stations.get(target)
     const npc = action === 'craft' || action === 'forge' ? station : sim.npcs.get(target)
     if (!npc || !canInteract(p, npc))
-      return error(action === 'craft' || action === 'forge' ? 'Approchez-vous du bon atelier.' : 'Approchez-vous du marchand.')
+      return error(
+        action === 'craft' || action === 'forge'
+          ? 'Approchez-vous du bon atelier.'
+          : 'Approchez-vous du marchand.',
+      )
     if (action === 'claim') {
       const q = Number.isInteger(index) && quests[index]
       if (!q || q.npc !== target || !activeQuest(profile.quests, index) || profile.quests[index] !== q.count)
@@ -106,28 +127,38 @@ export function action(sim, p, msg) {
       notify(sim, p, q.name + ' · +' + q.gold + ' or')
       grantXp(sim, p, q.xp)
     } else if (action === 'craft' || action === 'forge') {
-      const recipe = spec && (recipes[item] || equipment.recipes[item])
-      const tradeKey = recipe?.trade
-      if (!recipe || (station.trade !== tradeKey && !(action === 'forge' && station.trade === 'mine')))
+      const forge = action === 'forge'
+      const recipe = spec && (forge ? equipment.recipes : recipes)[item]
+      const quantity = msg.quantity === undefined ? 1 : msg.quantity
+      if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > economy.maxQuantity)
+        return error('Quantité invalide.')
+      if (!recipe || station.trade !== recipe.trade || rank(profile.trades[recipe.trade]) < recipe.rank)
         return error('Recette indisponible.')
-      if (recipes[item] && !unlockedRecipe(profile, item)) return error('Recette verrouillée dans le métier.')
-      if (equipment.recipes[item] && rank(profile.trades.mine) < recipe.rank)
-        return error('Rang de mineur insuffisant.')
-      if (recipes[item] && rank(profile.trades[recipe.trade]) < recipe.rank) return error('Recette indisponible.')
+      if (!forge && !unlockedRecipe(profile, item)) return error('Recette verrouillée dans le métier.')
       const cost = Object.entries(recipe.cost)
-      if (!cost.every(([key, n]) => bag[key] >= n)) return error('Ingrédients insuffisants.')
-      for (const [key, n] of cost) addItem(profile, key, -n)
-      addItem(profile, item, 1)
-      practice(sim, p, recipes[item] ? recipe.trade : 'mine')
-      notify(sim, p, 'Fabrication · ' + spec.name)
-      progress(sim, p, 'craft', item)
-      if (recipe.trade === 'farm') contribute(sim, p.guild, 'cook')
+      if (!cost.every(([key, n]) => bag[key] >= n * quantity)) return error('Ingrédients insuffisants.')
+      for (const [key, n] of cost) addItem(profile, key, -n * quantity)
+      const produced = quantity * (item === 'bait' && knownTrade(profile, 'fish').includes(4) ? 2 : 1)
+      addItem(profile, item, produced)
+      practice(sim, p, recipe.trade, quantity)
+      notify(sim, p, 'Fabrication · ' + spec.name + (produced > 1 ? ' × ' + produced : ''))
+      for (let i = 0; i < quantity; i++) {
+        progress(sim, p, 'craft', item)
+        contribute(sim, p.guild, 'craft')
+        if (forge) contribute(sim, p.guild, 'forge')
+        if (recipe.trade === 'farm') contribute(sim, p.guild, 'cook')
+      }
     } else if (action === 'sell' || action === 'buy') {
       if (!spec || spec.npc !== target) return error('Adressez-vous au spécialiste.')
       if (action === 'sell') {
         if (!bag[item]) return error('Objet absent du sac.')
         addItem(profile, item, -1)
         profile.gold += spec.value
+        if (p.guild) {
+          const share = Math.max(1, Math.floor(spec.value * social.salesShare))
+          p.guild.gold += share
+          p.guild.commissions += share
+        }
       } else {
         const price = spec.value * economy.shopMarkup
         if (!shops[target].stock.includes(item) || profile.gold < price) return error('Achat impossible.')

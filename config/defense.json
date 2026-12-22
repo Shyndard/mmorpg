@@ -1,0 +1,16 @@
+{
+  "posts": [
+    ["Garde du Nord", -2.6, -29],
+    ["Garde de l’Est", 29, -2.6],
+    ["Garde du Sud", 2.6, 29],
+    ["Garde de l’Ouest", -29, 2.6]
+  ],
+  "speed": 12,
+  "range": 2.8,
+  "period": 0.8,
+  "damage": 68,
+  "mobDamage": 220,
+  "pursuitMargin": 30,
+  "wantedSeconds": 20,
+  "respawnProtection": 8
+}

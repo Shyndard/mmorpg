@@ -1,4 +1,4 @@
-import {grade} from '../shared/harvest.js'
+import { grade } from '../shared/harvest.js'
 import { $ } from './hud.js'
 import { icon } from './icons.js'
 import economy from '../config/economy.json' with { type: 'json' }
@@ -17,6 +17,7 @@ const messages = {
 export function cutting(send, controls, entities) {
   let cut,
     farming = false,
+    fishing = false,
     submitted = false,
     received = 0,
     latency = 0,
@@ -60,7 +61,7 @@ export function cutting(send, controls, entities) {
     controls.holdView = 0
     cut = null
   }
-  function sync(state, ping, yaw) {
+  function sync(state, ping, player) {
     if (state === undefined) return
     if (!state) {
       const felled = cut && entities.get(cut.target)?.hp === 0
@@ -76,7 +77,10 @@ export function cutting(send, controls, entities) {
     latency = Math.min(0.16, ping / 1000)
     if (first) {
       const node = entities.get(cut.target)
-      farming = ['farm', 'fish'].includes(economy.fields[node.item].trade)
+      const yaw = player.yaw
+      fishing = economy.fields[node.item].trade === 'fish'
+      farming = fishing || economy.fields[node.item].trade === 'farm'
+      controls.lineLength = fishing ? Math.hypot(player.x - node.x, player.z - node.z) : 0
       controls.stop()
       controls.cutView = true
       // Start inside the canopy from a clear side angle for unmarked trees.
@@ -86,7 +90,7 @@ export function cutting(send, controls, entities) {
       controls.cutOffset = Math.atan2(Math.sin(offset), Math.cos(offset))
       $('game').classList.add('cutting')
       const trade = economy.fields[node.item].trade
-      $('toolIcon').innerHTML = icon(trade === 'farm' ? 'wheat' : trade === 'fish' ? 'ice' : 'axe')
+      $('toolIcon').innerHTML = icon(trade === 'farm' ? 'wheat' : trade === 'fish' ? 'fish' : 'axe')
       button.textContent =
         trade === 'farm' ? 'Espace · Faucher' : trade === 'fish' ? 'Espace · Ferrer' : 'Espace · Frapper'
       $('cutTitle').textContent = node.name
@@ -103,19 +107,28 @@ export function cutting(send, controls, entities) {
       const center = cut.center / rules.sweep
       track.style.setProperty('--center', percent(cut.round % 2 ? 1 - center : center))
     }
-    const {hits,bonus,gold}=grade(cut.results)
-    $('cutScore').textContent=bonus?'Bonus +'+bonus:hits+' / '+rules.rounds
+    const { hits, bonus, gold } = grade(cut.results)
+    $('cutScore').textContent = bonus ? 'Bonus +' + bonus : hits + ' / ' + rules.rounds
     const hint = $('cutHint')
     hint.textContent =
       cut.round < 0
-        ? 'En position…'
+        ? fishing
+          ? 'Lancer de la ligne…'
+          : 'En position…'
         : result
           ? messages[result]
-          : gold===rules.rounds-1?'Jaune pour +'+rules.bonus+' !':farming?'Fauchez · Visez le jaune':'Frappez · Visez le jaune'
-    hint.className = result==='perfect'?'perfect':result ? (success(result) ? 'good' : 'bad') : ''
+          : gold === rules.rounds - 1
+            ? 'Jaune pour +' + rules.bonus + ' !'
+            : fishing
+              ? 'Ferrez · Visez le jaune'
+              : farming
+                ? 'Fauchez · Visez le jaune'
+                : 'Frappez · Visez le jaune'
+    hint.className = result === 'perfect' ? 'perfect' : result ? (success(result) ? 'good' : 'bad') : ''
     Array.from($('beats').children).forEach((el, i) => {
       const r = cut.results[i]
-      el.className = r==='perfect'?'perfect':r ? (success(r) ? 'good' : 'bad') : i === cut.round ? 'current' : ''
+      el.className =
+        r === 'perfect' ? 'perfect' : r ? (success(r) ? 'good' : 'bad') : i === cut.round ? 'current' : ''
       el.textContent = r ? (success(r) ? '✓' : '×') : i + 1
     })
   }

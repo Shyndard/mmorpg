@@ -112,13 +112,24 @@ function house(ctx, [x, z, q, type], index) {
     lantern(b, l, s * 2.4, 3.48, 1, 0.85)
     glow(...b.point([s * 2.4, 3.48, 1]), 1.4)
   }
-  if (type === 'hall') {
+  if (type === 'guildhall') {
+    b.box(0, 1.52, d, 2.24, 3.04, 0.27, dark)
+    for (const s of [-1, 1]) {
+      b.box(s * 0.52, 1.48, d + 0.16, 0.96, 2.86, 0.09, 0x563265)
+      for (const y of [0.46, 2.39]) b.box(s * 0.53, y, d + 0.24, 1, 0.095, 0.1, gold)
+      l.gem(s * 0.18, 1.35, d + 0.26, 0.08, 0.24, amber)
+      b.box(s * 0.44, 1.26, d + 0.29, 0.07, 0.9, 0.04, gold)
+      l.beam([s * 0.69, 1.64, d + 0.32], [0, 2.13, d + 0.32], 0.105, 0.105, 0xffb6ef)
+    }
+  }
+  if (type === 'hall' || type === 'guildhall') {
     // Paired pennants with the guild's gold compass.
     for (const side of [-1, 1]) {
-      const u = side * 2.52
+      const u = side * 2.52,
+        fabric = type === 'guildhall' ? 0x9d316a : 0x35336f
       b.box(u, 3.8, d + 0.38, 1.52, 0.12, 0.14, gold)
-      b.box(u, 2.65, d + 0.4, 1.22, 2.2, 0.06, 0x35336f)
-      b.tri([u - 0.61, 1.55, d + 0.43], [u + 0.61, 1.55, d + 0.43], [u, 1.04, d + 0.43], 0x35336f)
+      b.box(u, 2.65, d + 0.4, 1.22, 2.2, 0.06, fabric)
+      b.tri([u - 0.61, 1.55, d + 0.43], [u + 0.61, 1.55, d + 0.43], [u, 1.04, d + 0.43], fabric)
       for (const sign of [-1, 1]) {
         b.tri([u - 0.32, 2.64, d + 0.45], [u + 0.32, 2.64, d + 0.45], [u, 2.64 + sign * 0.81, d + 0.45], gold)
         b.tri([u, 2.39, d + 0.46], [u, 2.89, d + 0.46], [u + sign * 0.53, 2.64, d + 0.46], gold)
@@ -200,12 +211,76 @@ function tower({ b, l, shadow }) {
   b.pose()
   l.pose()
 }
+// The near walls open to the camera. The exterior shell remains intact outside.
+function guildInterior({ scene, mat, lit }, [x, z, q]) {
+  const room = new T.Group()
+  room.position.set(x, 0, z)
+  room.rotation.y = (q * Math.PI) / 2
+  scene.add(room)
+  const floor = new Batch()
+  for (let i = -6; i <= 6; i++) floor.box(i * 0.55, 0, 0, 0.546, 0.045, 6.8, i % 2 ? 0xa66642 : 0x975937)
+  for (const [w, h, color] of [
+    [4.5, 0.034, 0x762447],
+    [4.32, 0.048, gold],
+    [4.2, 0.062, 0x4e244d],
+  ]) {
+    floor.box(0, h, 0, w, 0.014, w - 1, color)
+  }
+  for (const s of [-1, 1]) {
+    floor.beam([s * 0.95, 0.08, 0], [0, 0.08, 1.2], 0.07, 0.03, gold)
+    floor.beam([s * 0.95, 0.08, 0], [0, 0.08, -1.2], 0.07, 0.03, gold)
+    const u = s * 1.38
+    floor.box(u, 0.51, -2.2, 2.4, 1, 1, beam)
+    floor.box(u, 0.65, -2.2, 2.27, 0.86, 1.03, 0x813546)
+    for (const v of [-0.91, 0.91]) floor.box(u + v, 0.62, -2.2, 0.105, 1.03, 1.09, gold)
+    floor.box(u, 0.78, -2.2, 2.34, 0.09, 1.08, gold)
+    floor.box(u, 0.69, -1.64, 0.31, 0.37, 0.1, gold)
+    floor.gem(u, 0.69, -1.58, 0.085, 0.21, 0x37edff)
+  }
+  floor.mesh(room, mat)
+  const walls = []
+  for (let i = 0; i < 4; i++) {
+    const wall = new T.Group()
+    room.add(wall)
+    wall.rotation.y = (i * Math.PI) / 2
+    const w = i % 2 ? 3.4 : 3.72,
+      d = i % 2 ? 3.65 : 3.35
+    const b = new Batch(),
+      l = new Batch()
+    for (let k = 0; k < 11; k++) b.box(0, 0.2 + 0.4 * k, -d, 2 * w, 0.393, 0.24, k % 2 ? 0x865435 : 0x935e42)
+    for (const s of [-1, 1]) {
+      for (const u of [1.01, w - 0.18]) b.box(s * u, 2.2, -d + 0.12, 0.24, 4.4, 0.24, beam)
+      windowPane(b, l, s * 2.08, 2.2, -d + 0.16, 1.21, 1.56)
+      b.box(s * 1.01, 1.12, -d + 0.13, 0.32, 0.12, 0.32, gold)
+    }
+    for (const y of [0.26, 1.17, 3.54, 4.21]) b.box(0, y, -d + 0.12, 2 * w, 0.2, 0.22, beam)
+    b.box(0, 2.36, -d + 0.19, 1.56, 2.38, 0.09, 0x792651)
+    for (const y of [1.32, 3.41]) b.box(0, y, -d + 0.25, 1.65, 0.09, 0.11, gold)
+    for (const s of [-1, 1]) {
+      b.beam([s * 0.49, 2.42, -d + 0.28], [0, 3.12, -d + 0.28], 0.08, 0.08, gold)
+      b.beam([s * 0.49, 2.42, -d + 0.28], [0, 1.7, -d + 0.28], 0.08, 0.08, gold)
+    }
+    l.gem(0, 2.42, -d + 0.29, 0.21, 0.65, 0xffbb69)
+    b.mesh(wall, mat)
+    l.mesh(wall, lit, false)
+    walls.push({ wall, d })
+  }
+  const eye = new T.Vector3()
+  return (visible, camera) => {
+    room.visible = visible
+    if (visible && camera)
+      for (const { wall, d } of walls) {
+        wall.visible = wall.worldToLocal(eye.copy(camera)).z > -d + 0.48
+      }
+  }
+}
 export function village(ctx) {
   const { b, l, glow, shadow, smoke, flames, scene, mat, lit } = ctx
   ctx.houses = []
   data.houses.forEach((v, i) => {
     const local = { ...ctx, b: new Batch(), l: new Batch() }
     house(local, v, i)
+    if (v[3] === 'guildhall') ctx.guildRoom = { index: i, update: guildInterior(ctx, v) }
     const group = new T.Group()
     const walls = local.b.mesh(group, mat.clone())
     const lights = local.l.mesh(group, lit.clone(), false)

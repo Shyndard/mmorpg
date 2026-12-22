@@ -1,10 +1,10 @@
 import * as T from 'three'
+import graphics from '../config/graphics.json' with { type: 'json' }
+import { height, houseAt, random } from '../shared/world.js'
 import { Batch } from './world/geometry.js'
+import { landmarks } from './world/landmarks.js'
 import { village } from './world/village.js'
 import { wilderness } from './world/wilderness.js'
-import { landmarks } from './world/landmarks.js'
-import { height, random, houseAt } from '../shared/world.js'
-import graphics from '../config/graphics.json' with { type: 'json' }
 
 function softSpot() {
   const data = new Uint8Array(64 * 64 * 4)
@@ -117,7 +117,7 @@ export function buildWorld(scene) {
       const material = obj.material
       if (!material) return
       material.transparent = on
-      material.opacity = on ? 0.32 : 1
+      material.opacity = on ? 0.25 : 1
       material.depthWrite = !on
       material.needsUpdate = true
     })
@@ -126,12 +126,14 @@ export function buildWorld(scene) {
     chunks: 0,
     replaceFir: ctx.replaceFir,
     houses: ctx.houses,
-    update(x, z, t, dt, daylight, quality) {
+    update(x, z, t, dt, daylight, quality, camera, instance) {
       const dist = Math.hypot(x, z),
-        far = graphics[quality].far
+        { far, lights: lightCount } = graphics[quality]
       const inside = houseAt(x, z)
-      ctx.houses?.forEach((group) => {
-        group.visible = dist < far + 33
+      const visiting = !!instance && inside === ctx.guildRoom.index
+      ctx.guildRoom.update(visiting, camera)
+      ctx.houses?.forEach((group, i) => {
+        group.visible = dist < far + 33 && !(visiting && i === inside)
       })
       if (inside !== faded) {
         if (faded >= 0) fadeHouse(ctx.houses[faded], false)
@@ -146,19 +148,19 @@ export function buildWorld(scene) {
         villageMesh.visible = villageLights.visible = dist < far + 33
         landmarksMesh.visible = landmarkLights.visible = dist < far + 270
         pos.set(x, height(x, z) + 1.4, z)
-        lights.sort((a, b) => a.position.distanceToSquared(pos) - b.position.distanceToSquared(pos))
+        if (lightCount) lights.sort((a, b) => a.position.distanceToSquared(pos) - b.position.distanceToSquared(pos))
       }
       water(t)
       for (let i = 0; i < nearby.length; i++) {
-        const point = nearby[i],
-          sprite = lights[i]
+        const point = nearby[i]
+        point.visible = i < lightCount
+        if (!point.visible) continue
+        const sprite = lights[i]
         point.position.copy(sprite.position)
         point.color.copy(sprite.material.color)
         const d = point.position.distanceTo(pos)
         point.intensity =
-          i > quality
-            ? 0
-            : (6 + 24 * (1 - daylight)) * Math.max(0, 1 - d / 17) * (1 + 0.057 * Math.sin(t * 7 + i))
+          (6 + 24 * (1 - daylight)) * Math.max(0, 1 - d / 17) * (1 + 0.057 * Math.sin(t * 7 + i))
       }
       for (const o of lights) {
         o.visible = o.position.distanceToSquared(pos) < 6400

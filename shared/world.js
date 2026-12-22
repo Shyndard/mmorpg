@@ -1,3 +1,4 @@
+import social from '../config/social.json' with { type: 'json' }
 import raid from '../config/raid.json' with {type:'json'}
 import data from '../config/world.json' with { type: 'json' }
 import economy from '../config/economy.json' with { type: 'json' }
@@ -26,7 +27,7 @@ export function zone(x, z) {
   if (abs(x) < 38 && z < -191 && z > -272) return places[4].name
   if (x > 65 && abs(z) < 94) return places[2].name
   if (x < -75 && abs(z) < 73) return places[3].name
-  return Math.max(abs(x), abs(z)) < 32 ? places[0].name : places[1].name
+  return inTown(x, z) ? places[0].name : places[1].name
 }
 export function height(x, z) {
   const d = Math.max(abs(x), abs(z))
@@ -61,9 +62,10 @@ export function onBridge(x, z) {
 export function swimming(x, z) {
   return water(x, z) && !onBridge(x, z)
 }
-export function cityTree(x, z) {
-  return Math.max(abs(x), abs(z)) < cityRadius
+export function inTown(x, z, margin = 0) {
+  return Math.max(abs(x), abs(z)) < cityRadius + margin
 }
+export const cityTree = inTown
 export function houseAt(x, z) {
   for (let i = 0; i < houses.length; i++) {
     const [hx, hz, q] = houses[i]
@@ -157,6 +159,7 @@ for (const [index, [x, z, q, kind]] of data.houses.entries()) {
     obstacle(x + c * u + s * v, z + c * v - s * u, q % 2 ? d : w, q % 2 ? w : d, h, b, false, index)
   }
   wall(0, -3.35, 3.8, 0.22)
+  if (kind === 'guildhall') wall(0, 3.35, 1.2, 0.22, 3.05)
   for (const side of [-1, 1]) {
     wall(side * 3.65, 0, 0.2, 3.4)
     if (kind !== 'stable') wall(side * 2.52, 3.35, 1.35, 0.2)
@@ -223,20 +226,26 @@ for (let i = 0; i < data.forestDensity + data.wildDensity; i++) {
   }
 }
 
-export function clearLine(a, b, endMargin = 0) {
+export function clearLine(a, b, endMargin = 0, radius = 0.12) {
   const length = Math.hypot(a.x - b.x, a.z - b.z)
   const steps = Math.ceil(length / 0.42)
   for (let i = 1; i < steps; i++) {
     const f = i / steps
     if (length * (1 - f) <= endMargin) break
-    if (solid(a.x + (b.x - a.x) * f, a.z + (b.z - a.z) * f, 0.12)) return false
+    if (solid(a.x + (b.x - a.x) * f, a.z + (b.z - a.z) * f, radius)) return false
   }
   return true
 }
 
+export function atGuildDoor(p) {
+  const {door, range} = social.house
+  return !p.instance && Math.hypot(p.x-door.x,p.z-door.z,p.y) <= range && clearLine(p,door)
+}
+
 export function canInteract(p, e) {
+  if (p.instance) return false
   if(e.kind==='station')return Math.hypot(p.x-e.x,p.y-e.y,p.z-e.z)<=economy.stationRange&&clearLine(p,e,1.38)
-  const range = e.kind === 'node' ? economy.gatherDistance : game.interactionDistance
+  const range = economy.fields[e.item]?.trade === 'fish' ? economy.castDistance : e.kind === 'node' ? economy.gatherDistance : game.interactionDistance
   return (
     Math.hypot(p.x - e.x, p.y - e.y, p.z - e.z) <= range &&
     clearLine(p, e, e.fir !== undefined ? 0.68 : e.kind === 'node' ? 0.45 : 0)

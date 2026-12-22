@@ -1,3 +1,4 @@
+import { exitHouse, houseState } from './housing.js'
 import rules from '../config/social.json' with { type: 'json' }
 import { guildRank, role } from '../shared/social.js'
 import { canInteract } from '../shared/world.js'
@@ -19,16 +20,19 @@ function create(sim, p, kind, name) {
       renown: 0,
       gold: 0,
       counts: rules.contracts.map(() => 0),
-      house: false,
-      rooms: [],
-      stashes: 0,
-      stash: {},
+      homes: [],
+      donations: 0,
+      commissions: 0,
     })
   delete p.invites[kind]
 }
 function leave(sim, p, kind) {
   const team = p[kind]
   if (!team) return
+  if (kind === 'guild') {
+    if (p.instance) exitHouse(sim, p)
+    for (const home of team.homes) for (const room of home.rooms) if (room.owner === p.id) room.owner = null
+  }
   team.members.delete(p.id)
   team.officers.delete(p.id)
   p[kind] = null
@@ -160,10 +164,7 @@ export function socialState(sim, p, c, changes) {
         renown: team.renown,
         counts: team.counts?.slice(),
         gold: team.gold,
-        house: team.house,
-        rooms: team.rooms,
-        stashes: team.stashes,
-        stash: team.stash,
+        ...(kind === 'guild' ? houseState(team, p) : {}),
       }
   }
   const version = JSON.stringify(info)
@@ -181,8 +182,8 @@ export function socialState(sim, p, c, changes) {
       name: a.name,
       job: a.job,
       level: a.level,
-      x: Math.round(a.x),
-      z: Math.round(a.z),
+      x: a.instance && a.instance !== p.instance ? rules.house.door.x : Math.round(a.x),
+      z: a.instance && a.instance !== p.instance ? rules.house.door.z : Math.round(a.z),
       hp: Math.ceil(a.hp),
       maxHp: a.maxHp,
       resource: Math.floor(a.resource),

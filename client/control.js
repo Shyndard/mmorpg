@@ -55,7 +55,7 @@ export class Controls {
         !e.ctrlKey &&
         !e.altKey
       ) {
-        if (!e.target.matches('input,select,textarea') && ['i', 'j', 't', 'm', 'g', 'u', 'c', 'k', 'f'].includes(k))
+        if (!e.target.matches('input,select,textarea') && ['i', 'j', 't', 'm', 'g', 'u', 'c', 'k', 'f', 'l'].includes(k))
           return app.book(k)
       }
       if (app.menu) return
@@ -74,6 +74,7 @@ export class Controls {
         canvas.requestPointerLock?.()?.catch(() => {})
       }
       if (e.code === 'Tab') app.next()
+      if (k === 'p') app.togglePvp()
       if (e.code === 'F3') app.debug()
       if (e.code === 'Space') this.jump = true
       if (e.code === 'NumLock') this.auto = !this.auto
@@ -132,6 +133,7 @@ export class Controls {
     this.az = this.yaw = game.spawn.yaw
     this.cutView = false
     this.cropYaw = null
+    this.lineLength = 0
     this.holdView = 0
     this.viewWeight = 0
     this.pitch = 0.42
@@ -196,13 +198,13 @@ export class Controls {
     this.viewAngle = az
     const farm = this.cropYaw !== null
     const pitch = this.pitch + ((farm ? 0.32 : 0.24) - this.pitch) * weight
-    const zoom = this.zoom + ((farm ? 3.65 : 4.85) - this.zoom) * weight
+    const zoom = this.zoom + ((this.lineLength ? 4.3 + this.lineLength * 0.46 : farm ? 3.65 : 4.85) - this.zoom) * weight
     const target = new Vector3(p.x, p.y + Math.min(1.62, height * 0.68), p.z)
     if (farm) {
-      // Frame the low sweep halfway between the hero and the crop.
-      target.x += Math.sin(this.cropYaw) * 0.6 * weight
-      target.z += Math.cos(this.cropYaw) * 0.6 * weight
-      target.y += (p.y + 0.88 - target.y) * weight
+      const offset = this.lineLength ? Math.max(1, this.lineLength / 2) : 0.6
+      target.x += Math.sin(this.cropYaw) * offset * weight
+      target.z += Math.cos(this.cropYaw) * offset * weight
+      target.y += (p.y + (this.lineLength ? 1.12 : 0.88) - target.y) * weight
     }
     focus.lerp(target, focus.distanceTo(target) > 4 ? 1 : 1 - Math.exp(-dt * 35))
     const back = new Vector3(
