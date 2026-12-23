@@ -1,3 +1,5 @@
+import zones from '../../config/zones.json' with { type: 'json' }
+import { dangerTier } from '../../shared/rules.js'
 import * as T from 'three'
 import { Batch, tint, snow, ice, beam, wood, stone } from './geometry.js'
 import { height, random, limit, trees, rocks, clamp, water } from '../../shared/world.js'
@@ -89,6 +91,8 @@ function ground(x, z, step) {
         .lerp(blue, 0.27 + 0.22 * Math.sin(0.34 * X + 0.18 * Z))
         .lerp(near ? pave : dirt, path)
         .multiplyScalar(0.91 + 0.15 * rng())
+      const region = zones[dangerTier(X, Z)]
+      if (region.level > 5) col.lerp(new T.Color(region.color), 0.18 + 0.08 * Math.sin(X * 0.13))
       if (water(X, Z)) col.copy(bank)
       if (Z < -197 && Z > -261 && Math.abs(X) < 8) col.set(0x455576).multiplyScalar(0.69 + rng() * 0.38)
       c.push(col.r, col.g, col.b)
@@ -220,12 +224,12 @@ export function wilderness(ctx, mat, shadowMat) {
     scene.add(group)
     ch.ready = true
   }
-  return (x, z, profile) => {
+  return (x, z, profile, underground) => {
     const { far, treeDetail, treeSilhouette } = profile
     let count = 0
     for (const ch of chunks.values()) {
       const dist = Math.hypot(ch.x + 32 - x, ch.z + 32 - z)
-      ch.group.visible = dist < far + 47
+      ch.group.visible = !underground && dist < far + 47
       if (!ch.group.visible) continue
       if (!ch.ready) setup(ch)
       count++

@@ -47,7 +47,12 @@ export function harvest(sim, p, { node, bonus, quantity, gold }) {
   contribute(sim, p.guild, key)
   p.profileDirty = true
   const loot = count + ' × ' + items[item].name
-  notify(sim, p, bonus ? 'Récolte de qualité · ' + loot + ' (bonus +' + bonus + ')' : 'Récolte · ' + loot, 'Récolte')
+  notify(
+    sim,
+    p,
+    bonus ? 'Récolte de qualité · ' + loot + ' (bonus +' + bonus + ')' : 'Récolte · ' + loot,
+    'Récolte',
+  )
   if (key === 'fish') recordCatch(sim, p, item, gold)
 }
 function eat(sim, p, item) {
@@ -78,6 +83,12 @@ export function action(sim, p, msg) {
   if (action === 'bait') {
     if (typeof msg.on !== 'boolean') return
     profile.fishing.useBait = msg.on
+  } else if (action === 'scale') {
+    if (!spec || !item.startsWith('catch_') || !bag[item] || !canInteract(p, sim.stations.get('dock')))
+      return error('Apportez un spécimen au ponton.')
+    addItem(profile, item, -1)
+    addItem(profile, 'scale', rarity(item))
+    notify(sim, p, 'Écailles irisées × ' + rarity(item), 'Métier')
   } else if (action === 'salvage') {
     const forge = sim.stations.get('forge')
     if (!spec?.slot || !bag[item] || !canInteract(p, forge)) return error('Apportez la pièce à l’enclume.')
@@ -105,7 +116,7 @@ export function action(sim, p, msg) {
     if (!id) return error('Aucun consommable assigné.')
     return eat(sim, p, id)
   } else if (['rename', 'summon', 'dismiss', 'petTask', 'learnPet', 'revivePet'].includes(action)) {
-    if (p.instance) return error('Retrouvez votre familier à la sortie de la maison.')
+    if (p.instance) return error('Retrouvez votre familier à la sortie de l’instance.')
     familiarAction(sim, p, msg)
   } else if (action === 'eat') {
     eat(sim, p, item)

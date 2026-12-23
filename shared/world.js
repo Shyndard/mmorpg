@@ -1,4 +1,6 @@
 import social from '../config/social.json' with { type: 'json' }
+import zones from '../config/zones.json' with { type: 'json' }
+import { dangerTier } from './rules.js'
 import raid from '../config/raid.json' with { type: 'json' }
 import data from '../config/world.json' with { type: 'json' }
 import economy from '../config/economy.json' with { type: 'json' }
@@ -25,9 +27,16 @@ const arenaDistance = (x, z) => Math.hypot(x - raid.x, z - raid.z) - raid.radius
 export function zone(x, z) {
   if (arenaDistance(x, z) <= 0) return raid.arena
   if (abs(x) < 38 && z < -191 && z > -272) return places[4].name
+  if (zones[dangerTier(x, z)].level > 5) return zones[dangerTier(x, z)].name
   if (x > 65 && abs(z) < 94) return places[2].name
   if (x < -75 && abs(z) < 73) return places[3].name
   return inTown(x, z) ? places[0].name : places[1].name
+}
+export function areaLevel(p) {
+  if (p.dungeon) return raid.dungeon.level
+  if (p.instance) return 1
+  if (arenaDistance(p.x, p.z) <= 0) return raid.level
+  return zones[dangerTier(p.x, p.z)].level
 }
 export function height(x, z) {
   const d = Math.max(abs(x), abs(z))
@@ -90,10 +99,16 @@ export function houseWorld(u, v, i = guildHall) {
     s = Math.round(sin(a))
   return { x: hx + c * u + s * v, z: hz + c * v - s * u }
 }
+function spotDistance(u, v, point) {
+  return Math.hypot(
+    Math.max(0, abs(u - point.u) - (point.w || 0)),
+    Math.max(0, abs(v - point.v) - (point.d || 0)),
+  )
+}
 export function nearHousePoint(p, point, reach = social.house.reach) {
   if (!p.instance || !point) return false
   const { u, v } = houseLocal(p.x, p.z, guildHall)
-  return Math.hypot(u - point.u, v - point.v) <= reach
+  return spotDistance(u, v, point) <= reach
 }
 export function nearHallChest(p) {
   return social.house.chests.some((chest) => nearHousePoint(p, chest))
@@ -117,7 +132,7 @@ export function houseSpot(p) {
   let best = null,
     bestD = reach
   for (const [kind, spot] of spots) {
-    const d = Math.hypot(u - spot.u, v - spot.v)
+    const d = spotDistance(u, v, spot)
     if (d <= bestD) {
       bestD = d
       best = kind
@@ -179,6 +194,14 @@ export function cameraBlocked(x, y, z, ignoreHouse = -1) {
   return false
 }
 export function move(e, dx, dz) {
+  if (e.dungeon) {
+    const x = e.x + dx - raid.x,
+      z = e.z + dz - raid.z
+    const scale = Math.min(1, (raid.radius - 1) / Math.max(0.01, Math.hypot(x, z)))
+    e.x = raid.x + x * scale
+    e.z = raid.z + z * scale
+    return
+  }
   const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.24))
   dx /= n
   dz /= n
@@ -214,7 +237,8 @@ for (const [index, [x, z, q, kind]] of data.houses.entries()) {
   // The roof extends past the walls. Keep the camera clear of beams and icicles.
   for (const side of [-1, 1]) wall(side * 4.48, 0, 0.77, 4.59, 2.4, 2.65)
   wall(0, 3.35, 1.17, 0.23, 1.55, 3.05)
-  wall(0, -2.2, 2.8, 0.5, 1.12)
+  if (kind === 'guildhall') for (const chest of social.house.chests) wall(chest.u, chest.v, 1.05, 0.51, 1.1)
+  else wall(0, -2.2, 2.8, 0.5, 1.12)
   if (kind === 'forge') wall(2.2, 4.6, 0.68, 0.53, 1.2)
   if (kind === 'guildhall') {
     const { stairs } = social.house
@@ -241,7 +265,17 @@ for (const s of [-1, 1]) {
 obstacle(0, -231, 6, 34, 11, 11)
 obstacle(0, -262, 6, 2, 14)
 obstacle(3.21, -227, 1.1, 1.74, 2)
-obstacle(119, -61, 16, 5.25, 15)
+// A walkable recess under the centre of the waterfall.
+for (const s of [-1, 1]) obstacle(119 + s * 9.5, -61, 6.5, 5.25, 15)
+obstacle(119, -63, 3, 2.6, 15)
+export function atDungeonDoor(p) {
+  const point = p.dungeon ? raid.dungeon.exit : raid.dungeon.door
+  return (
+    (!p.instance || p.dungeon) &&
+    Math.hypot(p.x - point.x, p.z - point.z, p.y) <= raid.dungeon.reach &&
+    (p.dungeon || p.z < -57.25)
+  )
+}
 for (const edge of [-1, 1]) obstacle(76, edge * 2.08, 6.12, 0.105, 1.4)
 for (const [x, z, h] of data.trees) {
   trees.push([x, z, h, true])

@@ -1,10 +1,11 @@
 import { element, button } from './ui.js'
-import { trees, sites, places, limit, river, npcs, cityRadius } from '../shared/world.js'
+import { trees, sites, places, limit, river, areaLevel, npcs, cityRadius } from '../shared/world.js'
 import zones from '../config/zones.json' with { type: 'json' }
+import raid from '../config/raid.json' with { type: 'json' }
 import social from '../config/social.json' with { type: 'json' }
 import bosses from '../config/bosses.json' with { type: 'json' }
 import world from '../config/world.json' with { type: 'json' }
-import { dangerTier, dangerGap, tooDangerous } from '../shared/rules.js'
+import { dangerTier, dangerGap } from '../shared/rules.js'
 
 const hall = npcs[Number(social.hall.slice(1))]
 export function atlas(parent, me, party, all, target) {
@@ -13,9 +14,9 @@ export function atlas(parent, me, party, all, target) {
   canvas.ariaLabel = 'Carte du monde · Faites glisser pour explorer et utilisez la molette pour zoomer.'
   const legend = element(layout, 'div', '', 'legend')
   const ctx = canvas.getContext('2d')
-  const far = Math.hypot(me().x, me().z) > 200
+  const far = !me().dungeon && Math.hypot(me().x, me().z) > 200
   let center = target || (far ? { x: 0, z: 0 } : { x: me().x, z: me().z }),
-    span = target ? 60 : far ? limit * 2 : 220,
+    span = target ? 60 : me().dungeon ? 126 : far ? limit * 2 : 220,
     drag
   const clamp = (value) => Math.max(-limit, Math.min(limit, value))
   function focus(point, range) {
@@ -29,6 +30,7 @@ export function atlas(parent, me, party, all, target) {
   button(controls, '+', () => focus(center, Math.max(58, span / 1.5)))
   button(legend, 'Ma position', () => focus(me(), 120))
   button(legend, 'Hall des aventuriers', () => focus(hall, 65))
+  button(legend, 'Grotte des marées', () => focus(raid.dungeon.door, 90))
   button(legend, 'Maisons de guilde', () => focus(social.house.door, 60))
   const status = element(legend, 'p')
   const zoneLines = zones.map((ring) => {
@@ -85,8 +87,12 @@ export function atlas(parent, me, party, all, target) {
       scale = Math.min(w, h) / span
     const X = (x) => w / 2 + (x - center.x) * scale,
       Z = (z) => h / 2 + (z - center.z) * scale
-    const here = zones[dangerTier(p.x, p.z)]
-    const deadly = !p.instance && tooDangerous(p.level, p.x, p.z)
+    const here = p.dungeon
+      ? { name: raid.dungeon.arena, level: raid.dungeon.level }
+      : Math.hypot(p.x - raid.x, p.z - raid.z) <= raid.radius
+        ? { name: raid.arena, level: raid.level }
+        : zones[dangerTier(p.x, p.z)]
+    const deadly = areaLevel(p) - p.level >= dangerGap
     status.textContent =
       here.name + ' · ' + Math.round(p.x) + ', ' + Math.round(p.z) + (deadly ? ' · Trop dangereux' : '')
     status.classList.toggle('deadly', deadly)
@@ -167,6 +173,15 @@ export function atlas(parent, me, party, all, target) {
           text(npc.name.startsWith('Le ') ? npc.name : npc.name.split(' ')[0], npc.x, npc.z, '#ffecbe', 11)
       for (const e of all.values()) if (e.kind === 'mob' && e.hp && !e.boss) dot(e.x, e.z, 3, '#ff746d')
     }
+    text('☠', raid.dungeon.door.x, raid.dungeon.door.z, '#c7a6ff', 20)
+    if (p.dungeon && span < 250) {
+      dot(raid.x, raid.z, raid.radius * scale, '#6291aa')
+      dot(raid.x, raid.z, (raid.radius - 1) * scale, '#162439')
+      for (const e of all.values()) if (e.kind === 'mob' && e.hp && !e.mega) dot(e.x, e.z, 3, '#ff746d')
+      dot(raid.dungeon.exit.x, raid.dungeon.exit.z, 5, '#58ffd6')
+      text('Sortie', raid.dungeon.exit.x, raid.dungeon.exit.z + 16 / scale, '#58ffd6', 12)
+    }
+    text('☠', raid.x, raid.z, '#ffb37c', 20)
     for (const boss of bosses.variants) text('★', boss.x, boss.z, '#ffbe56', 16)
     if (span >= 125)
       for (const loc of places) text(loc.short ?? loc.name, loc.x, loc.z - 11 / scale, '#f8edd5', 12)

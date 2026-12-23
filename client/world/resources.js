@@ -12,12 +12,29 @@ faded.opacity = 0.09
 faded.depthWrite = false
 faded.forceSinglePass = true
 const templates = new Map()
+function cedar() {
+  const b = new Batch()
+  b.tube(0, 0, 0, 0.043, 0.012, 0.94, 0x973b23, 9)
+  for (let i = 0; i < 15; i++) {
+    const a = i * 2.4,
+      y = 0.22 + i * 0.045,
+      r = 0.208 - i * 0.009
+    const x = r * Math.sin(a),
+      z = r * Math.cos(a)
+    b.beam([0, y, 0], [x, y + 0.063, z], 0.022, 0.028, 0x803520)
+    b.tube(x * 0.82, y + 0.03, z * 0.82, r * 0.86, r * 0.38, 0.126, i % 2 ? 0x226749 : 0x3e8356, 8)
+    b.tube(x * 0.82, y + 0.105, z * 0.82, r * 0.63, 0, 0.095, 0xdeeff1, 7)
+  }
+  b.tube(0, 0.84, 0, 0.109, 0, 0.19, 0x338363, 8)
+  b.tube(0, 0.916, 0, 0.074, 0, 0.126, 0xeefaff, 8)
+  return b.geometry()
+}
 function build(item) {
   const root = new T.Group(),
     base = new Batch(),
     crop = new Batch()
   if (item === 'log' || item === 'cedar') {
-    const tree = new T.Mesh(conifer(true, 0), material)
+    const tree = new T.Mesh(item === 'log' ? conifer(true, 0) : cedar(), material)
     tree.scale.setScalar(item === 'log' ? 6.5 : 8)
     const trunk = new T.Group()
     trunk.name = 'trunk'
@@ -27,8 +44,6 @@ function build(item) {
     base.tube(0, -0.2, 0, 0.36, 0.29, 0.74, beam)
     base.tube(0, 0.54, 0, 0.29, 0.29, 0.04, 0xf5c580)
     base.tube(0, 0.58, 0, 0.19, 0.19, 0.01, wood)
-    crop.tube(0, 0.87, 0, 0.35, 0.34, 0.28, item === 'log' ? 0x22e7bf : 0xff6945)
-    crop.tube(0, 1.15, 0, 0.34, 0.34, 0.055, gold)
     root.userData.height = 1.65
   } else if (item === 'copper' || item === 'ironore' || item === 'shard') {
     const ore = item === 'copper' ? 0xc56a32 : item === 'ironore' ? 0x8b93a4 : 0x7ad7ff
@@ -59,9 +74,8 @@ function build(item) {
     root.userData.height = herb ? 1.15 : 1.55
   }
   const trunk = root.getObjectByName('trunk')
-  const cropModel = crop.mesh(trunk || root, material)
-  if (trunk) cropModel.position.y = -trunk.position.y
-  else {
+  if (!trunk) {
+    const cropModel = crop.mesh(root, material)
     cropModel.name = 'stalks'
     cropModel.matrixAutoUpdate = false
   }
@@ -75,7 +89,6 @@ export function resource(item, fir) {
     const trunk = model.getObjectByName('trunk')
     const size = trees[fir][2]
     trunk.children[0].scale.setScalar(size)
-    trunk.remove(trunk.children[1])
     model.getObjectByName('base').scale.set(size / 7, 1, size / 7)
   }
   return model

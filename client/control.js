@@ -1,5 +1,6 @@
 import { Vector3, MathUtils } from 'three'
 import { cameraBlocked, move, height, houseAt, swimming } from '../shared/world.js'
+import raid from '../config/raid.json' with { type: 'json' }
 import server from '../config/server.json' with { type: 'json' }
 import game from '../config/game.json' with { type: 'json' }
 const { clamp, damp } = MathUtils
@@ -72,6 +73,17 @@ export class Controls {
         return
       }
       if (app.typing || e.ctrlKey || e.metaKey || e.altKey) return
+      // Digit4 types an apostrophe on AZERTY, which opens Firefox Quick Find.
+      if (/^(Digit|Numpad)[1-5]$/.test(e.code)) {
+        if (e.target.matches('input,select,textarea,[contenteditable=true]')) return
+        e.preventDefault()
+        if (!e.repeat) {
+          const slot = Number(e.code.at(-1))
+          if (slot === 5) app.consume?.()
+          else app.skill(slot - 1)
+        }
+        return
+      }
       if (['Space', 'Tab', 'F3', 'F4', 'NumLock'].includes(e.code)) e.preventDefault()
       if (e.repeat) return
       if (k === 'e') app.interact()
@@ -85,8 +97,6 @@ export class Controls {
       if (e.code === 'F3') app.debug()
       if (e.code === 'Space') this.jump = true
       if (e.code === 'NumLock') this.auto = !this.auto
-      if (/^(Digit|Numpad)[1-4]$/.test(e.code)) app.skill(Number(e.code.at(-1)) - 1)
-      if (e.code === 'Digit5' || e.code === 'Numpad5') app.consume?.()
       if ('zws'.includes(k)) this.auto = false
       this.keys.add(k)
     })
@@ -176,7 +186,7 @@ export class Controls {
   }
   // Replay a bounded set of unacknowledged directions from the authoritative position.
   predict(e, dt, ping) {
-    const pos = { x: e.x, z: e.z, kind: 'player' },
+    const pos = { x: e.x, z: e.z, kind: 'player', dungeon: e.dungeon },
       input = this.input()
     const lead = Math.min(0.135, ping / 2000 + 0.032)
     if (e.hp > 0) {
@@ -193,7 +203,7 @@ export class Controls {
     const h = swimming(p.x, p.z) ? 0.12 : height(p.x, p.z)
     p.y = Math.max(h, delta > 4 ? e.y : damp(p.y, e.y + e.vy * lead, 32, dt))
   }
-  update(p, dt, height) {
+  update(p, dt, height, dungeon = false) {
     const { camera, focus } = this
     this.holdView = Math.max(0, this.holdView - dt)
     const weight = (this.viewWeight = damp(this.viewWeight, this.cutView || this.holdView ? 1 : 0, 10, dt))
@@ -217,9 +227,18 @@ export class Controls {
       -Math.cos(az) * Math.cos(pitch),
     )
     let distance = zoom
+    const inCaveMouth =
+      Math.abs(p.x - raid.dungeon.door.x) < 2 && p.z < raid.dungeon.landing.z && p.z > raid.dungeon.door.z - 2
     for (let d = 0.2; d < zoom; d += 0.14) {
+      const x = focus.x + d * back.x,
+        z = focus.z + d * back.z,
+        y = focus.y + d * back.y
       if (
-        cameraBlocked(focus.x + d * back.x, focus.y + d * back.y, focus.z + d * back.z, houseAt(p.x, p.z))
+        (dungeon && Math.hypot(x - raid.x, z - raid.z) > raid.radius + 5) ||
+        (inCaveMouth &&
+          Math.abs(z - (raid.dungeon.door.z + 2.6)) < 1 &&
+          (Math.abs(x - raid.dungeon.door.x) > 1.1 || y > 4)) ||
+        cameraBlocked(x, y, z, houseAt(p.x, p.z))
       ) {
         distance = Math.max(0.24, d - 0.17)
         break
@@ -227,7 +246,9 @@ export class Controls {
     }
     this.arm = Math.min(distance, damp(this.arm, distance, 10, dt))
     camera.position.copy(focus).addScaledVector(back, this.arm)
-    camera.lookAt(focus)
+    // Reserve room above a giant's head and keep the controlled hero in frame.
+    const lift = clamp((raid.radius + 3 - Math.hypot(p.x - raid.x, p.z - raid.z)) / 5, 0, 1)
+    camera.lookAt(focus.x, focus.y + lift * Math.min(1.35, this.arm * 0.2) * Math.cos(pitch), focus.z)
     camera.updateMatrixWorld()
     return this.arm > 2.45
   }

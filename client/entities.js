@@ -1,3 +1,4 @@
+import { warnings, impact } from './world/arena.js'
 import { updateShoal } from './world/fishing.js'
 import * as T from 'three'
 import { resource, markBoss, updateResource, harvestHit } from './world/resources.js'
@@ -14,6 +15,7 @@ const sphere = new T.IcosahedronGeometry(0.2, 1)
 const slash = new T.TorusGeometry(0.92, 0.065, 5, 28, 2.4)
 const shadow = new T.CircleGeometry(0.49, 18).rotateX(-Math.PI / 2)
 const dark = new T.MeshBasicMaterial({ transparent: true, opacity: 0.32, depthWrite: false, color: 0x162639 })
+const appearance = (e) => [e.race, e.job, e.color, ...Object.values(e.gear || {})].join('/')
 function position(label, point, camera) {
   point.project(camera)
   label.hidden = point.z > 1 || point.z < 0 || Math.abs(point.x) > 1.1 || Math.abs(point.y) > 1.1
@@ -38,7 +40,16 @@ function label(text, color) {
 function resourceLabel(data) {
   if (!data.cutter) return data.name
   const trade = economy.fields[data.item]?.trade
-  return data.name + (trade === 'farm' ? ' · Moisson en cours' : trade === 'fish' ? ' · Pêche en cours' : trade === 'mine' ? ' · Extraction en cours' : ' · Coupe en cours')
+  return (
+    data.name +
+    (trade === 'farm'
+      ? ' · Moisson en cours'
+      : trade === 'fish'
+        ? ' · Pêche en cours'
+        : trade === 'mine'
+          ? ' · Extraction en cours'
+          : ' · Coupe en cours')
+  )
 }
 function caption(data, party) {
   if (data.kind === 'guard') return '⚔ ' + data.name
@@ -54,7 +65,7 @@ export function roster(scene, camera, controls, replaceFir) {
   const all = new Map(),
     tmp = new V(),
     effects = new Set(),
-    marks = []
+    updateMarks = warnings(scene)
   let party = new Set()
   const select = new T.Mesh(ring, new T.MeshBasicMaterial({ color: 0xffc241, side: T.DoubleSide }))
   scene.add(select)
@@ -74,13 +85,14 @@ export function roster(scene, camera, controls, replaceFir) {
       let e = all.get(data.id)
       if (e) {
         if (e.kind === 'node' && e.hp && !data.hp) e.fall = 0
-        if (data.kind === 'node' && e.cutter !== data.cutter) e.label.firstChild.nodeValue = resourceLabel(data)
+        if (data.kind === 'node' && e.cutter !== data.cutter)
+          e.label.firstChild.nodeValue = resourceLabel(data)
         const previousType = e.type
-        const previousLook = e.kind === 'player' ? e.race + ':' + e.job + ':' + e.color : ''
+        const previousLook = e.kind === 'player' ? appearance(e) : ''
         Object.assign(e, data)
         if (e.kind === 'player') {
           e.label.firstChild.nodeValue = caption(e, party)
-          const look = e.race + ':' + e.job + ':' + e.color
+          const look = appearance(e)
           if (previousLook !== look) {
             scene.remove(e.obj)
             e.obj = model(e)
@@ -129,7 +141,8 @@ export function roster(scene, camera, controls, replaceFir) {
         guild.textContent = data.guild
         tag.append(guild)
       }
-      if (data.kind === 'player' || data.kind === 'mob' || data.kind === 'pet') tag.append(document.createElement('i'))
+      if (data.kind === 'player' || data.kind === 'mob' || data.kind === 'pet')
+        tag.append(document.createElement('i'))
       scene.add(obj, shade)
       const entity = { ...data, obj, shade, label: tag }
       all.set(data.id, entity)
@@ -137,7 +150,7 @@ export function roster(scene, camera, controls, replaceFir) {
   }
   function update(p, target, t, dt, ping) {
     controls.predict(p, dt, ping)
-    const show = controls.update(p.obj.position, dt, p.obj.userData.height)
+    const show = controls.update(p.obj.position, dt, p.obj.userData.height, p.dungeon)
     for (const e of all.values()) {
       const obj = e.obj,
         loc = obj.position,
@@ -160,11 +173,14 @@ export function roster(scene, camera, controls, replaceFir) {
         if (e.mega) {
           e.label.firstChild.nodeValue = e.pattern
             ? '⚠ ' + raid.attacks[e.pattern.key].hint + ' · ' + e.pattern.left.toFixed(1) + ' s'
-            : '☠ ' + e.name + ' · ' + raid.phases[e.phase || 0].name
+            : '☠ ' + e.name + ' · ' + (e.dungeon ? raid.dungeon : raid).phases[e.phase || 0].name
         }
       }
       if (e.kind === 'player') {
-        e.label.style.setProperty('--ink', e.wanted ? '#ff7663' : e.gm ? '#ffe08a' : party.has(e.id) ? '#7dffb0' : '#96ebff')
+        e.label.style.setProperty(
+          '--ink',
+          e.wanted ? '#ff7663' : e.gm ? '#ffe08a' : party.has(e.id) ? '#7dffb0' : '#96ebff',
+        )
         const guild = e.label.querySelector('small')
         if (e.guild && !guild) {
           const tag = document.createElement('small')
@@ -219,25 +235,7 @@ export function roster(scene, camera, controls, replaceFir) {
       select.scale.setScalar(0.81 + 0.035 * Math.sin(t * 5))
     }
     for (const fx of effects) if (!fx(dt)) effects.delete(fx)
-    for (const mark of marks) {
-      scene.remove(mark)
-      mark.material.dispose()
-    }
-    marks.length = 0
-    for (const e of all.values()) {
-      if (!e.mega || !e.pattern) continue
-      const spec = raid.attacks[e.pattern.key]
-      for (const mark of e.pattern.marks) {
-        const ring = new T.Mesh(
-          new T.RingGeometry(Math.max(0.2, spec.inner || 0.2), spec.radius, 48).rotateX(-Math.PI / 2),
-          new T.MeshBasicMaterial({ color: 0xff3b2a, transparent: true, opacity: 0.42, side: T.DoubleSide, depthWrite: false }),
-        )
-        ring.position.set(mark.x, height(mark.x, mark.z) + 0.08, mark.z)
-        if (spec.arc) ring.rotation.y = e.pattern.yaw
-        scene.add(ring)
-        marks.push(ring)
-      }
-    }
+    updateMarks(all, t)
   }
   function pick(x, y, p) {
     const ray = new T.Raycaster()
@@ -253,7 +251,8 @@ export function roster(scene, camera, controls, replaceFir) {
     return models.find((e) => e.obj === root)?.id
   }
   function event(m, me) {
-    if (m.op === 'woodHit' || m.op === 'cropHit' || m.op === 'fishHit') return harvestHit(all.get(m.target), m, scene, effects)
+    if (m.op === 'woodHit' || m.op === 'cropHit' || m.op === 'fishHit')
+      return harvestHit(all.get(m.target), m, scene, effects)
     const e = all.get(m.op === 'hit' ? m.target : m.id)
     if (!e) return
     const base = e.obj.position.clone(),
@@ -300,24 +299,7 @@ export function roster(scene, camera, controls, replaceFir) {
       })
       return
     }
-    if (m.op === 'impact' || m.op === 'eruption') {
-      const mesh = new T.Mesh(
-        ring,
-        new T.MeshBasicMaterial({ color: m.op === 'eruption' ? 0xffe08a : 0xff5533, transparent: true, depthWrite: false, side: T.DoubleSide }),
-      )
-      scene.add(mesh)
-      effects.add((dt) => {
-        const f = Math.min(1, (age += dt) / 0.7)
-        mesh.position.copy(e.obj.position)
-        mesh.position.y += 0.12
-        mesh.scale.setScalar(1 + f * (m.op === 'eruption' ? 10 : 6))
-        mesh.material.opacity = 1 - f
-        if (f < 1) return true
-        scene.remove(mesh)
-        mesh.material.dispose()
-      })
-      return
-    }
+    if (m.op === 'impact' || m.op === 'eruption') return impact(scene, e, m, effects)
     const up = m.op === 'level',
       mage = e.job === 1 || e.job === 3,
       s = skills[e.job]?.[m.skill],

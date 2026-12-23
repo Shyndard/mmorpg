@@ -8,6 +8,8 @@ export function snapshot(e, time = 0) {
   const view = {
     id: e.id,
     kind: e.kind,
+    instance: e.instance,
+    dungeon: !!e.dungeon,
     name: e.name,
     x: round(e.x),
     y: round(e.y),
@@ -24,6 +26,8 @@ export function snapshot(e, time = 0) {
       type: e.type,
       tier: e.tier,
       boss: e.boss,
+      summon: e.summon,
+      shield: e.shield,
       returning: e.returning,
       wave: round(e.wave),
     })
@@ -38,9 +42,9 @@ export function snapshot(e, time = 0) {
       xp: e.xp,
       nextXp: e.nextXp,
       cd: e.cd.map(round),
+      foodCooldown: round(Math.max(0, (e.foodUntil || 0) - time)),
       cast: round(e.cast),
       auto: e.auto,
-      instance: e.instance,
       homeIndex: e.homeIndex,
       room: e.room,
       wanted: Math.max(0, Math.ceil(e.wantedUntil - time)),
@@ -58,7 +62,7 @@ export function snapshot(e, time = 0) {
       vy: round(e.vy),
       swim: !!e.swim,
       guild: e.guild?.name || '',
-      gear: e.profile?.gear,
+      gear: { ...e.profile?.gear },
       gm: !!e.gm,
     })
   if (e.kind === 'pet') Object.assign(view, { owner: e.owner, type: e.type, dead: !!e.dead })
@@ -93,7 +97,7 @@ export function replicate(sim) {
           : ['npc', 'station', 'guard'].includes(entity.kind)
             ? game.npcDistance
             : server.viewRange
-      if (distance(p, entity) > range) continue
+      if (distance(p, entity) > (p.dungeon || entity.mega ? server.viewRange : range)) continue
       next.set(entity.id, version)
       if (c.seen.get(entity.id) !== version) entities.push(entity)
     }

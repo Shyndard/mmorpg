@@ -1,17 +1,255 @@
 {
-  "name":"Vesper, le Brise-Astre",
-  "arena":"Cirque des aurores",
-  "x":0,"z":230,"radius":32,
-  "hp":4800,"level":5,"scale":3.35,"respawn":120,"gold":95,"xp":600,
-  "phases":[
-    {"name":"Réveil","threshold":1,"pattern":["cleave","pulse","stars"],"rest":1.8,"speed":1,"power":1},
-    {"name":"Éclipse","threshold":0.7,"pattern":["ring","cleave","stars","pulse"],"rest":1.3,"speed":1.12,"power":1.14},
-    {"name":"Nuit polaire","threshold":0.35,"pattern":["stars","ring","pulse","cleave","stars"],"rest":0.85,"speed":1.23,"power":1.3}
+  "name": "Vesper, le Brise-Astre",
+  "arena": "Cirque des aurores",
+  "x": 0,
+  "z": 230,
+  "radius": 32,
+  "hp": 12500,
+  "level": 7,
+  "scale": 3.35,
+  "respawn": 120,
+  "gold": 95,
+  "xp": 600,
+  "phases": [
+    {
+      "name": "Réveil",
+      "threshold": 1,
+      "pattern": [
+        "cleave",
+        "pulse",
+        "stars"
+      ],
+      "rest": 1.65,
+      "speed": 1,
+      "power": 1
+    },
+    {
+      "name": "Orbites brisées",
+      "threshold": 0.76,
+      "pattern": [
+        "satellites",
+        "ring",
+        "cleave",
+        "stars"
+      ],
+      "rest": 1.42,
+      "speed": 1.03,
+      "power": 1.05
+    },
+    {
+      "name": "Éclipse",
+      "threshold": 0.53,
+      "pattern": [
+        "cross",
+        "stars",
+        "pulse",
+        "ring"
+      ],
+      "rest": 1.24,
+      "speed": 1.06,
+      "power": 1.12
+    },
+    {
+      "name": "Nuit polaire",
+      "threshold": 0.3,
+      "pattern": [
+        "nova",
+        "satellites",
+        "ring",
+        "cross",
+        "stars",
+        "cleave"
+      ],
+      "rest": 1.1,
+      "speed": 1.08,
+      "power": 1.18
+    }
   ],
-  "attacks":{
-    "cleave":{"name":"Faux céleste","hint":"Passez dans son dos","radius":24,"arc":1.95,"duration":2.5,"damage":65},
-    "pulse":{"name":"Fracas","hint":"Éloignez-vous du géant","radius":9,"duration":2.35,"damage":76},
-    "ring":{"name":"Marée noire","hint":"Rentrez dans le cercle central","inner":7,"radius":32,"duration":3.9,"damage":88},
-    "stars":{"name":"Pluie astrale","hint":"Quittez les marques au sol","radius":4.6,"duration":2.1,"damage":61}
+  "attacks": {
+    "cleave": {
+      "name": "Faux céleste",
+      "hint": "Passez dans son dos",
+      "radius": 24,
+      "arc": 1.95,
+      "duration": 3.55,
+      "damage": 65
+    },
+    "pulse": {
+      "name": "Fracas",
+      "hint": "Éloignez-vous du géant",
+      "radius": 9,
+      "duration": 2.35,
+      "damage": 76
+    },
+    "ring": {
+      "name": "Marée noire",
+      "hint": "Rentrez dans le cercle central",
+      "inner": 7,
+      "radius": 32,
+      "duration": 5.1,
+      "damage": 88
+    },
+    "stars": {
+      "name": "Pluie astrale",
+      "hint": "Quittez les marques au sol",
+      "radius": 4.6,
+      "duration": 2.1,
+      "damage": 61,
+      "targeted": true
+    },
+    "satellites": {
+      "name": "Orbite brisée",
+      "hint": "Passez entre les astres",
+      "radius": 5,
+      "duration": 2.4,
+      "damage": 61,
+      "count": 8,
+      "orbit": 12
+    },
+    "cross": {
+      "name": "Croix du néant",
+      "hint": "Quittez les quatre faisceaux",
+      "radius": 32,
+      "duration": 2.9,
+      "damage": 73,
+      "arc": 0.96,
+      "rays": 4
+    },
+    "nova": {
+      "name": "Effondrement",
+      "hint": "Rejoignez le centre",
+      "radius": 32,
+      "duration": 4.2,
+      "damage": 82,
+      "inner": 12
+    },
+    "brood": {
+      "name": "Éclosion",
+      "hint": "Éliminez la nuée pour briser la carapace",
+      "radius": 2.4,
+      "duration": 3.2,
+      "damage": 29,
+      "count": 8,
+      "orbit": 10
+    },
+    "lash": {
+      "name": "Fouet abyssal",
+      "hint": "Esquivez les tentacules",
+      "radius": 30,
+      "duration": 2.7,
+      "damage": 66,
+      "arc": 0.68,
+      "rays": 6
+    },
+    "ink": {
+      "name": "Encre noire",
+      "hint": "Sortez des flaques ciblées",
+      "radius": 5.6,
+      "duration": 2.45,
+      "damage": 72,
+      "targeted": true
+    },
+    "tide": {
+      "name": "Vague de fond",
+      "hint": "Restez au-delà du premier anneau",
+      "radius": 12,
+      "duration": 3,
+      "damage": 78
+    }
+  },
+  "perPlayer": 0.62,
+  "transition": 2.2,
+  "dungeon": {
+    "name": "Néréos, roi des abysses",
+    "arena": "Grotte des marées",
+    "door": {
+      "x": 119,
+      "z": -59,
+      "y": 0
+    },
+    "landing": {
+      "x": 119,
+      "z": -53
+    },
+    "reach": 2.1,
+    "exit": {
+      "x": 0,
+      "z": 255
+    },
+    "hp": 16800,
+    "xp": 920,
+    "level": 10,
+    "scale": 7,
+    "gold": 135,
+    "addHp": 106,
+    "addDamage": 7,
+    "phases": [
+      {
+        "name": "La sentinelle",
+        "threshold": 1,
+        "pattern": [
+          "lash",
+          "ink",
+          "pulse"
+        ],
+        "rest": 1.65,
+        "speed": 1,
+        "power": 1
+      },
+      {
+        "name": "La couvée",
+        "threshold": 0.76,
+        "pattern": [
+          "ink",
+          "cleave",
+          "ring"
+        ],
+        "rest": 1.42,
+        "speed": 1.03,
+        "power": 1.05,
+        "opening": "brood"
+      },
+      {
+        "name": "L’encre et le sel",
+        "threshold": 0.53,
+        "pattern": [
+          "tide",
+          "lash",
+          "satellites",
+          "ink"
+        ],
+        "rest": 1.24,
+        "speed": 1.06,
+        "power": 1.12
+      },
+      {
+        "name": "La grande marée",
+        "threshold": 0.3,
+        "pattern": [
+          "cross",
+          "nova",
+          "ink"
+        ],
+        "rest": 1.1,
+        "speed": 1.08,
+        "power": 1.18,
+        "opening": "brood"
+      },
+      {
+        "name": "Dernier ressac",
+        "threshold": 0.13,
+        "pattern": [
+          "lash",
+          "tide",
+          "ink",
+          "ring",
+          "satellites",
+          "cross"
+        ],
+        "rest": 0.95,
+        "speed": 1.12,
+        "power": 1.24
+      }
+    ]
   }
 }

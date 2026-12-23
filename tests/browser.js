@@ -295,16 +295,22 @@ try {
       anim === 'fish' ? /Ferrer/ : anim === 'reap' ? /Faucher/ : /Frapper/,
     )
     if (anim === 'fish') await page.waitForTimeout(420)
+    // Watch every beat while Playwright encodes the screenshots.
+    await page.evaluate(() => {
+      const panel = document.querySelector('#cutting')
+      const strike = () => {
+        if (panel.hidden) return
+        if (
+          document.querySelector('#beats .current') &&
+          document.querySelector('#rhythm').classList.contains('bullseye')
+        )
+          document.querySelector('#strike').click()
+        requestAnimationFrame(strike)
+      }
+      strike()
+    })
     await shot(page, pose)
     for (let i = 0; i < 3; i++) {
-      await page.waitForFunction((i) => {
-        const beats = document.querySelectorAll('#beats i')
-        const ready =
-          beats[i]?.classList.contains('current') &&
-          document.querySelector('#rhythm').classList.contains('bullseye')
-        if (ready) document.querySelector('#strike').click()
-        return ready
-      }, i)
       await page.waitForFunction(
         (i) => /^(perfect|good)$/.test(document.querySelectorAll('#beats i')[i].className),
         i,
@@ -320,6 +326,15 @@ try {
     await shot(page, end)
   }
   assert.equal(await page.locator('#slots button').count(), 2)
+  assert.equal(
+    await page.evaluate(
+      () =>
+        !document.body.dispatchEvent(
+          new KeyboardEvent('keydown', { code: 'Digit4', key: "'", bubbles: true, cancelable: true }),
+        ),
+    ),
+    true,
+  )
   await key(page, 't')
   assert.equal(await page.locator('.tree').getByText('Charge', { exact: true }).count(), 1)
   await page.locator('.tree').getByText('Charge un ennemi', { exact: false }).waitFor()
@@ -363,7 +378,7 @@ try {
   await wait(() => a.events.some((m) => m.text?.includes('Fabrication · Planche polie')))
   await page
     .locator('#content')
-    .getByText(/Bois de sapin \d\/2/)
+    .getByText(/^Bois de sapin \d+\/2$/)
     .waitFor()
   await shot(page, 'workshop')
   await key(page, 'Escape')
@@ -593,6 +608,7 @@ try {
   await page.locator('#book').waitFor({ state: 'hidden' })
   const stairs = houseWorld(socialRules.house.hallSpawn.u, socialRules.house.hallSpawn.v)
   await walkTo(a, stairs.x, stairs.z)
+  await shot(page, 'landing')
   await page.locator('#near').filter({ hasText: 'Escalier' }).waitFor()
   await key(page, 'e')
   await page.locator('#menu').getByText('Demandez au chef de guilde').waitFor()
@@ -678,6 +694,46 @@ try {
   await wait(() => c.mobs.get(boss.id)?.wave > 0)
   await shot(c.page, 'boss')
   await wait(() => c.events.some((m) => m.text?.includes('Couronne de givre')))
+  await say(c.page, '/teleport 11 -7')
+  await c.page.locator('#near').filter({ hasText: 'Haldor' }).waitFor()
+  await key(c.page, 'e')
+  await click(c.page, 'Boutique')
+  await c.page.locator('#content .entry').filter({ hasText: 'Capuche de peau' }).locator('button').click()
+  await wait(() => c.events.some((m) => m.text?.includes('Achat · Capuche')))
+  await key(c.page, 'Escape')
+  await key(c.page, 'i')
+  await c.page.locator('#content .entry').filter({ hasText: 'Capuche de peau' }).locator('button').click()
+  await wait(() => a.seen.get('Balin')?.gear?.head === 'hidehood')
+  await key(c.page, 'Escape')
+  await c.page.waitForTimeout(400)
+  await shot(c.page, 'hood')
+  await say(c.page, '/teleport 0 463')
+  await c.page.waitForSelector('#danger')
+  await shot(c.page, 'frontier')
+  await say(c.page, '/level 10')
+  await wait(() => c.seen.get('Balin').level === 10)
+  await c.page.mouse.move(455, 252)
+  await c.page.mouse.down()
+  await c.page.mouse.move(350, 150)
+  await c.page.mouse.up()
+  await say(c.page, '/teleport 0 249')
+  await c.page.locator('#raid').filter({ hasText: 'Vesper' }).waitFor()
+  await c.page.waitForTimeout(400)
+  await shot(c.page, 'vesper')
+  await say(c.page, '/teleport 119 -59')
+  await c.page.locator('#near').filter({ hasText: 'Grotte' }).waitFor()
+  await c.page.waitForTimeout(500)
+  await shot(c.page, 'waterfall')
+  await key(c.page, 'e')
+  await c.page.locator('#raid').filter({ hasText: 'Néréos' }).waitFor()
+  await c.page.waitForTimeout(500)
+  await shot(c.page, 'abyss')
+  await key(c.page, 'c')
+  await c.page.locator('#content .legend p').filter({ hasText: 'Grotte des marées' }).first().waitFor()
+  await shot(c.page, 'cave-map')
+  await key(c.page, 'Escape')
+  await key(c.page, 'e')
+  await wait(() => !c.seen.get('Balin').instance)
   await say(c.page, '/time 0')
   await wait(() => c.events.some((e) => e.text?.includes('Heure du monde')) && a.page.hour < 1)
   await a.page.evaluate(() => window.stepFrame?.())

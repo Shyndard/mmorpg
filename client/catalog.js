@@ -41,7 +41,9 @@ export function gearInfo(box, id, gear) {
 
 export function setsPanel(parent, gear) {
   for (const set of rewards.sets) {
-    const count = set.pieces.filter((id) => Object.values(gear).includes(id)).length
+    const count = set.pieces.filter((id) =>
+      Object.values(gear).some((piece) => (items[piece]?.base || piece) === id),
+    ).length
     const box = row(
       parent,
       'ward',

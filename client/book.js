@@ -6,7 +6,7 @@ import { element, button, row, symbol } from './ui.js'
 import socialRules from '../config/social.json' with { type: 'json' }
 import { $, toast } from './hud.js'
 import { icon, icons } from './icons.js'
-import { canInteract, npcs, atGuildDoor, houseSpot } from '../shared/world.js'
+import { canInteract, npcs, atGuildDoor, houseSpot, atDungeonDoor } from '../shared/world.js'
 import { canLearn, rank, activeQuest, points } from '../shared/rules.js'
 import { items, rarity } from '../shared/items.js'
 import { equipment, canWear, gearBonus } from '../shared/equipment.js'
@@ -17,6 +17,7 @@ import skills from '../config/skills.json' with { type: 'json' }
 import classes from '../config/classes.json' with { type: 'json' }
 import talents from '../config/talents.json' with { type: 'json' }
 import quests from '../config/quests.json' with { type: 'json' }
+import monsters from '../config/monsters.json' with { type: 'json' }
 import raid from '../config/raid.json' with { type: 'json' }
 import bosses from '../config/bosses.json' with { type: 'json' }
 const { trades, shops, recipes, stations } = economy
@@ -140,13 +141,37 @@ export function journal(app, send, me, all, portrait) {
         [bonus, npcName(s.npc) + ' · ' + s.value + ' or / unité'].filter(Boolean).join(' · '),
       )
       if (s.slot) gearInfo(box, item, profile.gear)
-      if (item.startsWith('catch_')) element(box.querySelector('.copy'), 'small', rewards.tiers[rarity(item)])
+      if (item.startsWith('catch_'))
+        element(
+          box.querySelector('.copy'),
+          'small',
+          rewards.tiers[rarity(item)] + ' · Ponton · ' + rarity(item) + ' écailles',
+        )
+      if (s.slot && !canWear(me().job, item))
+        element(box.querySelector('.copy'), 'small', 'Autre classe · Échangeable ou recyclable')
+      const uses = Object.entries({ ...recipes, ...equipment.recipes }).filter(
+        ([, recipe]) => recipe.cost[item],
+      )
+      if (uses.length) {
+        const hints = element(box.querySelector('.copy'), 'details')
+        element(hints, 'summary', 'Utilisé dans ' + uses.length + ' recette' + (uses.length > 1 ? 's' : ''))
+        for (const [id, recipe] of uses)
+          element(
+            hints,
+            'p',
+            items[id].name + ' · ' + stations[professions.trades[recipe.trade].station].name,
+          )
+      }
       if (bonus) button(box, 'Consommer', () => action('eat', { item }))
       if (bonus)
         button(box, profile.consumable === item ? 'Assigné · 5' : 'Barre · 5', () => action('bind', { item }))
-      if (s.slot && canWear(me().job, item)) button(box, 'Équiper', () => action('equip', { item }))
+      if (s.slot && canWear(me().job, item)) equipButton(box, item)
     }
     if (!countShown) element(content, 'p', 'Aucun objet dans cette catégorie.', 'guide')
+  }
+  function equipButton(box, id) {
+    const equipped = profile.gear[items[id].slot] === id
+    button(box, equipped ? 'Déjà porté' : 'Équiper', () => action('equip', { item: id }), !equipped)
   }
   function gear() {
     const tab = choose('gear', { wear: 'Tenue', sets: 'Panoplies' })
@@ -173,7 +198,7 @@ export function journal(app, send, me, all, portrait) {
       const spec = items[id]
       const box = row(content, spec.icon, spec.name, equipment.slotNames[spec.slot])
       gearInfo(box, id, profile.gear)
-      button(box, 'Équiper', () => action('equip', { item: id }))
+      equipButton(box, id)
     }
   }
   function familiar() {
@@ -182,7 +207,7 @@ export function journal(app, send, me, all, portrait) {
         content,
         'fur',
         'Familier en repos',
-        'Les familiers restent dehors pendant la visite. Sortez de la maison pour retrouver votre compagnon.',
+        'Les familiers restent dehors pendant la visite. Sortez de l’instance pour retrouver votre compagnon.',
       )
     const pet = [...all.values()].find((e) => e.kind === 'pet' && e.owner === me().id)
     const out = profile.petOut !== false && !!pet
@@ -380,12 +405,28 @@ export function journal(app, send, me, all, portrait) {
       )
   }
   function bossList() {
-    element(content, 'h3', 'Méga-boss · Niveau 5 · Groupe conseillé')
+    element(content, 'h3', 'Méga-boss · Groupe conseillé')
     row(
       content,
       'sun',
       raid.name,
-      raid.arena + ' · ' + direction(me(), raid) + ' · Trois phases. Évitez les zones rouges.',
+      'Niveau ' +
+        raid.level +
+        ' · ' +
+        raid.arena +
+        ' · ' +
+        direction(me(), raid) +
+        ' · Quatre phases · Évitez les faisceaux et les cercles.',
+    )
+    row(
+      content,
+      'fish',
+      raid.dungeon.name,
+      'Niveau ' +
+        raid.dungeon.level +
+        ' conseillé · Derrière la cascade au nord du lac · ' +
+        direction(me(), raid.dungeon.door) +
+        ' · Entrez avec E en groupe ou seul. Tuez les rejetons pour briser la carapace.',
     )
     element(content, 'h3', 'Mini-boss · Sortez du cercle rouge avant l’impact')
     for (const boss of bosses.variants)
@@ -416,6 +457,24 @@ export function journal(app, send, me, all, portrait) {
         'p',
         trade.hint + ' ' + furniture.name + ' ' + furniture.location + ' · ' + direction(me(), furniture),
       )
+    if (key === 'fish' && view === 'recipes') {
+      element(
+        content,
+        'p',
+        'Au ponton, transformez les spécimens en écailles pour le vernis. Vos records sont conservés.',
+        'guide',
+      )
+      if (station)
+        for (const id of Object.keys(profile.bag).filter((id) => id.startsWith('catch_'))) {
+          const line = row(
+            content,
+            'fish',
+            items[id].name + ' × ' + profile.bag[id],
+            'Consomme un spécimen · ' + rarity(id) + ' écailles',
+          )
+          button(line, 'Écailler', () => action('scale', { item: id }))
+        }
+    }
     if (view === 'salvage') {
       const gear = Object.keys(profile.bag).filter((id) => items[id].slot)
       if (!gear.length) element(content, 'p', 'Le sac ne contient aucune pièce à recycler.')
@@ -484,7 +543,35 @@ export function journal(app, send, me, all, portrait) {
       )
       const copy = box.querySelector('.copy')
       if (forge) gearInfo(box, item, profile.gear)
-      const skill = professions.nodes[key].find((node) => node.recipe === item)
+      const sources = cost
+        .filter(([id, n]) => (profile.bag[id] || 0) < n)
+        .map(([id]) => {
+          const craft = recipes[id] || equipment.recipes[id]
+          const mob = monsters.find((m) => m.loot === id)
+          const special = {
+            scale: 'Spécimen au ponton',
+            scrap: 'Recyclage à la forge',
+            ink: 'Néréos sous la cascade',
+            crown: 'Mini-boss',
+            star: 'Vesper, collection de pêche ou fusion à la forge',
+          }
+          const source =
+            special[id] ||
+            (rewards.trophies.includes(id)
+              ? 'Butin rare de votre classe · Boss ou enchères'
+              : craft
+                ? stations[professions.trades[craft.trade].station].name
+                : mob?.name || trades[economy.fields[id]?.trade]?.name || 'Enchères')
+          return items[id].name + ' · ' + source
+        })
+      if (sources.length) {
+        const help = element(copy, 'details')
+        element(help, 'summary', 'Où trouver les composants ?')
+        for (const hint of sources) element(help, 'p', hint)
+      }
+      const skill = professions.nodes[key].find(
+        (node) => node.recipe === item || node.recipes?.includes(item),
+      )
       if (locked)
         element(copy, 'small', r < recipe.rank ? 'Rang insuffisant' : 'Talent requis · ' + skill?.name)
       else if (!forge)
@@ -590,6 +677,11 @@ export function journal(app, send, me, all, portrait) {
           lot.price +
           ' or le lot',
       )
+      if (s.slot) {
+        gearInfo(box, lot.item, profile.gear)
+        if (!canWear(me().job, lot.item))
+          element(box.querySelector('.copy'), 'small', 'Incompatible avec votre classe')
+      }
       button(
         box,
         mine ? 'Retirer' : 'Acheter le lot',
@@ -808,12 +900,21 @@ export function journal(app, send, me, all, portrait) {
             typing = field === document.activeElement
           render()
           const input = content.querySelector('input')
-          if (input && field && (typing || page !== 'home')) {
+          if (input && field && (typing || page === 'u' || page === 'treasury')) {
             input.value = name
             if (typing) input.focus()
           }
         }
       } else if (msg.profile || changed || (msg.lots && page === 'market')) render()
+    }
+    if (p.dungeon || atDungeonDoor(p)) {
+      near = atDungeonDoor(p) ? { kind: 'dungeon' } : null
+      $('near').hidden = !near || !!app.menu || !p.hp
+      $('near').disabled = false
+      $('near').textContent = p.dungeon
+        ? 'E · Sortir de la grotte'
+        : 'E · Grotte des marées · Niv. ' + raid.dungeon.level
+      return
     }
     if (atGuildDoor(p)) {
       near = { kind: 'door' }
@@ -830,7 +931,8 @@ export function journal(app, send, me, all, portrait) {
           social?.guild &&
           (social.guild.leader === p.id ||
             social.guild.members.some((m) => m.id === p.id && m.role === 'Officier'))
-        if (!slot?.chest || !(slot.owner === p.id || manager)) spot = null
+        if (!slot?.chest || !(slot.owner === social.guild.members.find((m) => m.id === p.id)?.key || manager))
+          spot = null
       }
       near = spot ? { kind: spot } : null
       $('near').hidden = !near || !!app.menu || !p.hp
@@ -875,6 +977,7 @@ export function journal(app, send, me, all, portrait) {
       app.stopMoving()
       if (near.kind === 'door') return send({ op: 'house', action: 'enter', index: 0 })
       if (near.kind === 'exit') return send({ op: 'house', action: 'exit' })
+      if (near.kind === 'dungeon') return send({ op: 'dungeon' })
       if (near.kind === 'chest') return show('chest')
       if (near.kind === 'roomChest') return show('roomChest')
       if (near.kind === 'stairs') return app.open('stairs')

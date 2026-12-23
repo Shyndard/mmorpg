@@ -935,3 +935,27 @@ aside {
   margin-bottom: 0.3em;
   color: #ffd18b;
 }
+#slots button:not(:disabled) {box-shadow:inset 0 0 0 2px #07111f,0 0 .45em var(--accent)}
+#slots button.cooling {opacity:.91;filter:none}
+#slots .cooling em {background:linear-gradient(to top,#081530df var(--remaining),#08153070 var(--remaining));font-weight:bold;text-shadow:0 1px 3px #010817}
+#slots .depleted:not(.cooling) {border-color:#5aa5ff;opacity:.73;filter:none}
+#slots button b {z-index:1;color:#ffe5a0}
+#slots button[data-skill=use] {margin-left:.5em}
+#slots button:not(:disabled):active {transform:translateY(2px)}
+#raid {pointer-events:none}
+#raid b {display:block;min-height:1.4em}
+#game:has(#danger:not([hidden]), #raid:not([hidden])) #notice.zoneName {
+  display: none;
+}
+#game:has(#raid:not([hidden])) #danger {
+  top: auto;
+  bottom: 23%;
+  width: min(25em, 62vw);
+  font-size: .85em;
+}
+#game:has(#raid:not([hidden])) #danger strong { font-size: 1.35em }
+#game:has(#raid:not([hidden])) #alert { top: 72% }
+#location { margin-bottom: 0; max-width: 20em; padding-inline: 1em }
+@media (max-width: 900px) {
+  #raid { top: .7em; width: 35vw; font-size: .9em; left: 54% }
+}

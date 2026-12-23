@@ -114,13 +114,13 @@ Si vous infligez des dégâts quand vous ou votre adversaire êtes en ville, la 
 
 Pour combattre ensemble, ciblez la même créature, entrez à portée et attaquez tous les deux. Chaque participant vivant ayant infligé des dégâts durant les 16 dernières secondes dans un rayon de 40 m à la mort de la cible gagne la récompense complète. Le niveau 5 ouvre la compétence finale. Continuez ensuite jusqu’au niveau 10 en affrontant les sangliers, loups, gobelins et golems.
 
-Chaque victoire rapporte de l’or et un objet de l’espèce, parfois deux. Le butin est individuel et va dans le sac même au niveau maximal. Une marmotte rapporte 30 XP au niveau 1. Chaque niveau d’écart modifie l’XP de 15 % en faveur des combats difficiles. Les cinq mini-boss portent une couronne, rapportent trois fois plus d’XP et laissent une couronne revendable à Ilwen. À mi-vie, sortez du cercle rouge avant la fin des deux secondes d’incantation.
+Chaque victoire rapporte de l’or et un objet de l’espèce, parfois deux. Le butin est individuel et va dans le sac même au niveau maximal. Une marmotte rapporte 30 XP au niveau 1. Chaque niveau d’écart modifie l’XP de 15 % en faveur des combats difficiles. Les cinq mini-boss portent une couronne, rapportent trois fois plus d’XP et laissent une couronne revendable à Ilwen. À 50 % puis à 22 % de vie, sortez du cercle rouge avant la fin des deux secondes d’incantation.
 
 **Talents.** La première compétence est acquise à la création. La barre d’action affiche seulement les compétences apprises et conserve leur raccourci d’origine. L’arbre montre le nom et la description de chaque talent, même verrouillé. Chaque passage de niveau confère 26 PV, 5 points de ressource maximale, un bonus de dégâts et un point de talent. Au niveau 2, choisissez une compétence de branche. Au niveau 3, son passif devient accessible. Au niveau 5, un passif appris ouvre l’accès à la quatrième compétence. Les niveaux 6 à 10 ouvrent ensuite cinq passifs : deux branches après la compétence finale, puis un talent de niveau 10 qui demande l’une de ces deux branches. Neuf points pour dix talents permettent plusieurs combinaisons. Ilwen peut rendre tous vos points hors combat.
 
 Les seuils d’expérience sont 60, 125, 210, 315, 440, 590, 765, 965 puis 1 190. Au niveau 10, la barre affiche « Niveau maximum ».
 
-Les compétences contre un monstre restent grisées tant qu’aucun ennemi n’est sélectionné ou que la cible est trop loin. La touche 5 utilise le consommable assigné depuis le sac.
+Les compétences contre un monstre restent grisées tant qu’aucun ennemi n’est sélectionné ou que la cible est trop loin. Les touches de 1 à 4 de la rangée supérieure et du pavé numérique activent les compétences. La touche 5 utilise le consommable assigné depuis le sac. La barre indique le temps de recharge restant.
 
 | Classe   | Ressource | Rôle    | Touche 1                | Touche 2       | Touche 3        | Touche 4         |
 | -------- | --------- | ------- | ----------------------- | -------------- | --------------- | ---------------- |
@@ -131,7 +131,11 @@ Les compétences contre un monstre restent grisées tant qu’aucun ennemi n’e
 
 Le prêtre soigne un allié, ou lui-même sans cible, et inflige peu de dégâts. Les attaques de zone affichent un anneau au sol et une animation dédiée.
 
-Au sud de Fort-Givre, Vesper le Brise-Astre attend dans le Cirque des aurores. Ce méga-boss change de phase à 70 % puis 35 % de vie. Lisez l’indice au-dessus de sa tête et quittez les zones rouges avant l’impact.
+**Vesper, le Brise-Astre** attend au sud de Fort-Givre dans le Cirque des aurores (0, 230), au niveau 7. Le combat comporte quatre phases. À 76 %, 53 % puis 30 % de vie, Vesper change de rythme. Esquivez les secteurs rouges, passez entre les satellites et rejoignez le centre quand la périphérie s’illumine.
+
+**Néréos, roi des abysses** garde la Grotte des marées, conseillée au niveau 10. Cherchez la cascade au nord du lac, traversez le rideau d’eau entre les deux cristaux et pressez **E** au portail (119, −59). Formez votre groupe avant d’entrer. Chaque membre rejoint la même grotte en passant le portail. Si vous entrez seul, la grotte vous est réservée. Pour sortir, revenez au cercle turquoise et pressez **E**. La grotte disparaît au dernier départ.
+
+Ses cinq phases alternent fouets en éventail, taches d’encre ciblées et marées. À 76 % puis à 30 %, détruisez les huit rejetons pour briser la carapace. À 13 %, gardez de la place pour esquiver les attaques accélérées. Les rejetons ne donnent ni XP ni butin. Les deux géants gagnent 62 % de leurs PV de base par combattant supplémentaire. Si plus personne ne reste en vie dans l’arène, le combat recommence.
 
 **Quêtes.** Ouvrez le journal avec J. Trois premières missions démarrent automatiquement. Tuez deux marmottes, fabriquez deux planches ou cuisez un pain. Les objectifs accomplis se valident près du personnage indiqué par un point d’interrogation. Les missions suivantes s’ouvrent après validation. Le journal indique aussi la direction des cinq repaires.
 
@@ -141,7 +145,7 @@ Au sud de Fort-Givre, Vesper le Brise-Astre attend dans le Cirque des aurores. C
 
 Appuyez sur **C** ou cliquez sur la mini-carte. Glissez la grande carte pour explorer, zoomez à la molette ou avec les boutons et recentrez la vue sur le hall, un allié ou votre personnage. Loin de Fort-Givre, notamment dans les Confins, la carte s’ouvre sur l’ensemble du monde. Les étoiles indiquent les repaires des mini-boss. En zoomant, vous verrez aussi les habitants, les parcelles et les ennemis proches.
 
-Les zones de difficulté forment cinq cercles autour de la fontaine de Fort-Givre. La mini-carte indique le niveau minimal du secteur. Si ce niveau dépasse le vôtre d’au moins 4, un bandeau indique que la zone est trop dangereuse, et la carte marque le secteur. Les adversaires conservent au moins le niveau de leur espèce. Leur puissance dépend de leur point d’apparition, même si vous les attirez dans une autre zone.
+Les zones de difficulté forment dix cercles autour de la fontaine de Fort-Givre. La mini-carte indique le niveau minimal du secteur. Si ce niveau dépasse le vôtre de plus de cinq niveaux, un bandeau indique que la zone est trop dangereuse, et la carte marque le secteur. Les adversaires conservent au moins le niveau de leur espèce. Leur puissance dépend de leur point d’apparition, même si vous les attirez dans une autre zone.
 
 | Zone          | Distance du centre   | Niveau minimal | PV    | Dégâts | XP avant écart de niveau |
 | ------------- | -------------------- | -------------- | ----- | ------ | ------------------------ |
@@ -149,7 +153,12 @@ Les zones de difficulté forment cinq cercles autour de la fontaine de Fort-Givr
 | Bois sauvages | 55 à moins de 95 m   | 2              | ×1,12 | ×1,08  | ×1,12                    |
 | Terres gelées | 95 à moins de 140 m  | 3              | ×1,25 | ×1,16  | ×1,25                    |
 | Hautes neiges | 140 à moins de 200 m | 4              | ×1,38 | ×1,24  | ×1,40                    |
-| Confins       | Dès 200 m            | 5              | ×1,55 | ×1,32  | ×1,60                    |
+| Confins       | 200 à moins de 275 m | 5              | ×1,55 | ×1,32  | ×1,60                    |
+| Forêt de braise | 275 à moins de 320 m | 6 | ×1,70 | ×1,45 | ×1,70 |
+| Landes de jade | 320 à moins de 365 m | 7 | ×1,92 | ×1,58 | ×1,80 |
+| Terres du tonnerre | 365 à moins de 410 m | 8 | ×2,14 | ×1,71 | ×1,90 |
+| Glacier noir | 410 à moins de 455 m | 9 | ×2,36 | ×1,84 | ×2 |
+| Couronne solaire | Dès 455 m | 10 | ×2,58 | ×1,97 | ×2,10 |
 
 ## Groupes et guildes
 
@@ -164,7 +173,7 @@ Si un membre obtient le butin d’un combat, ses alliés vivants à 15 m ou moin
 - Chaque contrat rapporte de l’or au coffre de guilde et de la renommée. Au rang Gardiens (40 points), le butin rapporte 1 or supplémentaire par victoire. Au rang Légendes (100 points), le bonus passe à 2 or.
 - Dans **U → Trésorerie**, chaque membre peut donner de l’or. Les marchands versent aussi à la guilde 15 % du montant de chaque vente au PNJ, arrondis à l’entier inférieur avec un minimum de 1 or. Le vendeur garde la totalité du prix. Les enchères entre joueurs sont exclues.
 - Dans **U → Maison**, le chef ou un officier peut acheter la maison de guilde pour 45 or. Chaque guilde n’en possède qu’une. Choisissez **Voir la carte** pour centrer le plan sur le portail rose ⌂, au sud-est de la place, vers (18, 14). Rejoignez les deux bannières puis appuyez sur **E** pour entrer directement dans la maison. Une poursuite ou un combat en cours bloque l’entrée.
-- La maison a sa propre réserve commune de 12 emplacements. À l’intérieur, approchez-vous d’un coffre et appuyez sur **E** pour ouvrir l’interface du coffre, distincte du menu de guilde. La porte du hall permet de sortir avec **E**. Pour 20 or par extension, la réserve passe à 24 puis 36 emplacements. Le chef ou un officier peut acheter et attribuer jusqu’à dix chambres à 25 or chacune, depuis **U → Maison**. Un escalier dans le hall ouvre un mini-menu : le titulaire rejoint sa chambre, sinon un message demande de s’adresser au chef de guilde. Un coffre de chambre coûte 15 or. Le titulaire, le chef et les officiers peuvent y accéder une fois dans la chambre. Videz le coffre avant de réattribuer la chambre.
+- La maison a sa propre réserve commune de 12 emplacements. À l’intérieur, approchez-vous d’un coffre et appuyez sur **E** pour ouvrir l’interface du coffre, distincte du menu de guilde. La porte du hall permet de sortir avec **E**. Pour 20 or par extension, la réserve passe à 24 puis 36 emplacements. Le chef ou un officier peut acheter et attribuer jusqu’à dix chambres à 25 or chacune, depuis **U → Maison**. Au fond à gauche, approchez-vous de la rampe et pressez **E** pour choisir votre étage. Si aucune chambre ne vous est attribuée, adressez-vous au chef de guilde. Un coffre de chambre coûte 15 or. Le titulaire, le chef et les officiers peuvent y accéder une fois dans la chambre. Videz le coffre avant de réattribuer la chambre.
 - Votre départ ou votre déconnexion libère votre place. Si le chef part, un officier ou le premier membre restant prend la relève. Le dernier départ dissout le groupe ou la guilde et efface sa progression.
 - Le nom de guilde s’affiche sous le nom du joueur. Les messages de groupe, de guilde et les annonces du maître du jeu portent leur origine en préfixe, `[Groupe]`, `[Guilde]` ou `[Annonce]`. Le chat global s’affiche avec le nom du joueur. Chaque message système porte aussi son origine, par exemple `[Quête]`, `[Sac]`, `[Aide]` ou `[Maître du jeu]`.
 
@@ -186,7 +195,13 @@ Les quatre métiers se pratiquent avec le même héros : bûcheron, paysan, pêc
 
 **Équipement (K).** Cinq emplacements : tête, torse, jambes, pieds et arme. L’arme doit convenir à la classe : épée ou hache pour le guerrier, baguette, bâton ou sceptre pour le mage, dague pour le voleur, masse, bâton ou sceptre pour le prêtre. L’onglet Tenue compare les pièces du sac à celles que vous portez. Panoplies indique les bonus de deux et quatre pièces.
 
-**Butin et forge.** Les monstres ordinaires peuvent lâcher une pièce adaptée à votre classe en plus de l’or et des matériaux. Cette chance passe de 12 % en lisière à 30 % dans la zone la plus dangereuse. Les mini-boss et Vesper garantissent une pièce rare. À l’enclume, recyclez des pièces du sac en fragments. Au rang 4 de mineur, combinez une arme rare, quatre fragments et une étoile pour forger l’une des quatre armes légendaires. Les ateliers acceptent jusqu’à 100 fabrications par lot si vous avez les ingrédients.
+**Butin et forge.** Les monstres ordinaires peuvent lâcher une pièce adaptée à votre classe en plus de l’or et des matériaux. Cette chance passe de 12 % en lisière à 25 % dans la zone la plus dangereuse. Les mini-boss et les deux géants donnent une arme rare de votre classe. Chaque pièce équipée est visible par les autres joueurs. À l’enclume, recyclez des pièces du sac en fragments. Au rang 4 de mineur, combinez une arme rare, quatre fragments et une étoile pour forger l’une des quatre armes légendaires. Les ateliers acceptent jusqu’à 100 fabrications par lot si vous avez les ingrédients.
+
+**Ateliers et échanges.** Dans le sac, dépliez les recettes associées à un matériau. Une recette indique où trouver les composants manquants. Les rangs de métier et les compétences se consultent avec **M**.
+
+- Pour améliorer une pièce de panoplie à l’enclume, retirez-la et réunissez la résine du bûcheron, la tresse du paysan, le vernis du pêcheur et deux fragments. Le sanglier de braise fournit la défense pour la tête, le loup de malachite le croc pour le torse, l’artificier la bobine pour les jambes et le titan l’obsidienne pour les pieds. Les pièces améliorées conservent les bonus de panoplie.
+- Au ponton, un spécimen fournit une à quatre écailles selon sa rareté. La transformation et la vente gardent vos records personnels intacts.
+- Au rang 4, choisissez entre les armes du firmament, issues des armes forgées, et les quatre armes des abysses. Ces dernières combinent une arme de trophée, de l’encre de Néréos, une pierre de Fenrir solaire, un alliage et du vernis. La fusion astrale offre une autre source d’éclats du firmament. Les composants et pièces se négocient chez Ilwen.
 
 **Familier (F).** Boule, un poulpe dans une sphère d’eau, vous accompagne dès le départ. Le Poulpe impérial du lac se reconnaît à sa couronne. Il prépare sa frappe puis esquive. Vaincre un mini-boss ou Vesper débloque son familier. Invoquez ou révoquez le compagnon, changez de familier débloqué, puis activez ou désactivez ses tâches. L’attaque du monstre que vous visez est active par défaut. La récolte des ressources est désactivée. La garde s’active une fois apprise. Vous pouvez le renommer et lui apprendre à mordre, cueillir et garder. Il n’apparaît sur la carte que pour son propriétaire. S’il tombe, ramenez-le chez Joël.
 

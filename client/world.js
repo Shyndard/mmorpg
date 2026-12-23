@@ -1,3 +1,4 @@
+import { arena } from './world/arena.js'
 import * as T from 'three'
 import { profileKey } from './graphics.js'
 import { height, houseAt, houseLocal, random } from '../shared/world.js'
@@ -107,6 +108,7 @@ export function buildWorld(scene) {
     scene.add(light)
     return light
   })
+  const updateArena = arena(scene, mat, ctx.lit)
   const pos = new T.Vector3()
   let prevX = Infinity,
     prevZ = Infinity,
@@ -135,7 +137,9 @@ export function buildWorld(scene) {
     update(x, z, t, dt, daylight, profile, camera, instance, room) {
       const dist = Math.hypot(x, z),
         { far, lights: lightCount } = profile,
-        key = profileKey(profile)
+        underground = typeof instance === 'string' && instance.startsWith('abyss/'),
+        key = profileKey(profile) + (underground ? '/cave' : '')
+      updateArena(underground, t)
       const inside = houseAt(x, z)
       const visiting = !!instance && inside === ctx.guildRoom.index
       ctx.guildRoom.update(visiting, camera, room)
@@ -146,7 +150,7 @@ export function buildWorld(scene) {
       if (inside >= 0 && !visiting) cutawayHouse(ctx.houses[inside], inside, camera, true)
       cut = visiting ? -1 : inside
       if (Math.abs(x - prevX) + Math.abs(z - prevZ) > 1 || key !== last) {
-        this.chunks = chunks(x, z, profile)
+        this.chunks = chunks(x, z, profile, underground)
         prevX = x
         prevZ = z
         last = key

@@ -239,22 +239,28 @@ function tower({ b, l, shadow }) {
   l.pose()
 }
 function guildChest(floor, u, v) {
-  floor.box(u, 0.51, v, 2.4, 1, 1, beam)
-  floor.box(u, 0.65, v, 2.27, 0.86, 1.03, 0x813546)
+  floor.box(u, 0.51, v, 2.1, 1, 1, beam)
+  floor.box(u, 0.65, v, 2, 0.86, 1.03, 0x813546)
   for (const side of [-0.91, 0.91]) floor.box(u + side, 0.62, v, 0.105, 1.03, 1.09, gold)
-  floor.box(u, 0.78, v, 2.34, 0.09, 1.08, gold)
+  floor.box(u, 0.78, v, 2.07, 0.09, 1.08, gold)
   floor.box(u, 0.69, v + 0.56, 0.31, 0.37, 0.1, gold)
   floor.gem(u, 0.69, v + 0.62, 0.085, 0.21, 0x37edff)
 }
 function guildStairs(floor) {
   const { u, v, w, d } = social.house.stairs
-  for (let i = 0; i < 6; i++) {
-    floor.box(u, 0.1 + i * 0.18, v - d + 0.16 + i * 0.26, w * 2, 0.16, 0.28, i % 2 ? wood : 0xa66642)
+  for (let i = 0; i < 11; i++) {
+    const y = 0.25 * (i + 1),
+      z = v + d - ((i + 0.5) * 2 * d) / 11
+    floor.box(u, y / 2, z, w * 2, y, (2 * d) / 11, i % 2 ? wood : 0x9b5934)
+    floor.box(u, y + 0.012, z, 0.79, 0.026, (2 * d) / 11, 0x762447)
+    if (i % 2 === 0)
+      for (const side of [-1, 1]) {
+        const x = u + side * w
+        floor.box(x, y + 0.34, z, 0.085, 0.78, 0.085, beam)
+        floor.gem(x, y + 0.81, z, 0.1, 0.19, gold)
+      }
   }
-  for (const side of [-1, 1]) {
-    floor.box(u + side * (w + 0.06), 0.78, v, 0.08, 1.28, d * 2, beam)
-    floor.beam([u + side * (w + 0.06), 1.38, v - d], [u + side * (w + 0.06), 1.38, v + d], 0.07, 0.07, gold)
-  }
+  for (const s of [-1, 1]) floor.beam([u + s * w, 0.91, v + d], [u + s * w, 3.64, v - d], 0.1, 0.1, gold)
 }
 function guildWalls(room, mat, lit) {
   const walls = []
@@ -311,15 +317,30 @@ function guildInterior({ scene, mat, lit }, house) {
     hallFloor.beam([s * 0.95, 0.08, 0], [0, 0.08, -1.2], 0.07, 0.03, gold)
   }
   for (const chest of social.house.chests) guildChest(hallFloor, chest.u, chest.v)
+  for (let i = 0; i < 3; i++) {
+    hallFloor.box(3.21, 0.51 + i * 0.7, 0.22, 0.38, 0.1, 2.2, beam)
+    for (let j = 0; j < 9; j++)
+      hallFloor.box(
+        3.2,
+        0.83 + i * 0.7,
+        j * 0.23 - 0.72,
+        0.32,
+        0.54 - (j % 3) * 0.07,
+        0.18,
+        [0x247282, 0xa43046, 0xca9031][(j + i) % 3],
+      )
+  }
   guildStairs(hallFloor)
   hallFloor.mesh(hall, mat)
   const roomFloor = new Batch()
   for (let i = -6; i <= 6; i++) roomFloor.box(i * 0.55, 0, 0, 0.546, 0.045, 6.8, i % 2 ? 0x8d5a3c : 0x7d4d34)
-  roomFloor.box(0.2, 0.04, 0.3, 3.4, 0.02, 2.6, 0x5a2d4a)
-  roomFloor.box(1.55, 0.28, -0.35, 1.7, 0.36, 2.15, wood)
-  roomFloor.box(1.55, 0.5, -0.35, 1.58, 0.16, 2.02, 0xc9b48a)
-  roomFloor.box(1.55, 0.72, -1.32, 1.7, 0.7, 0.16, beam)
-  roomFloor.box(1.55, 0.58, 0.55, 0.7, 0.18, 0.42, 0xefe2c4)
+  roomFloor.box(0.7, 0.04, 0.5, 3.76, 0.02, 3.28, gold)
+  roomFloor.box(0.7, 0.055, 0.5, 3.62, 0.02, 3.12, 0x17606b)
+  roomFloor.box(-0.5, 0.36, -2.36, 2.1, 0.72, 1.02, wood)
+  roomFloor.box(-0.5, 0.77, -2.36, 2.07, 0.15, 1, 0xefe2c4)
+  roomFloor.box(-0.23, 0.87, -2.36, 1.52, 0.11, 1.02, 0x336493)
+  roomFloor.box(-1.25, 0.93, -2.36, 0.41, 0.19, 0.81, 0xffeed9)
+  for (const u of [-1.52, 0.52]) roomFloor.box(u, 0.65, -2.36, 0.1, 1.3, 1.05, beam)
   guildChest(roomFloor, social.house.roomChest.u, social.house.roomChest.v)
   guildStairs(roomFloor)
   roomFloor.mesh(bedroom, mat)

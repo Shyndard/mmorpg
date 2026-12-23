@@ -127,7 +127,7 @@ export function landmarks(ctx) {
     const a = (2 * Math.PI * i) / 32
     const x = 119 + 42 * Math.sin(a),
       z = -31 + 28 * Math.cos(a)
-    if (x > 83 && z < -6) {
+    if (x > 83 && z < -6 && Math.abs(x - 119) > 3.5) {
       const r = 1 + rng() * 2
       b.tube(x, -0.29, z, r, r * 0.75, r * 0.46, stone, 6)
       b.tube(x, r * 0.46 - 0.29, z, r * 0.8, r * 0.33, r * 0.24, snow, 6)
@@ -152,10 +152,25 @@ export function landmarks(ctx) {
   for (let i = 0; i < 9; i++) {
     const x = 119 + (i - 4) * 3
     const h = 7 + rng() * 10
-    b.tube(x, -0.2, -61, 5, 4, h, stone, 6)
-    b.tube(x, h - 0.2, -61, 4.1, 2, 0.8, snow, 6)
+    b.tube(x, -0.2, i >= 2 && i <= 6 ? -66 : -61, 5, 4, h, stone, 6)
+    b.tube(x, h - 0.2, i >= 2 && i <= 6 ? -66 : -61, 4.1, 2, 0.8, snow, 6)
     if (i > 2 && i < 6)
-      waves.box(x, 5.32, -56.4, 3.2, 10.67 + rng(), 1.72, tint(0x72d2f3, 0.85 + 0.4 * rng()))
+      waves.box(
+        x,
+        i === 4 ? 8.5 : 5.32,
+        -56.4,
+        3.2,
+        (i === 4 ? 6.6 : 10.67) + rng(),
+        1.72,
+        tint(0x72d2f3, 0.85 + 0.4 * rng()),
+      )
+  }
+  for (const s of [-1, 1]) {
+    b.tube(119 + s * 2.9, -0.15, -59, 1.15, 1, 6, stone, 7)
+    for (let i = 0; i < 5; i++)
+      waves.box(119 + s * (1.13 + i * 0.15), 1.9, -56 + i * 0.13, 0.09, 4, 0.09, 0xb7faff)
+    b.gem(119 + s * 1.95, 1.7, -57.7, 0.32, 1.1, 0xe89bff)
+    b.beam([119 + s * 2, 0, -55], [119 + s * 1.9, 0, -59.7], 0.22, 0.22, 0x88faff)
   }
   for (let i = 0; i < 25; i++) {
     const x = 70 + i * 0.5
@@ -174,8 +189,17 @@ export function landmarks(ctx) {
   for (let i = 0; i < 31; i++) {
     const x = 114.4 + rng() * 9.2,
       z = -55.2 + rng() * 3.5
-    foam.tube(x, -0.1, z, 0.69 + rng() * 0.63, 0.34, 0.37 + rng() * 0.67, snow, 6)
-    const h = rng() * 8
+    foam.tube(
+      x,
+      Math.abs(x - 119) < 1.9 ? -0.77 : -0.1,
+      z,
+      0.69 + rng() * 0.63,
+      0.34,
+      0.37 + rng() * 0.67,
+      snow,
+      6,
+    )
+    const h = Math.abs(x - 119) < 1.9 ? 4 + rng() * 4 : rng() * 8
     waves.box(x, h + 1.52, -55.47, 0.12 + rng() * 0.19, 2 + rng(), 0.13, tint(0xbdeaff, 0.79 + rng() * 0.28))
   }
   for (let i = 0; i < 12; i++) {

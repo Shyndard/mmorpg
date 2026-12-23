@@ -26,3 +26,7 @@ Les gardes reprennent le squelette du guerrier avec un casque à panache et un b
 Les silhouettes du carnet sont dessinées en SVG dans `client/catalog.js`. Les tentacules, la couronne, la sphère, la surface d’eau et les bulles sont des modèles animés originaux de `client/models.js`. Les bannières, les murs, les coffres, l’escalier, le lit et les tapis des maisons de guilde sont construits dans `client/world/village.js`. Ces ajouts utilisent uniquement les bibliothèques et polices locales du projet.
 
 Le carnet et les conditions de capture s’inspirent du [journal de pêche de Final Fantasy XIV](https://na.finalfantasyxiv.com/lodestone/topics/detail/197e9c8b2f04efdecffe26bebe43b40551d1e3e8) et de [la pêche de Sea of Thieves](https://www.seaofthieves.com/news/fishing-in-sea-of-thieves). Les espèces, illustrations, valeurs et récompenses ont été conçues pour Frostvale.
+
+## Grotte, équipement et paysages
+
+La grotte, son portail et les surfaces d’attaque sont construits dans `client/world/arena.js`. Les pièces d’armure et les armes sont des géométries procédurales de `client/models.js`. Les cinq variantes des zones extérieures reprennent les squelettes du bestiaire de Frostvale avec des couleurs et des excroissances cristallines. Néréos reprend le squelette du poulpe impérial et possède une animation de tentacules et une couronne orbitale. Les cèdres, la cascade et le mobilier utilisent les primitives locales de `client/world`. Aucun modèle, texture ou paquet externe supplémentaire.

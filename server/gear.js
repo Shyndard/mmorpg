@@ -9,6 +9,7 @@ export function equip(sim, p, id) {
   if (!canWear(p.job, id)) return sim.error(p, 'Cet équipement ne convient pas à votre classe.')
   const slot = slotOf(id)
   const previous = p.profile.gear[slot]
+  if (previous === id) return sim.error(p, 'Cette pièce est déjà équipée.')
   addItem(p.profile, id, -1)
   if (previous) addItem(p.profile, previous, 1)
   p.profile.gear[slot] = id

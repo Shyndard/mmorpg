@@ -14,7 +14,8 @@ import { rewardKill, grantXp } from './progression.js'
 // allegiance, protection and life at impact, including delayed casts.
 export function enemy(sim, p, id, pvp) {
   const mob = sim.mobs.get(id)
-  if (mob) return mob.returning ? null : mob
+  if (mob) return mob.returning || distance(p, mob) === Infinity ? null : mob
+  if (p.instance) return null
   const other = pvp && sim.players.get(id)
   if (
     !living(other) ||
@@ -53,7 +54,7 @@ function reward(sim, mob) {
   for (const team of guilds) {
     contribute(sim, team, 'kill')
     if (mob.type === 6 || mob.type === 7) contribute(sim, team, 'octopus')
-    if (mob.mega) contribute(sim, team, 'vesper')
+    if (mob.mega && !mob.dungeon) contribute(sim, team, 'vesper')
     if (mob.boss) contribute(sim, team, 'boss')
     if (mob.level >= 5) contribute(sim, team, 'elite')
   }
@@ -61,14 +62,19 @@ function reward(sim, mob) {
 }
 
 export function hit(sim, source, target, base, skill = -1) {
-  if (source.instance || target?.instance) return
+  if (source.instance || target?.instance) {
+    if (!source.dungeon || source.instance !== target?.instance) return
+  }
+  if (target?.shield) return
   if (!living(target) || !living(source) || target.kind === 'npc' || target.god) return
   if (target.kind === 'guard') return
   const pvp = source.kind === 'player' && target.kind === 'player'
   if (pvp) {
     if (!enemy(sim, source, target.id, true)) return
     if (target.lastOpponent !== source.id || !target.recovery)
-      sim.clients.get(target.id)?.send({ op: 'log', text: source.name + ' vous attaque en JcJ !', channel: 'JcJ' })
+      sim.clients
+        .get(target.id)
+        ?.send({ op: 'log', text: source.name + ' vous attaque en JcJ !', channel: 'JcJ' })
     target.lastOpponent = source.id
     source.protectedUntil = 0
     source.recovery = game.recoveryDelay
@@ -109,15 +115,23 @@ export function hit(sim, source, target, base, skill = -1) {
     }
     base += source.damage - classes[source.job].damage
   }
-  const amount = Math.round(base * scaling * (crit ? game.criticalMultiplier : 1))
+  let amount = Math.round(base * scaling * (crit ? game.criticalMultiplier : 1))
   if (victim) {
     if (victim.cut) endCut(sim, victim, 'Une attaque interrompt la récolte !')
     victim.recovery = game.recoveryDelay
+  }
+  if (target.mega) {
+    // Even a coordinated burst must leave time for each phase's opening cast.
+    const phases = (target.dungeon ? raid.dungeon : raid).phases
+    const floor = phases[target.phase + 1]?.threshold || 0
+    amount = Math.min(amount, Math.max(0, target.hp - Math.floor(target.maxHp * floor)))
+    if (!amount) return
   }
   target.hp = Math.max(0, target.hp - amount)
   if (attackingPlayer) {
     attacker.recovery = game.recoveryDelay
     target.participants.set(attacker.id, sim.time)
+    if (target.summon) sim.mobs.get(target.summon)?.participants.set(attacker.id, sim.time)
     if (skills[source.job]?.[skill]?.taunt || !target.aggro || !living(sim.players.get(target.aggro)))
       target.aggro = attacker.id
   } else if (victim?.kind === 'player') {
@@ -128,7 +142,7 @@ export function hit(sim, source, target, base, skill = -1) {
     act(target, 'dead', 0)
     if (target.kind === 'mob') {
       if (source.kind === 'guard') target.participants.clear()
-      else reward(sim, target)
+      else if (!target.summon) reward(sim, target)
       target.wave = 0
       if (target.mega) target.pattern = null
       target.respawn = target.mega ? raid.respawn : target.boss ? bosses.respawn : game.respawnDelay

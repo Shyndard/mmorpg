@@ -75,6 +75,7 @@ function treasury(content, team, send, profile) {
 function housePage(content, guild, p, send, manager, info, profile, show, choose) {
   const index = p.homeIndex
   const house = (action, data = {}) => send({ op: 'house', action, index, ...data })
+  if (p.dungeon) return element(content, 'p', 'Sortez de la grotte pour accéder à la maison.')
   if (!p.instance) {
     element(content, 'h3', 'Maison · Coffre ' + guild.gold + ' or')
     const { door } = rules.house
@@ -185,15 +186,22 @@ export function chestPage(content, guild, p, send, manager, profile) {
 }
 function storage(content, profile, bag, house, room) {
   const stash = room === undefined
+  const grid = element(content, 'div', '', 'chestGrid')
+  const store = element(grid, 'div')
+  const pack = element(grid, 'div')
+  element(store, 'h3', 'Contenu du coffre')
+  if (!Object.keys(bag || {}).length) element(store, 'p', 'Ce coffre est vide.')
+  element(pack, 'h3', 'Mon sac')
+
   for (const [item, count] of Object.entries(bag || {})) {
-    const box = row(content, items[item]?.icon || 'bag', items[item].name + ' × ' + count, 'Stockage')
+    const box = row(store, items[item]?.icon || 'bag', items[item].name + ' × ' + count, 'Stockage')
     const take = (quantity) => house(stash ? 'withdrawStash' : 'withdraw', { item, quantity, room })
     button(box, 'Retirer', () => take(1))
     if (count > 1) button(box, 'Tout retirer', () => take(count))
   }
   const held = Object.keys(profile?.bag || {})
-  if (!held.length) return
-  const form = element(content, 'form')
+  if (!held.length) return element(pack, 'p', 'Votre sac est vide.')
+  const form = element(pack, 'form')
   const select = element(form, 'select')
   select.ariaLabel = 'Objet à déposer'
   for (const item of held) select.add(new Option(items[item].name + ' × ' + profile.bag[item], item))
@@ -212,6 +220,13 @@ function storage(content, profile, bag, house, room) {
   }
   select.onchange()
   element(form, 'button', 'Déposer')
+  button(form, 'Tout déposer', () =>
+    house(stash ? 'depositStash' : 'deposit', {
+      item: select.value,
+      quantity: profile.bag[select.value],
+      room,
+    }),
+  ).type = 'button'
   form.onsubmit = (e) => {
     e.preventDefault()
     house(stash ? 'depositStash' : 'deposit', { item: select.value, quantity: number.valueAsNumber, room })

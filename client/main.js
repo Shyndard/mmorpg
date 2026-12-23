@@ -356,13 +356,21 @@ function raidHud(p) {
     return
   }
   panel.hidden = false
-  panel.querySelector('strong').textContent = mega.name + ' · ' + raid.phases[mega.phase || 0].name
+  panel.querySelector('strong').textContent =
+    mega.name + ' · ' + (mega.dungeon ? raid.dungeon : raid).phases[mega.phase || 0].name
   const bar = panel.querySelector('.bar')
   bar.firstElementChild.style.width = (100 * mega.hp) / mega.maxHp + '%'
   bar.lastElementChild.textContent = mega.hp + ' / ' + mega.maxHp
-  panel.querySelector('b').textContent = mega.pattern
-    ? raid.attacks[mega.pattern.key].hint + ' · ' + mega.pattern.left.toFixed(1) + ' s'
-    : 'Évitez les zones rouges.'
+  panel.querySelector('b').textContent = mega.shield
+    ? 'Carapace active · Tuez les rejetons !'
+    : mega.pattern
+      ? raid.attacks[mega.pattern.key].name +
+        ' · ' +
+        raid.attacks[mega.pattern.key].hint +
+        ' · ' +
+        mega.pattern.left.toFixed(1) +
+        ' s'
+      : 'Évitez les zones rouges.'
 }
 function receive(msg) {
   switch (msg.op) {
@@ -377,9 +385,14 @@ function receive(msg) {
       hour = msg.hour
       players = msg.players
       total = msg.total
+      const wasInDungeon = me()?.dungeon
       entities.state(msg)
       const p = me()
       if (!p) return
+      if (p.dungeon && !wasInDungeon) {
+        controls.az = controls.yaw = Math.atan2(raid.x - p.x, raid.z - p.z)
+        controls.pitch = 0.27
+      }
       controls.acknowledge(p.seq)
       if (!playing) {
         playing = true

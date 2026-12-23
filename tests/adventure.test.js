@@ -3,6 +3,9 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join as joinPath } from 'node:path'
 import test from 'node:test'
+import raid from '../config/raid.json' with { type: 'json' }
+import { threatened } from '../shared/raid.js'
+import { move as walk, atDungeonDoor } from '../shared/world.js'
 import bosses from '../config/bosses.json' with { type: 'json' }
 import economy from '../config/economy.json' with { type: 'json' }
 import socialRules from '../config/social.json' with { type: 'json' }
@@ -14,7 +17,7 @@ import { recordCatch } from '../server/fishing.js'
 import { rewardKill } from '../server/progression.js'
 import { characterSummary, readSave } from '../server/save.js'
 import { Simulation } from '../server/sim.js'
-import { canWear, gearBonus } from '../shared/equipment.js'
+import { canWear, gearBonus, equipment } from '../shared/equipment.js'
 import { items, rarity } from '../shared/items.js'
 import { activeQuest, dangerTier, killXp, maxLevel, rank, tooDangerous, zoneGap } from '../shared/rules.js'
 import { blocked, canInteract, height, houseWorld, random, trees } from '../shared/world.js'
@@ -549,10 +552,13 @@ test('Every forest instance has a reachable tool position and a synchronized stu
   assert(b.messages.some((m) => m.remove?.includes(tree.id)))
 })
 
-test('A zone four levels above the hero is marked too dangerous', () => {
+test('Only zones more than five levels above the hero are marked too dangerous', () => {
+  assert.equal(zones.at(-1).level, maxLevel)
+  assert.equal(tooDangerous(1, 0, zones[5].from), false)
+  assert.equal(tooDangerous(1, 0, zones[6].from), true)
   assert.equal(tooDangerous(1, 0, 0), false)
   assert.equal(zoneGap(1, 0, -zones.at(-1).from), zones.at(-1).level - 1)
-  assert.equal(tooDangerous(1, 0, -zones.at(-1).from), zones.at(-1).level - 1 >= 4)
+  assert.equal(tooDangerous(1, 0, -zones.at(-1).from), zones.at(-1).level - 1 > 5)
   assert.equal(tooDangerous(0, 0, -zones.at(-1).from), true)
   assert.equal(tooDangerous(zones.at(-1).level, 0, -zones.at(-1).from), false)
   assert.equal(tooDangerous(1, 0, -zones[1].from), false)
@@ -796,7 +802,11 @@ test('Game masters edit a hero and a guild from the live roster', () => {
     donations: 12,
     commissions: 3,
     counts: [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-    house: { stashes: 2, stash: { log: 4 }, rooms: [{ owner: guest.p.saveKey, chest: true, bag: { fur: 1 } }] },
+    house: {
+      stashes: 2,
+      stash: { log: 4 },
+      rooms: [{ owner: guest.p.saveKey, chest: true, bag: { fur: 1 } }],
+    },
   })
   assert.equal(guild.gold, 55)
   assert.equal(guild.renown, 40)
@@ -1320,4 +1330,174 @@ test('Saved account keeps its hero name, appearance and summary', () => {
   assert.equal(loaded.color, '#18a086')
   assert.equal(loaded.level, 3)
   assert.equal(loaded.profile.gold, 44)
+})
+
+test('The waterfall is walkable and each group owns an isolated, temporary encounter', () => {
+  const sim = new Simulation()
+  const a = join(sim),
+    b = join(sim),
+    c = join(sim)
+  social(a, 'party', 'create')
+  recruit(a, b, 'party')
+  const enter = (user) => user.send({ op: 'dungeon' })
+  enter(a)
+  assert(!a.p.instance)
+  for (const u of [a, b, c]) {
+    u.p.god = true
+    u.move(raid.dungeon.landing)
+    walk(u.p, 0, -6)
+    assert(atDungeonDoor(u.p))
+    enter(u)
+    assert(u.p.dungeon)
+  }
+  assert.equal(a.p.instance, b.p.instance)
+  assert.notEqual(a.p.instance, c.p.instance)
+  sim.tick()
+  const boss = [...sim.mobs.values()].find((m) => m.instance === a.p.instance && m.mega)
+  assert.equal(boss.maxHp, Math.round(raid.dungeon.hp * (1 + raid.perPlayer)))
+  hit(sim, c.p, boss, 10000)
+  assert.equal(boss.hp, boss.maxHp)
+  for (const [phase, spec] of raid.dungeon.phases.entries()) {
+    if (phase) {
+      hit(sim, a.p, boss, 100000)
+      assert.equal(boss.hp, Math.floor(boss.maxHp * spec.threshold))
+      for (let i = 0; i < 10 / dt && (boss.phase !== phase || !boss.pattern); i++) sim.tick()
+    }
+    assert.equal(boss.phase, phase)
+    assert.equal(boss.pattern.key, spec.opening ?? spec.pattern[0])
+    advance(sim, boss.pattern.duration + 0.1)
+    if (spec.opening !== 'brood') continue
+    const adds = [...sim.mobs.values()].filter((m) => m.summon === boss.id)
+    assert.equal(adds.length, raid.attacks.brood.count)
+    const hp = boss.hp
+    hit(sim, a.p, boss, 400)
+    assert.equal(boss.hp, hp)
+    const before = structuredClone(a.profile.bag)
+    for (const add of adds) hit(sim, a.p, add, 1000)
+    sim.tick()
+    assert(!boss.shield)
+    assert.deepEqual(a.profile.bag, before)
+  }
+  hit(sim, a.p, boss, 100000)
+  assert.equal(a.profile.bag.ink, 1)
+  enter(a)
+  sim.tick()
+  assert(!a.p.instance && sim.mobs.has(boss.id))
+  enter(b)
+  sim.tick()
+  assert(!sim.mobs.has(boss.id))
+  assert([...sim.mobs.values()].some((m) => m.instance === c.p.instance))
+})
+
+test('Vesper preserves each opening and only hits inside marked sectors and rings', () => {
+  const cast = { key: 'cleave', marks: [{ x: 0, z: 0, yaw: Math.PI / 2 }] }
+  assert(threatened({ x: 10, z: 0 }, cast))
+  assert(!threatened({ x: -10, z: 0 }, cast))
+  cast.key = 'ring'
+  assert(!threatened({ x: 1, z: 0 }, cast))
+  assert(threatened({ x: 10, z: 0 }, cast))
+  const sim = new Simulation(),
+    u = join(sim)
+  u.move(raid)
+  u.p.god = true
+  const boss = [...sim.mobs.values()].find((m) => m.mega)
+  for (const [phase, spec] of raid.phases.entries()) {
+    for (let i = 0; i < 10 / dt && (boss.phase !== phase || !boss.pattern); i++) sim.tick()
+    assert.equal(boss.phase, phase)
+    assert.equal(boss.pattern.key, spec.pattern[0])
+    advance(sim, boss.pattern.duration + 0.1)
+    hit(sim, u.p, boss, 100000)
+  }
+  assert.equal(u.profile.bag.star, 1)
+})
+
+test('Crafted upgrades preserve set bonuses and consume components once, specimens keep their record', () => {
+  const sim = new Simulation(),
+    a = join(sim),
+    bag = a.profile.bag
+  a.profile.trades.mine = 18
+  Object.assign(bag, { steelhelm: 1, resin: 1, binding: 1, varnish: 1, ember: 1, scrap: 2, catch_ancient: 1 })
+  a.move(sim.stations.get('forge'))
+  for (let i = 0; i < 2; i++) a.action('forge', { target: 'forge', item: 'deepsteelhelm' })
+  assert.equal(bag.deepsteelhelm, 1)
+  for (const key of ['steelhelm', 'resin', 'binding', 'varnish', 'ember', 'scrap']) assert(!bag[key])
+  a.action('equip', { item: 'deepsteelhelm' })
+  assert.equal(a.profile.gear.head, 'deepsteelhelm')
+  const outfit = { head: 'steelhelm', chest: 'steelcuirass', legs: 'steellegs', feet: 'steelboots' }
+  assert.equal(gearBonus({ ...outfit, head: 'deepsteelhelm' }).damage, gearBonus(outfit).damage + 1)
+  const record = { count: 1, best: 255, trophies: 1 }
+  a.profile.fishing.records.ancient = { ...record }
+  a.action('scale', { item: 'catch_ancient' })
+  assert(!bag.scale)
+  a.move(sim.stations.get('dock'))
+  a.action('scale', { item: 'catch_ancient' })
+  assert.equal(bag.scale, rarity('catch_ancient'))
+  assert(!bag.catch_ancient)
+  assert.deepEqual(a.profile.fishing.records.ancient, record)
+})
+
+test('Restart returns only items still listed and restores equipped bonuses exactly once', () => {
+  const saveDir = mkdtempSync(joinPath(tmpdir(), 'frostvale-market-'))
+  const sim = new Simulation({ saveDir })
+  const a = join(sim),
+    b = join(sim)
+  a.visit('n2')
+  b.visit('n2')
+  a.profile.bag.deepsteelhelm = 3
+  const item = 'deepsteelhelm'
+  a.action('equip', { item })
+  const max = a.p.maxHp
+  a.action('equip', { item })
+  assert.equal(a.profile.bag[item], 2)
+  for (let i = 0; i < 2; i++) a.action('list', { item, quantity: 1, price: 8, target: 'n2' })
+  b.action('purchase', { id: [...sim.lots.keys()][0], target: 'n2' })
+  sim.saveAll()
+  assert.equal(sim.lots.size, 1)
+  assert(!a.profile.bag[item])
+  const again = new Simulation({ saveDir })
+  const seller = join(again),
+    buyer = join(again)
+  assert.equal(again.lots.size, 0)
+  assert.equal(seller.profile.gear.head, item)
+  assert.equal(seller.p.maxHp, max)
+  assert.equal(seller.profile.bag[item], 1)
+  assert.equal(buyer.profile.bag[item], 1)
+  assert.equal(seller.profile.gold, economy.startingGold + 8)
+  assert.equal(buyer.profile.gold, economy.startingGold - 8)
+})
+
+test('All outer bands supply recipes and every class can forge both legendary branches', () => {
+  const sim = new Simulation()
+  const recipes = Object.entries(equipment.recipes)
+  const stock = new Set(Object.values(economy.shops).flatMap((shop) => shop.stock))
+  for (const [tier, zone] of zones.entries()) {
+    if (zone.level < 6) continue
+    const spawns = [...sim.mobs.values()].filter(
+      (m) => m.tier === tier && monsters[m.type].level === zone.level,
+    )
+    assert(spawns.length > 0, zone.name)
+    for (const m of spawns) {
+      const id = monsters[m.type].loot
+      assert(!stock.has(id))
+      assert(recipes.some(([, r]) => r.cost[id]))
+    }
+  }
+  for (const job of [0, 1, 2, 3]) {
+    const u = join(sim, job)
+    u.profile.trades.mine = 18
+    u.move(sim.stations.get('forge'))
+    const options = recipes.filter(([id]) => canWear(job, id) && rarity(id) === 4)
+    assert(options.some(([, r]) => r.cost.star) && options.some(([, r]) => r.cost.ink))
+    for (const [item, recipe] of options) {
+      assert(!stock.has(item))
+      Object.assign(u.profile.bag, recipe.cost)
+      u.action('forge', { item, target: 'forge' })
+      u.action('equip', { item })
+      assert.equal(u.profile.gear.weapon, item)
+    }
+    const upgrades = recipes.filter(([id]) => canWear(job, id) && items[id].base)
+    assert.equal(upgrades.length, 4)
+    for (const [, recipe] of upgrades)
+      for (const id of ['resin', 'binding', 'varnish', 'scrap']) assert(recipe.cost[id])
+  }
 })

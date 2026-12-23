@@ -29,7 +29,7 @@ export function unlockedRecipe(profile, recipeId) {
   if (!recipe) return false
   if (tradeRank(profile.trades[recipe.trade] || 0) < recipe.rank) return false
   const nodes = professions.nodes[recipe.trade] || []
-  const gate = nodes.find((node) => node.recipe === recipeId)
+  const gate = nodes.find((node) => node.recipe === recipeId || node.recipes?.includes(recipeId))
   if (!gate) return true
   return knownTrade(profile, recipe.trade).includes(gate.id)
 }

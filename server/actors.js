@@ -1,4 +1,4 @@
-import {stepRaid} from './raid.js'
+import { stepRaid } from './raid.js'
 import zones from '../config/zones.json' with { type: 'json' }
 import { dangerTier } from '../shared/rules.js'
 import bosses from '../config/bosses.json' with { type: 'json' }
@@ -64,6 +64,7 @@ export function creature(id, type, x, z, boss = false) {
     aquatic,
     wave: 0,
     spent: false,
+    finalWave: false,
     hp,
     maxHp: hp,
     kind: 'mob',
@@ -159,7 +160,11 @@ function walk(m, dest, speed, anim) {
 }
 
 export function stepMob(sim, m) {
-  if(m.mega)return stepRaid(sim,m)
+  if (m.mega) return stepRaid(sim, m)
+  if (m.summon && !living(m)) {
+    sim.mobs.delete(m.id)
+    return
+  }
   if (!living(m)) {
     m.respawn -= dt
     if (m.respawn <= 0) Object.assign(m, creature(m.id, m.type, m.origin.x, m.origin.z, m.boss))
@@ -171,7 +176,15 @@ export function stepMob(sim, m) {
   m.slowTime = Math.max(0, m.slowTime - dt)
   if (!m.action) act(m, 'idle', 0)
   let target = sim.players.get(m.aggro) || sim.pets.get(m.aggro)
-  if (m.aggro && (!living(target) || distance(target, m.origin) > game.leash)) {
+  if (m.summon) {
+    // Reacquire within this room without resetting health at the outdoor leash.
+    if (!living(target) || target.instance !== m.instance) {
+      target = sim.players.get(sim.mobs.get(m.summon)?.aggro)
+      m.aggro = target?.id
+    }
+    m.stuck = 0
+  }
+  if (!m.summon && m.aggro && (!living(target) || distance(target, m.origin) > game.leash)) {
     // Continue the encounter if another contributor is still fighting.
     target = null
     for (const [id, last] of m.participants) {
@@ -187,7 +200,7 @@ export function stepMob(sim, m) {
     m.aggro = null
     m.returning = true
     m.windup = m.dodge = m.wave = 0
-    m.spent = false
+    m.spent = m.finalWave = false
     m.stuck = 0
     m.participants.clear()
   }
@@ -222,11 +235,17 @@ export function stepMob(sim, m) {
     face(m, target)
     const d = distance(m, target)
     const wave = bosses.shockwave
-    if (m.boss && !m.spent && m.hp <= m.maxHp * wave.threshold) {
+    if (
+      m.boss &&
+      (m.wave ||
+        (!m.spent && m.hp <= m.maxHp * wave.threshold) ||
+        (m.spent && !m.finalWave && m.hp <= m.maxHp * bosses.secondWave))
+    ) {
       if (!m.wave) m.wave = wave.windup
       act(m, 'cast', m.wave)
       m.wave = Math.max(0, m.wave - dt)
       if (!m.wave) {
+        if (m.spent) m.finalWave = true
         m.spent = true
         for (const p of sim.players.values())
           if (living(p) && distance(p, m) <= wave.radius && clearLine(m, p))

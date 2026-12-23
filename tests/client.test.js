@@ -18,12 +18,12 @@ test('All hero and monster rigs have independent joints and finite transforms', 
     job: i % 4,
     color: '#475da2',
   }))
-  const mobs = Array.from({ length: 8 }, (_, type) => ({ kind: 'mob', type }))
+  const mobs = Array.from({ length: 13 }, (_, type) => ({ kind: 'mob', type }))
   const pets = ['octopus', 'boss0', 'boss1', 'boss2', 'boss3', 'boss4', 'vesper'].map((type) => ({
     kind: 'pet',
     type,
   }))
-  for (const e of [...heroes, ...mobs, ...pets]) {
+  for (const e of [...heroes, ...mobs, ...pets, { kind: 'mob', type: 7, mega: true, dungeon: true }]) {
     const o = model(e)
     if (e.type === 'octopus') {
       const rig = o.userData.rig.bones
@@ -265,4 +265,23 @@ test('Fishing rods, flexible tips and line endpoints follow every hero rig', () 
       animate(p.obj, { ...p, anim: 'idle' }, 2, 0.04)
       assert(!b.pole.visible && b['weapon-1'].visible)
     }
+})
+
+test('Equipping a complete suit changes only the intended player rig', () => {
+  const hero = { kind: 'player', race: 0, job: 0, color: '#475da2' }
+  const gear = {
+    head: 'steelhelm',
+    chest: 'steelcuirass',
+    legs: 'steellegs',
+    feet: 'steelboots',
+    weapon: 'steelblade',
+  }
+  const original = model(hero).userData.rig.bones
+  const worn = model({ ...hero, gear }).userData.rig.bones
+  const other = model(hero).userData.rig.bones
+  for (const [key, n] of Object.entries({ head: 1, body: 1, leg1: 2 })) {
+    assert.equal(worn[key].children.length, original[key].children.length + n)
+    assert.equal(other[key].children.length, original[key].children.length)
+  }
+  assert.equal(worn['weapon-1'].children[0].name, 'gear-steelblade')
 })

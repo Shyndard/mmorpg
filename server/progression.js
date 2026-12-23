@@ -8,14 +8,14 @@ import { activeQuest } from '../shared/rules.js'
 import rewards from '../config/rewards.json' with { type: 'json' }
 import { emptyGear, canWear, equipment } from '../shared/equipment.js'
 import { professions } from '../shared/professions.js'
-import { items } from '../shared/items.js'
+import { items, economy } from '../shared/items.js'
 import { monsters, setLevel } from './data.js'
 
 export function newProfile() {
   return {
     fishing: { total: 0, records: {}, useBait: false, last: null },
-    gold: 25,
-    bag: { bread: 1 },
+    gold: economy.startingGold,
+    bag: { ...economy.startingBag },
     learned: [],
     quests: quests.map(() => 0),
     trades: Object.fromEntries(Object.keys(professions.trades).map((key) => [key, 0])),
@@ -47,7 +47,8 @@ export function progress(sim, p, event, key) {
   const counts = p.profile.quests
   quests.forEach((q, i) => {
     if (q.event !== event || key !== q.key || !activeQuest(counts, i) || counts[i] >= q.count) return
-    if (++counts[i] === q.count) notify(sim, p, q.name + ' · Objectif atteint ! Ouvrez le journal (J).', 'Quête')
+    if (++counts[i] === q.count)
+      notify(sim, p, q.name + ' · Objectif atteint ! Ouvrez le journal (J).', 'Quête')
   })
 }
 export function grantXp(sim, p, amount) {
@@ -70,13 +71,17 @@ function unlockFamiliar(sim, p, key) {
 function rollGear(p, mob) {
   if (!mob.mega && !mob.boss && Math.random() >= rewards.equipmentChance[mob.tier]) return
   const rare = mob.mega || mob.boss || Math.random() < rewards.rareChance[mob.tier]
-  const pool = (rare ? Object.keys(equipment.recipes) : equipment.basicStock).filter(
-    (id) => canWear(p.job, id) && !items[id].tier,
-  )
+  const pool = (rare ? rewards.trophies : equipment.basicStock).filter((id) => canWear(p.job, id))
+  const missing = pool.filter((id) => !p.profile.gear[items[id].slot] && !p.profile.bag[id])
+  if (missing.length) return missing[Math.floor(Math.random() * missing.length)]
   return pool[Math.floor(Math.random() * pool.length)]
 }
 export function rewardKill(sim, p, mob) {
-  const stats = mob.mega ? { loot: 'star', gold: raid.gold, bonusChance: 0 } : monsters[mob.type],
+  const stats = mob.dungeon
+      ? { loot: 'ink', gold: raid.dungeon.gold, bonusChance: 0 }
+      : mob.mega
+        ? { loot: 'star', gold: raid.gold, bonusChance: 0 }
+        : monsters[mob.type],
     profile = p.profile
   const gold =
     stats.gold * (mob.boss ? bosses.goldMultiplier : 1) +
@@ -88,7 +93,7 @@ export function rewardKill(sim, p, mob) {
   if (drop) addItem(profile, drop, 1)
   if (mob.boss) addItem(profile, 'crown', 1)
   if (mob.boss) unlockFamiliar(sim, p, 'boss' + mob.type)
-  if (mob.mega) unlockFamiliar(sim, p, 'vesper')
+  if (mob.mega && !mob.dungeon) unlockFamiliar(sim, p, 'vesper')
   notify(
     sim,
     p,

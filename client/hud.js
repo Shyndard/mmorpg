@@ -1,11 +1,11 @@
 import { icon, icons } from './icons.js'
 import game from '../config/game.json' with { type: 'json' }
+import raid from '../config/raid.json' with { type: 'json' }
 import social from '../config/social.json' with { type: 'json' }
 import economy from '../config/economy.json' with { type: 'json' }
 import { items } from '../shared/items.js'
-import zones from '../config/zones.json' with { type: 'json' }
-import { unlocked, killXp, dangerTier, tooDangerous, zoneGap } from '../shared/rules.js'
-import { trees, zone, river, inTown, cityRadius } from '../shared/world.js'
+import { unlocked, killXp, dangerGap } from '../shared/rules.js'
+import { trees, zone, areaLevel, river, inTown, cityRadius } from '../shared/world.js'
 import world from '../config/world.json' with { type: 'json' }
 import classes from '../config/classes.json' with { type: 'json' }
 import skills from '../config/skills.json' with { type: 'json' }
@@ -67,7 +67,7 @@ export function initHUD(p, use, consume) {
     .style.setProperty('--bar', ['#d4523f', '#307ac6', '#d7ad31', '#3cb58a'][p.job])
 }
 function slots(p, learned, consumable) {
-  const key = learned.join(',') + '|' + (consumable || '')
+  const key = p.job + '|' + learned.join(',') + '|' + (consumable || '')
   if (slotKey === key) return
   slotKey = key
   $('slots').replaceChildren()
@@ -128,7 +128,7 @@ function slots(p, learned, consumable) {
 }
 function skillReady(p, target, spec) {
   if (spec.area || spec.sprint) return true
-  if (spec.restore && (!spec.damage || target?.kind === 'player')) return true
+  if (spec.restore && (!spec.damage || target?.kind !== 'mob')) return true
   if (!target?.hp || (target.kind !== 'mob' && p.auto !== target.id)) return false
   return Math.hypot(p.x - target.x, p.z - target.z) <= spec.range + 0.4
 }
@@ -150,14 +150,20 @@ export function updateHUD(p, target, profile, allies = []) {
   for (const button of $('slots').children) {
     if (button.dataset.skill === 'use') {
       const id = profile.consumable
-      button.disabled = !id || !(profile.bag[id] > 0)
+      button.disabled = !id || !(profile.bag[id] > 0) || p.foodCooldown > 0
+      button.classList.toggle('cooling', p.foodCooldown > 0)
+      button.style.setProperty('--remaining', (100 * p.foodCooldown) / economy.foodDelay + '%')
       button.classList.toggle('far', button.disabled)
-      button.querySelector('em').textContent = id && profile.bag[id] ? profile.bag[id] : ''
+      button.querySelector('em').textContent =
+        p.foodCooldown > 0 ? p.foodCooldown.toFixed(1) : id && profile.bag[id] ? profile.bag[id] : ''
       continue
     }
     const spec = skills[p.job][button.dataset.skill]
     const time = p.cd[button.dataset.skill]
-    const ready = skillReady(p, target, spec)
+    const ready = skillReady(p, target, spec) && p.resource >= spec.cost && !time && !p.cast
+    button.classList.toggle('depleted', p.resource < spec.cost)
+    button.classList.toggle('cooling', time > 0)
+    button.style.setProperty('--remaining', (100 * time) / (spec.cd || 1) + '%')
     button.disabled = !ready
     button.classList.toggle('far', !ready)
     button.querySelector('em').textContent = time > 0 ? time.toFixed(1) : ''
@@ -169,7 +175,7 @@ export function updateHUD(p, target, profile, allies = []) {
     const ally = (p.guild && p.guild === target.guild) || allies.some((a) => a.id === target.id)
     const guarded = inTown(p.x, p.z) || inTown(target.x, target.z)
     const button = $('pvp')
-    button.hidden = target.kind !== 'player' || target === p || !target.hp || !!ally
+    button.hidden = !!p.instance || target.kind !== 'player' || target === p || !target.hp || !!ally
     button.disabled = target.protected || Math.hypot(p.x - target.x, p.z - target.z) > game.targetDistance
     button.textContent = duel
       ? 'P · Cesser le JcJ'
@@ -212,18 +218,20 @@ function dot(x, z, r, color) {
   ctx.fill()
 }
 function warnDanger(p) {
-  const deadly = !p.instance && tooDangerous(p.level, p.x, p.z)
+  const gap = areaLevel(p) - p.level
+  const deadly = gap >= dangerGap
   $('danger').hidden = !deadly
   $('location').classList.toggle('deadly', deadly)
   if (deadly)
     $('danger').querySelector('span').textContent =
-      'Cette zone a ' + zoneGap(p.level, p.x, p.z) + ' niveaux de plus que vous. C’est trop dangereux.'
+      'Cette zone a ' + gap + ' niveaux de plus que vous. C’est trop dangereux.'
 }
 export function map(p, entities, angle, hour, allies) {
-  const ring = zones[dangerTier(p.x, p.z)]
-  $('location').textContent = p.instance
-    ? p.guild + (p.room == null ? ' · Maison' : ' · Chambre ' + (p.room + 1))
-    : zone(p.x, p.z) + ' · Niv. ' + ring.level
+  $('location').textContent = p.dungeon
+    ? raid.dungeon.arena + ' · Niv. ' + raid.dungeon.level
+    : p.instance
+      ? p.guild + (p.room == null ? ' · Maison' : ' · Chambre ' + (p.room + 1))
+      : zone(p.x, p.z) + ' · Niv. ' + areaLevel(p)
   warnDanger(p)
   $('time').textContent = [Math.floor(hour), Math.floor((hour % 1) * 60)]
     .map((n) => ('0' + n).slice(-2))
@@ -237,6 +245,7 @@ export function map(p, entities, angle, hour, allies) {
   ctx.fillStyle = '#b59577'
   ctx.fillRect(-500, -2, 1000, 4)
   ctx.fillRect(-2, -500, 4, 1000)
+
   dot(0, 0, 6, '#ac9984')
   dot(0, 0, 2.4, '#2b7286')
   ctx.fillStyle = '#42768f'
@@ -261,6 +270,14 @@ export function map(p, entities, angle, hour, allies) {
   ctx.fillRect(-24, -262, 48, 64)
   ctx.fillStyle = '#84869d'
   ctx.fillRect(-4, -258, 8, 63)
+  dot(raid.dungeon.door.x, raid.dungeon.door.z, 2.5, '#be7fff')
+  if (p.dungeon) {
+    ctx.fillStyle = '#19213f'
+    ctx.fillRect(p.x - 50, p.z - 50, 100, 100)
+    dot(raid.x, raid.z, raid.radius, '#567596')
+    dot(raid.x, raid.z, raid.radius - 1, '#243751')
+    dot(raid.dungeon.exit.x, raid.dungeon.exit.z, 2.2, '#58ffd6')
+  }
   for (const e of entities.values())
     if (e !== p && e.hp && Math.abs(p.x - e.x) < 48 && Math.abs(p.z - e.z) < 48) {
       if (e.fir !== undefined) continue
@@ -389,7 +406,7 @@ export function menu(mode, app) {
         guild && (guild.leader === p.id || guild.members.some((m) => m.id === p.id && m.role === 'Officier'))
       const rooms = (home?.rooms || [])
         .map((slot, index) => ({ slot, index }))
-        .filter(({ slot }) => manager || slot.owner === p.id)
+        .filter(({ slot }) => manager || slot.owner === guild.members.find((m) => m.id === p.id)?.key)
       if (!rooms.length)
         add(
           'p',

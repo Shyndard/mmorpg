@@ -1,6 +1,7 @@
 import { leaveTeams, socialAction, teamChat } from './social.js'
 import economy from '../config/economy.json' with { type: 'json' }
 import raid from '../config/raid.json' with { type: 'json' }
+import { dungeonAction, maintainDungeons } from './dungeon.js'
 import { awaken } from './raid.js'
 import bosses from '../config/bosses.json' with { type: 'json' }
 import { chop, stepCut, endCut } from './woodcutting.js'
@@ -161,7 +162,11 @@ export class Simulation {
   savePlayer(p) {
     if (!this.saveDir || !p) return
     const account = this.clients.get(p.id)?.account ?? p.account ?? null
-    writeSave(this.saveDir, account, p)
+    // A restart drops the market. Restore unsold escrow in the on-disk snapshot only.
+    const bag = { ...p.profile.bag }
+    for (const lot of this.lots.values())
+      if (lot.owner === p.id) bag[lot.item] = (bag[lot.item] || 0) + lot.quantity
+    writeSave(this.saveDir, account, { ...p, profile: { ...p.profile, bag } })
   }
 
   saveAll() {
@@ -178,7 +183,7 @@ export class Simulation {
     if (this.saveDir && p?.guild) rememberMember(p.guild, p)
     if (this.saveDir) {
       if (p?.party) leaveTeams(this, p, 'party')
-      if (p?.instance) housingExit(this, p)
+      if (p?.instance && !p.dungeon) housingExit(this, p)
     } else leaveTeams(this, p)
     if (this.saveDir) writeGuilds(this)
     endCut(this, p)
@@ -186,6 +191,7 @@ export class Simulation {
     const pet = p?.pet
     if (pet) this.pets.delete(pet)
     this.players.delete(c.id)
+    maintainDungeons(this)
     for (const mob of this.mobs.values()) mob.participants.delete(c.id)
   }
 
@@ -255,11 +261,13 @@ export class Simulation {
       if (msg.op === 'join') this.join(c, msg)
       return
     }
-    if (p.instance && ['auto', 'skill'].includes(msg.op))
+    if (p.instance && !p.dungeon && ['auto', 'skill'].includes(msg.op))
       return this.error(p, 'Sortez de la maison pour faire cela.')
     if (p.cut && ['house', 'auto', 'action', 'skill', 'respawn', 'social'].includes(msg.op))
       return this.error(p, 'Terminez la récolte ou annulez avec Échap.')
     switch (msg.op) {
+      case 'dungeon':
+        return dungeonAction(this, p)
       case 'social':
         return socialAction(this, p, msg)
       case 'house':
@@ -294,6 +302,8 @@ export class Simulation {
       case 'respawn':
         if (!living(p)) {
           resetPlayer(p)
+          const pet = this.pets.get(p.pet)
+          if (pet) Object.assign(pet, { instance: null, x: p.x, z: p.z, y: p.y })
           p.protectedUntil = this.time + defense.respawnProtection
         }
         break
@@ -305,7 +315,7 @@ export class Simulation {
           .slice(0, server.chatLength)
         if (!text) return
         const channel = /^\/([gp])\s+(.+)$/i.exec(text)
-        if (!channel && text.startsWith('/') && p.instance) return this.error(p, 'Sortez de la maison.')
+        if (!channel && text.startsWith('/') && p.instance) return this.error(p, 'Sortez de l’instance.')
         if (!channel && text.startsWith('/')) return command(this, c, p, text)
         if (this.time < c.chatTime) return this.error(p, 'Patientez avant d’envoyer un autre message.')
         c.chatTime = this.time + server.chatCooldown
@@ -321,6 +331,7 @@ export class Simulation {
     if (!this.players.size) return
     this.time += dt
     this.hour = (this.hour + (24 * dt) / game.daySeconds) % 24
+    maintainDungeons(this)
     for (const p of this.players.values()) stepPlayer(this, p)
     for (const pet of this.pets.values()) if (!pet.instance) stepPet(this, pet)
     for (const m of this.mobs.values()) stepMob(this, m)

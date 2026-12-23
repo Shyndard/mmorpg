@@ -2,6 +2,7 @@ import bosses from '../config/bosses.json' with { type: 'json' }
 import experience from '../config/experience.json' with { type: 'json' }
 import monsters from '../config/monsters.json' with { type: 'json' }
 import quests from '../config/quests.json' with { type: 'json' }
+import rewards from '../config/rewards.json' with { type: 'json' }
 import raid from '../config/raid.json' with { type: 'json' }
 import talents from '../config/talents.json' with { type: 'json' }
 import zones from '../config/zones.json' with { type: 'json' }
@@ -9,11 +10,12 @@ import { tradeRank } from './professions.js'
 
 export const maxLevel = experience.thresholds.length + 1
 export const dangerTier = (x, z) => zones.findLastIndex((zone) => Math.hypot(x, z) >= zone.from)
-export const dangerGap = 4
+export const dangerGap = rewards.dangerGap
 export const zoneGap = (level, x, z) => zones[dangerTier(x, z)].level - level
 export const tooDangerous = (level, x, z) => zoneGap(level, x, z) >= dangerGap
 export function killXp(level, mob) {
-  if (mob.mega) return raid.xp
+  if (mob.summon) return 0
+  if (mob.mega) return mob.dungeon ? raid.dungeon.xp : raid.xp
   const scale = 1 + (mob.level - level) * experience.levelAdjustment
   const factor = Math.min(experience.maxMultiplier, Math.max(experience.minMultiplier, scale))
   return Math.round(

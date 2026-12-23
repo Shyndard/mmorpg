@@ -6,7 +6,17 @@
   "maxPrice": 99999,
   "maxQuantity": 100,
   "items": {
-    "bait": { "name":"Appât nacré","icon":"fish","npc":"n0","value":2 },
+    "ember": {"name": "Défense de braise", "value": 14, "npc": "n3", "icon": "ice", "tier": 2},
+    "jade": {"name": "Croc de jade", "value": 15, "npc": "n3", "icon": "ice", "tier": 2},
+    "coil": {"name": "Bobine fulgurante", "value": 16, "npc": "n3", "icon": "ice", "tier": 2},
+    "onyx": {"name": "Éclat d’obsidienne", "value": 17, "npc": "n3", "icon": "ice", "tier": 2},
+    "sunstone": {"name": "Pierre solaire", "value": 18, "npc": "n3", "icon": "ice", "tier": 2},
+    "resin": {"name": "Résine ambrée", "icon": "wood", "npc": "n1", "value": 23},
+    "binding": {"name": "Tresse de seigle", "icon": "wheat", "npc": "n0", "value": 18},
+    "varnish": {"name": "Vernis nacré", "icon": "fish", "npc": "n0", "value": 27},
+    "ink": {"name": "Encre abyssale", "icon": "fish", "npc": "n2", "value": 85},
+    "scale": {"name": "Écailles irisées", "icon": "fish", "npc": "n0", "value": 5},
+    "bait": { "name":"Appât nacré","icon":"fish","npc":"n0","value":1 },
     "scrap": { "name":"Fragment forgé","icon":"spin","npc":"n6","value":3 },
     "wheat": { "name": "Blé solaire", "icon": "wheat", "npc": "n0", "value": 2 },
     "rye": { "name": "Seigle bleu", "icon": "wheat", "npc": "n0", "value": 3 },
@@ -18,9 +28,9 @@
     "cedar": { "name": "Cèdre rouge", "icon": "tree", "npc": "n1", "value": 5 },
     "plank": { "name": "Planche polie", "icon": "wood", "npc": "n1", "value": 9 },
     "handle": { "name": "Manche d’arme", "icon": "wood", "npc": "n1", "value": 14 },
-    "frame": { "name": "Cadre de cèdre", "icon": "wood", "npc": "n1", "value": 18 },
+    "frame": { "name": "Cadre de cèdre", "icon": "wood", "npc": "n1", "value": 26 },
     "sled": { "name": "Luge à défenses", "icon": "wood", "npc": "n1", "value": 36 },
-    "totem": { "name": "Totem des aurores", "icon": "staff", "npc": "n1", "value": 75 },
+    "totem": { "name": "Totem des aurores", "icon": "staff", "npc": "n1", "value": 62 },
     "crystal": { "name": "Croc de cristal", "icon": "ice", "npc": "n2", "value": 9 },
     "rune": { "name": "Rune du dégel", "icon": "flake", "npc": "n2", "value": 16 },
     "crown": { "name": "Couronne de givre", "icon": "crown", "npc": "n2", "value": 50 },
@@ -32,14 +42,14 @@
     "lakefish": { "name": "Omble du lac", "icon": "fish", "npc": "n0", "value": 6 },
     "pearl": { "name": "Nacre des brumes", "icon": "ice", "npc": "n2", "value": 11 },
     "grill": { "name": "Poisson grillé", "icon": "bread", "npc": "n0", "value": 9, "heal": 50 },
-    "oil": { "name": "Huile de poisson", "icon": "potion", "npc": "n0", "value": 12, "energy": 60 },
-    "chowder": { "name": "Chaudrée du lac", "icon": "bread", "npc": "n0", "value": 26, "heal": 80, "energy": 60 },
+    "oil": { "name": "Huile de poisson", "icon": "potion", "npc": "n0", "value": 14, "energy": 60 },
+    "chowder": { "name": "Chaudrée du lac", "icon": "bread", "npc": "n0", "value": 31, "heal": 80, "energy": 60 },
     "copper": { "name": "Minerai de cuivre", "icon": "spin", "npc": "n6", "value": 4 },
     "ironore": { "name": "Minerai de fer", "icon": "spin", "npc": "n6", "value": 7 },
     "copperbar": { "name": "Lingot de cuivre", "icon": "spin", "npc": "n6", "value": 12 },
-    "ironbar": { "name": "Lingot de fer", "icon": "spin", "npc": "n6", "value": 20 },
+    "ironbar": { "name": "Lingot de fer", "icon": "spin", "npc": "n6", "value": 29 },
     "shard": { "name": "Éclat de mine", "icon": "ice", "npc": "n2", "value": 10 },
-    "alloy": { "name": "Alliage runique", "icon": "spin", "npc": "n6", "value": 34 }
+    "alloy": { "name": "Alliage runique", "icon": "spin", "npc": "n6", "value": 72 }
   },
   "shops": {
     "n4": { "name": "Hall des aventuriers", "location": "au sud-ouest de la place", "stock": [] },
@@ -47,19 +57,19 @@
       "name": "Auberge",
       "greeting": "Un pain bien chaud et on oublie le blizzard. Tu me donnes un coup de main ?",
       "location": "dans l’auberge, à l’ouest de la place",
-      "stock": ["bait", "wheat", "rye", "bread", "tea", "pie", "grill", "oil", "chowder"]
+      "stock": ["bait", "wheat", "rye", "bread", "tea", "grill"]
     },
     "n1": {
       "name": "Scierie",
       "greeting": "Écoute le bois, il te dira où frapper. Et garde un œil sur tes orteils !",
       "location": "devant la forge, au nord-est de la place",
-      "stock": ["log", "cedar", "plank", "handle", "frame", "sled", "totem"]
+      "stock": ["log", "plank"]
     },
     "n2": {
       "name": "Hôtel des ventes",
       "greeting": "Je paie en or et en bons conseils. Les deux te seront utiles dans la vallée.",
       "location": "au nord-ouest de la fontaine",
-      "stock": ["crystal", "rune", "pearl", "shard"]
+      "stock": ["crystal", "pearl"]
     },
     "n3": {
       "name": "Chasse",
@@ -71,14 +81,14 @@
       "name": "Infirmerie",
       "greeting": "Un familier blessé se soigne ici. Les simples des neiges aident aussi les héros.",
       "location": "à l’infirmerie, à l’ouest de la place",
-      "stock": ["herb", "bread", "tea"]
+      "stock": ["herb"]
     },
     "n6": {
       "name": "Forge",
       "greeting": "Les armures de base partent vite. Le vrai travail commence avec les lingots.",
       "location": "à la forge, à l’est de la place",
       "stock": [
-        "copper", "ironore", "copperbar", "ironbar", "alloy",
+        "copper", "ironore", "copperbar",
         "clothhood", "clothrobe", "clothpants", "clothshoes",
         "hidehood", "hidetunic", "hidepants", "hideboots",
         "mailhelm", "mailcuirass", "maillegs", "mailboots",
@@ -111,6 +121,10 @@
     }
   },
   "recipes": {
+    "resin": {"trade": "lumber", "rank": 3, "cost": {"cedar": 2, "log": 2, "fur": 1}},
+    "binding": {"trade": "farm", "rank": 3, "cost": {"rye": 2, "wheat": 2, "herb": 1}},
+    "varnish": {"trade": "fish", "rank": 3, "cost": {"oil": 1, "scale": 1, "fish": 1}},
+    "star": {"trade": "mine", "rank": 4, "cost": {"sunstone": 1, "ink": 1, "crown": 1, "alloy": 1}},
     "bait": { "trade": "fish", "rank": 1, "cost": { "wheat": 1 } },
     "plank": { "trade": "lumber", "rank": 1, "cost": { "log": 2 } },
     "handle": { "trade": "lumber", "rank": 2, "cost": { "plank": 1, "log": 1 } },

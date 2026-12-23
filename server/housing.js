@@ -77,6 +77,7 @@ function sendHome(sim, team, room) {
 }
 
 export function housingAction(sim, p, msg) {
+  if (p.dungeon) return sim.error(p, 'Sortez du donjon.')
   const team = p.guild
   const error = (text) => sim.error(p, text)
   if (!living(p) || !team) return error('Rejoignez une guilde.')

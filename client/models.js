@@ -1,5 +1,8 @@
 // One colored vertex buffer per articulated part. Coordinates are in metres, +Z forward.
 import * as T from 'three'
+import monsters from '../config/monsters.json' with { type: 'json' }
+import raid from '../config/raid.json' with { type: 'json' }
+import { items, rarity } from '../shared/items.js'
 import cutting from '../config/woodcutting.json' with { type: 'json' }
 
 const black = 0x1d1927,
@@ -196,7 +199,7 @@ function hero(root, e) {
         }
       }
     }
-    if (!rogue) {
+    if (!rogue && !e.gear?.head) {
       oval(hair, 0, mage ? 0.193 : 0.246, -0.031, 0.422, mage ? 0.124 : 0.196, 0.39, 11)
       for (let j = -2; j <= 2; j++) {
         const x = j * 0.124,
@@ -212,7 +215,7 @@ function hero(root, e) {
           7,
         )
       }
-    } else {
+    } else if (rogue && !e.gear?.head) {
       loft(
         dark,
         [
@@ -280,7 +283,7 @@ function hero(root, e) {
         rod(tip, [i * 0.224, -0.25, 0.354], [i * 0.397, -0.163, 0.23], 0.094, 0.002)
       }
     }
-    if (mage) {
+    if (mage && !e.gear?.head) {
       loft(
         cloth,
         [
@@ -792,13 +795,15 @@ function stationModel(root, e) {
   }
 }
 function creature(root, type) {
+  const variant = monsters[type]
+  type = variant?.model ?? type
   if (type >= 5) return aquatic(root, type)
   const marmot = type === 0,
     boar = type === 1,
     wolf = type === 2,
     goblin = type === 3,
     golem = type === 4
-  const fur = [0xa75a32, 0xc3d0db, 0x326597, 0x6ab07d, 0x5ca7d2][type]
+  const fur = variant?.tint || [0xa75a32, 0xc3d0db, 0x326597, 0x6ab07d, 0x5ca7d2][type]
   const belly = [0xffd69a, 0xfff6e8, 0xdaffff, 0xa6d789, 0x94ecff][type]
   const shade = mix(fur, navy, 0.53)
   const four = boar || wolf
@@ -1030,11 +1035,120 @@ function makeRod(hand) {
   part(flex, 'lineTip', 0, -1.18, -0.16)
 }
 
+// Attach each piece independently. Heroes with different loadouts share the same rig and meshes.
+const fittings = new Map()
+function outfit(bones, gear) {
+  for (const [slot, id] of Object.entries(gear || {})) {
+    const item = items[id]
+    if (!item || item.slot !== slot) continue
+    if (!fittings.has(id)) {
+      const piece = new T.Group()
+      piece.name = 'gear-' + id
+      const tier = rarity(id)
+      const trim = [steel, light, gold, 0xce90ff, shine][tier]
+      const color =
+        item.armorClass === 'cloth' ? 0x394780 : item.armorClass === 'leather' ? 0x693146 : 0x355372
+      paint(piece, ({ rod, oval, loft, jewel }) => {
+        if (slot === 'head') {
+          const hood = item.armorClass !== 'mail'
+          oval(color, 0, 0.015, -0.26, 0.425, 0.33, 0.287, 12)
+          loft(
+            color,
+            [
+              [0.09, 0.49, 0.5, 0, -0.045],
+              [0.15, 0.505, 0.51, 0, -0.045, trim],
+              [0.38, 0.42, 0.465, 0, -0.05],
+              [hood ? 0.69 : 0.51, 0.11, 0.14, 0, -0.055, trim],
+            ],
+            12,
+          )
+          for (const s of sides) {
+            oval(color, s * 0.404, -0.04, -0.04, 0.097, 0.225, 0.215)
+            rod(trim, [s * 0.38, 0.17, 0.22], [s * 0.17, 0.25, 0.448], 0.034)
+          }
+          jewel(trim, 0, 0.235, 0.45, 0.092, 0.146, 0.055)
+          if (!hood) rod(red, [0, 0.48, 0], [0, 0.66, -0.32], 0.115, 0.044)
+        } else if (slot === 'chest') {
+          loft(color, [
+            [0.06, 0.342, 0.305],
+            [0.15, 0.36, 0.33, 0, 0, trim],
+            [0.49, 0.435, 0.346],
+            [0.63, 0.32, 0.27, 0, 0, trim],
+          ])
+          for (const s of sides) {
+            oval(color, 0.405 * s, 0.56, 0, 0.248, 0.18, 0.244)
+            oval(trim, 0.405 * s, 0.6, 0, 0.256, 0.1, 0.248)
+            jewel(trim, 0, 0.41, s * 0.35, 0.105, 0.15, 0.035)
+          }
+        } else if (slot === 'legs') {
+          loft(color, [
+            [-0.36, 0.171, 0.172],
+            [-0.29, 0.17, 0.176, 0, 0, trim],
+            [-0.04, 0.152, 0.162],
+          ])
+          oval(trim, 0, -0.29, 0.152, 0.1, 0.112, 0.053)
+        } else if (slot === 'feet') {
+          loft(color, [
+            [-0.76, 0.16, 0.25, 0, 0.06, trim],
+            [-0.652, 0.163, 0.244, 0, 0.06],
+            [-0.5, 0.161, 0.176],
+            [-0.42, 0.177, 0.2, 0, 0, trim],
+          ])
+        } else {
+          const w = item.weapon
+          const length = {
+            dagger: 0.59,
+            sword: 1.04,
+            axe: 0.85,
+            wand: 0.75,
+            mace: 0.66,
+            scepter: 0.91,
+            staff: 1.24,
+          }[w]
+          rod(leather, [0, w === 'staff' ? -0.62 : -0.2, 0], [0, length, 0], 0.045)
+          if (w === 'sword' || w === 'dagger') {
+            rod(trim, [-0.22, 0.19, 0], [0.22, 0.19, 0], 0.04)
+            loft(
+              ice,
+              [
+                [0.21, 0.082, 0.046],
+                [length - 0.18, 0.1, 0.053, 0, 0, trim],
+                [length + 0.055, 0.005, 0.005],
+              ],
+              4,
+            )
+          } else if (w === 'axe') {
+            for (const s of sides) jewel(light, 0.14 * s, length - 0.12, 0, 0.18, 0.25, 0.053)
+          } else {
+            oval(trim, 0, length, 0, 0.155, 0.137, 0.155, 8)
+            jewel(w === 'mace' ? steel : ice, 0, length + 0.06, 0, 0.128, 0.26, 0.128)
+          }
+          jewel(trim, 0, 0.19, 0.06, 0.055, 0.092, 0.035)
+        }
+      })
+      fittings.set(id, piece)
+    }
+    const parents =
+      slot === 'head'
+        ? [bones.head]
+        : slot === 'chest'
+          ? [bones.body]
+          : sides.map((i) => bones[(slot === 'weapon' ? 'weapon' : 'leg') + i])
+    for (const parent of parents)
+      if (parent) {
+        if (slot === 'weapon') parent.clear()
+        parent.add(fittings.get(id).clone())
+      }
+  }
+}
+
 export function model(e) {
   const key =
     e.kind === 'mob'
       ? e.mega
-        ? 'mega'
+        ? e.dungeon
+          ? 'abyss'
+          : 'mega'
         : 'm' + e.type
       : e.kind === 'pet'
         ? 'p' + e.type
@@ -1042,12 +1156,43 @@ export function model(e) {
           ? 's' + (e.trade || e.id)
           : e.kind === 'guard'
             ? 'guard'
-            : [e.kind, e.race, e.job, e.color].join('/')
+            : [e.kind, e.race, e.job, e.color, !!e.gear?.head].join('/')
   if (!cache.has(key)) {
     const template = new T.Group()
     if (e.kind === 'mob') {
-      creature(template, e.mega ? 4 : e.type)
-      if (e.mega) template.scale.setScalar(3.35)
+      creature(template, e.type)
+      if (e.mega) {
+        template.scale.setScalar(e.dungeon ? raid.dungeon.scale : raid.scale)
+        const halo = part(template, 'halo', 0, e.dungeon ? 0.64 : 1.55, 0)
+        paint(halo, ({ jewel, rod }) => {
+          for (let i = 0; i < 12; i++) {
+            const angle = (i * pi) / 6,
+              x = Math.sin(angle),
+              z = Math.cos(angle)
+            const radius = e.dungeon ? 0.52 : 0.94
+            jewel(e.dungeon ? 0x76ffff : gold, x * radius, 0, z * radius, 0.043, i % 2 ? 0.11 : 0.19, 0.04)
+            rod(
+              e.dungeon ? 0x8051b9 : ice,
+              [x * radius, 0, z * radius],
+              [Math.sin(angle + pi / 6) * radius, 0, Math.cos(angle + pi / 6) * radius],
+              0.009,
+            )
+          }
+        })
+      }
+      const variant = monsters[e.type]
+      if (variant?.model != null) {
+        const body = template.getObjectByName('body')
+        paint(body, ({ rod, jewel }) => {
+          for (const s of sides)
+            for (let i = 0; i < 3; i++) {
+              const z = -0.42 + i * 0.26
+              const length = 0.53 + 0.08 * (e.type - 8)
+              rod(navy, [0.24 * s, 0.19, z], [0.39 * s, length, z - 0.2], 0.113, 0.036)
+              jewel(variant.tint, 0.39 * s, length, z - 0.2, 0.09, 0.19, 0.09)
+            }
+        })
+      }
     } else if (e.kind === 'pet') petModel(template, e)
     else if (e.kind === 'station') stationModel(template, e)
     else hero(template, e)
@@ -1060,6 +1205,10 @@ export function model(e) {
   group.traverse((o) => {
     if (o.name) bones[o.name] = o
   })
+  if (e.kind === 'player') {
+    outfit(bones, e.gear)
+    if (e.gear?.head) group.userData.height = new T.Box3().setFromObject(group, true).max.y
+  }
   group.userData.rig = { bones, base: bones.body.position.y, phase: 0, age: 0, previous: '', swing: 0 }
   return group
 }
@@ -1074,7 +1223,7 @@ export function animate(group, e, t, dt) {
   }
   r.age += dt
   const mob = e.kind === 'mob',
-    four = mob && (e.type === 1 || e.type === 2)
+    four = mob && [1, 2].includes(monsters[e.type]?.model ?? e.type)
   const walk = anim === 'walk',
     strafe = anim === 'strafe',
     run = anim === 'run' || strafe || anim === 'swim'
@@ -1117,8 +1266,18 @@ export function animate(group, e, t, dt) {
   r.swing += ((run ? 0.71 : walk ? 0.371 : 0) - r.swing) * ease
   const stride = r.swing * Math.sin(r.phase),
     bounce = r.swing * Math.abs(Math.cos(r.phase))
+  if (b.halo) {
+    b.halo.visible = !dead
+    b.halo.rotation.y += dt * (cast ? 1.9 : 0.54) * (1 + 0.2 * (e.phase || 0))
+    b.halo.rotation.z = 0.14 * Math.sin(t * 2)
+    b.halo.scale.setScalar((e.shield ? 1.65 : 1) + 0.08 * Math.sin(5 * t) + (cast ? 0.21 : 0))
+  }
   if (b.limb0) {
-    for (let i = 0; i < 8; i++) b['limb' + i].rotation.x = 0.25 * Math.sin(t * 5 + i * 1.8) - hit * 0.52
+    for (let i = 0; i < 8; i++)
+      b['limb' + i].rotation.x =
+        0.25 * Math.sin(t * 5 + i * 1.8) -
+        hit * (e.mega ? 1.2 : 0.52) +
+        (e.mega && cast ? 0.6 * Math.sin(t * 7 + i * 0.76) : 0)
     b.head.position.y = 0.07 + 0.026 * pulse
     if (b.bowl) {
       b.liquid.rotation.z = 0.09 * Math.sin(t * 3)

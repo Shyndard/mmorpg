@@ -20,7 +20,7 @@ export function gearBonus(gear = emptyGear()) {
     for (const key of Object.keys(bonus)) bonus[key] += spec[key] || 0
   }
   for (const set of rewards.sets) {
-    const count = Object.values(gear).filter((id) => set.pieces.includes(id)).length
+    const count = Object.values(gear).filter((id) => set.pieces.includes(items[id]?.base || id)).length
     for (const [n, stats] of [
       [2, set.two],
       [4, set.four],

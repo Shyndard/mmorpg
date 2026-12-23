@@ -387,3 +387,16 @@
 #book .entry:has(.batch) .copy {
   min-width: min(16em, 100%);
 }
+#game #book:is([data-section='chest'],[data-section='roomChest']) .panel {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:'head' 'body' 'foot';
+}
+.chestGrid {display:grid;grid-template-columns:1.45fr 1fr;gap:1em;margin:1em 0}
+.chestGrid>div {min-width:0;background:#08172966;border:1px solid var(--rim);border-radius:8px;padding:.9em}
+#book .chestGrid form {display:grid;grid-template-columns:1fr 1fr}
+#book .chestGrid form select {grid-column:1/-1}
+#book .chestGrid form input {width:100%}
+#book .chestGrid form button:last-child {grid-column:1/-1}
+#book .chestGrid .entry {flex-wrap:wrap}
+@media(max-width:620px){.chestGrid{grid-template-columns:1fr}}

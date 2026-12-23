@@ -1,8 +1,9 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import raid from '../config/raid.json' with { type: 'json' }
 import social from '../config/social.json' with { type: 'json' }
 import { items } from '../shared/items.js'
-import { emptyGear } from '../shared/equipment.js'
+import { canWear, emptyGear } from '../shared/equipment.js'
 import { blocked, height, limit } from '../shared/world.js'
 import { maxLevel } from '../shared/rules.js'
 import { classes, races, experience, applyStats, setLevel, resetPlayer } from './data.js'
@@ -39,12 +40,14 @@ function restoreBag(saved) {
   return bag
 }
 
-function restoreGear(saved, job) {
+function restoreGear(saved, job, bag) {
   const gear = emptyGear()
   if (!saved || typeof saved !== 'object') return gear
   for (const slot of Object.keys(gear)) {
     const id = saved[slot]
-    if (typeof id === 'string' && items[id]?.slot === slot) gear[slot] = id
+    if (typeof id !== 'string' || items[id]?.slot !== slot) continue
+    if (canWear(job, id)) gear[slot] = id
+    else bag[id] = (bag[id] || 0) + 1
   }
   return gear
 }
@@ -61,13 +64,17 @@ function restoreProfile(saved, job) {
     profile.quests = saved.quests.map((n) => (Number.isInteger(n) ? n : 0))
   if (saved.trades && typeof saved.trades === 'object')
     for (const key of Object.keys(profile.trades))
-      if (Number.isSafeInteger(saved.trades[key]) && saved.trades[key] >= 0) profile.trades[key] = saved.trades[key]
+      if (Number.isSafeInteger(saved.trades[key]) && saved.trades[key] >= 0)
+        profile.trades[key] = saved.trades[key]
   if (saved.skills && typeof saved.skills === 'object')
     for (const key of Object.keys(profile.skills))
       if (Array.isArray(saved.skills[key]))
         profile.skills[key] = saved.skills[key].filter((id) => Number.isInteger(id) && id >= 0)
-  profile.gear = restoreGear(saved.gear, job)
-  if (saved.consumable === null || (typeof saved.consumable === 'string' && Object.hasOwn(items, saved.consumable)))
+  profile.gear = restoreGear(saved.gear, job, profile.bag)
+  if (
+    saved.consumable === null ||
+    (typeof saved.consumable === 'string' && Object.hasOwn(items, saved.consumable))
+  )
     profile.consumable = saved.consumable
   if (Array.isArray(saved.familiars))
     profile.familiars = saved.familiars.filter((key) => typeof key === 'string')
@@ -85,7 +92,8 @@ function restoreProfile(saved, job) {
   if (saved.fishing && typeof saved.fishing === 'object') {
     profile.fishing.total = count(saved.fishing.total)
     profile.fishing.useBait = !!saved.fishing.useBait
-    profile.fishing.last = saved.fishing.last && typeof saved.fishing.last === 'object' ? saved.fishing.last : null
+    profile.fishing.last =
+      saved.fishing.last && typeof saved.fishing.last === 'object' ? saved.fishing.last : null
     if (saved.fishing.records && typeof saved.fishing.records === 'object')
       for (const [id, entry] of Object.entries(saved.fishing.records)) {
         if (!entry || typeof entry !== 'object') continue
@@ -176,10 +184,10 @@ export function snapshot(p) {
     xp: p.xp,
     hp: p.hp,
     resource: p.resource,
-    x: p.x,
-    z: p.z,
+    x: p.dungeon ? raid.dungeon.landing.x : p.x,
+    z: p.dungeon ? raid.dungeon.landing.z : p.z,
     yaw: p.yaw,
-    insideHouse: !!p.instance,
+    insideHouse: !!p.instance && !p.dungeon,
     profile: structuredClone(p.profile),
     savedAt: Date.now(),
   }

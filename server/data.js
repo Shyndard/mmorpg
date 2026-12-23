@@ -65,6 +65,7 @@ export function resetPlayer(p) {
   Object.assign(p, game.spawn, {
     y: height(game.spawn.x, game.spawn.z),
     instance: null,
+    dungeon: false,
     homeIndex: null,
     room: null,
     vy: 0,
