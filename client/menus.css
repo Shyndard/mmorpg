@@ -399,7 +399,6 @@
 #book .chestGrid form input {width:100%}
 #book .chestGrid form button:last-child {grid-column:1/-1}
 #book .chestGrid .entry {flex-wrap:wrap}
-@media(max-width:620px){.chestGrid{grid-template-columns:1fr}}
 
 #book .itemSlots{display:grid;grid-template-columns:repeat(auto-fill,minmax(45px,1fr));gap:4px}
 #book .itemSlots>*{aspect-ratio:1;position:relative;border:1px solid #485466;background:#08121f;border-radius:6px;min-width:0;padding:0}

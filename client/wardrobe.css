@@ -181,18 +181,6 @@
   color: #182634;
   text-shadow: none;
 }
-@media (max-width: 620px) {
-  #book #content:has(.wardrobe) {
-    display: block;
-  }
-  .wardrobe {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 20em auto;
-  }
-  .wardrobeBag .bagScroll {
-    max-height: 12em;
-  }
-}
 @media (max-height: 600px) {
   .wardrobe {
     min-height: 19em;
@@ -216,7 +204,7 @@
     margin: 0.23em 0;
   }
 }
-@media (max-width: 620px), (max-height: 520px) {
+@media (max-height: 520px) {
   #book #content:has(.wardrobe) {
     padding: 0.45em;
   }
@@ -225,14 +213,14 @@
   }
   .wardrobe {
     gap: 0.45em;
-    min-height: 0;
+    min-height: 15.5em;
     font-size: 12px;
   }
   .worn {
     gap: 0.38em;
   }
   #book .worn span {
-    width: 3.1em;
+    width: 2.55em;
   }
   .wardrobeBag,
   .outfitBonus {
@@ -252,16 +240,8 @@
   .wardrobeBag .bagScroll {
     max-height: 8.6em;
   }
-}
-@media (min-width: 621px) and (max-height: 520px) {
-  .wardrobe {
-    min-height: 15.5em;
-  }
   .fittingRoom {
     padding: 0.35em;
-  }
-  #book .worn span {
-    width: 2.55em;
   }
   #book .worn small,
   .gearFilter {

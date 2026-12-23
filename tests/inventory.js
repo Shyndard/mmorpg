@@ -69,7 +69,7 @@ export async function inspectBag(page, shot) {
   await cells.first().click()
   for (const [width, height] of [
     [720, 420],
-    [390, 844],
+    [1280, 840],
   ]) {
     await page.setViewportSize({ width, height })
     await shot(page, 'bag-' + width)
@@ -94,7 +94,6 @@ export async function inspectBag(page, shot) {
   await head.click()
   await slot('fangs').click()
   for (const [width, height] of [
-    [390, 844],
     [720, 420],
     [1280, 840],
   ]) {

@@ -49,7 +49,7 @@ Les tests vérifient également le retour des lots invendus dans le sac au redé
 
 Les tests de simulation vérifient les seuils de déblocage, le suivi sans saut de position, le maintien au contact, la pause en maison, le retour à la sortie, le refus de pêcher en nageant et un point de pêche à pied pour chaque banc. Chaque territoire abrite ses deux espèces terrestres sur plusieurs secteurs. Les tirs sont contrôlés au départ et à l’impact.
 
-Chromium vérifie les 111 illustrations du sac, la recherche, le tri, la sélection au clavier et la barre de consommables. Les captures du sac et de l’équipement couvrent 390 × 844, 720 × 420 et 1280 × 840. Le scénario multijoueur vérifie les changements de tenue, l’essayage, le retrait, les zones et la liste des repaires.
+Chromium vérifie les illustrations du sac, la recherche, le tri, la sélection au clavier et la barre de consommables. Les captures du sac et de l’équipement couvrent 720 × 420 et 1280 × 840. Le scénario multijoueur vérifie les changements de tenue, l’essayage, le retrait, les zones et la liste des repaires.
 
 ## Mesures et limites
 
