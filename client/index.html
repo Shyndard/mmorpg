@@ -35,13 +35,16 @@
         <i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i>
         <h2>Connexion requise</h2>
         <div class="trim">◆</div>
-        <p id="auth-description">Connectez-vous avec votre compte pour jouer</p>
-        <button class="primary" id="auth-login">Se connecter</button>
+        <p id="auth-description">Impossible de vérifier la connexion au serveur.</p>
       </div>
       <form id="creator" class="panel" hidden>
         <i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i>
         <h2 id="creator-title">Création du héros</h2>
         <div class="trim">◆</div>
+        <div id="hero-list" hidden>
+          <div id="heroes"></div>
+          <button type="button" id="new-hero">Nouveau héros</button>
+        </div>
         <div id="create-fields">
           <label for="name">Pseudonyme</label>
           <div class="input">
@@ -85,6 +88,7 @@
           <p id="hero-role"></p>
         </div>
         <button class="primary" id="enter">Entrer dans le monde</button>
+        <button type="button" id="back-heroes" hidden>Retour aux héros</button>
         <div id="invalid" role="alert"></div>
       </form>
       <button id="logout" hidden>Se déconnecter</button>

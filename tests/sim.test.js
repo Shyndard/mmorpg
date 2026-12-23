@@ -303,7 +303,7 @@ test('The world pauses while nobody is connected', { timeout: 10000 }, async (t)
 test('Saved character summary is available before joining', { timeout: 10000 }, async (t) => {
   const { port } = await launch(t)
   const base = 'http://127.0.0.1:' + port
-  assert.deepEqual(await (await fetch(base + '/character')).json(), { character: null })
+  assert.deepEqual(await (await fetch(base + '/character')).json(), { character: null, characters: [] })
   assert.equal((await fetch(base + '/character?name=')).status, 200)
   assert.equal((await fetch(base + '/character?name=' + encodeURIComponent('Nom trop long pour un héros'))).status, 400)
   assert.equal((await fetch(base + '/save/name-horace.json')).status, 404)
@@ -313,6 +313,7 @@ test('Saved character summary is available before joining', { timeout: 10000 }, 
   assert.equal(online.character.race, 0)
   assert.equal(online.character.job, 0)
   assert.equal(online.character.level, 1)
+  assert.equal(online.characters.length, 1)
   hero.ws.close()
   let saved
   for (let i = 0; i < 50; i++) {
@@ -323,6 +324,18 @@ test('Saved character summary is available before joining', { timeout: 10000 }, 
   assert.equal(saved.character.name, 'Horace')
   assert.equal(saved.character.color, '#abcdef')
   assert.equal((await (await fetch(base + '/character?name=Inconnu')).json()).character, null)
+  const other = await live(t, port, 'Givre')
+  other.ws.close()
+  let roster
+  for (let i = 0; i < 50; i++) {
+    roster = await (await fetch(base + '/character?names=Horace,Givre,Inconnu')).json()
+    if (roster.characters?.length === 2) break
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  assert.deepEqual(
+    roster.characters.map((character) => character.name),
+    ['Horace', 'Givre'],
+  )
 })
 
 test(

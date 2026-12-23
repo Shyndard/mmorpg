@@ -3,6 +3,7 @@ import { model, animate } from './models.js'
 import { icon } from './icons.js'
 import races from '../config/races.json' with { type: 'json' }
 import classes from '../config/classes.json' with { type: 'json' }
+import server from '../config/server.json' with { type: 'json' }
 const $ = (id) => document.getElementById(id)
 const palette = {
   Carmin: '#c02b3f',
@@ -153,10 +154,17 @@ export function createHero(scene, renderer, join) {
   )
   for (const [label, color] of Object.entries(palette))
     option('colors', label, '', () => (choice.color = color)).style.setProperty('--accent', color)
+  let roster = []
+  const foldName = (value) =>
+    String(value || '')
+      .normalize('NFC')
+      .trim()
+      .toLowerCase()
+  const takenName = (value) => roster.some((character) => foldName(character.name) === foldName(value))
   $('random').innerHTML = icon('dice')
   $('random').onclick = () => {
-    const available = names.filter((n) => n !== $('name').value)
-    $('name').value = available[Math.floor(Math.random() * available.length)]
+    const available = names.filter((n) => n !== $('name').value && !takenName(n))
+    if (available.length) $('name').value = available[Math.floor(Math.random() * available.length)]
   }
   $('random').click()
   $('rotate').innerHTML = icon('rotate') + 'Glissez pour faire pivoter le héros'
@@ -164,20 +172,16 @@ export function createHero(scene, renderer, join) {
     event.preventDefault()
     $('name').blur()
     $('invalid').textContent = ''
-    $('face').src = portrait(choice)
-    join({ op: 'join', ...choice, name: $('name').value.trim() })
-  }
-  refresh()
-  function present(character) {
-    const existing = !!(character && races[character.race] && classes[character.job])
-    $('creator-title').textContent = existing ? 'Votre héros' : 'Création du héros'
-    $('create-fields').hidden = existing
-    $('hero-info').hidden = !existing
-    $('name').required = !existing
-    if (!existing) {
-      refresh()
+    const name = $('name').value.trim()
+    if (!$('create-fields').hidden && takenName(name)) {
+      $('invalid').textContent = 'Ce nom est déjà pris.'
       return
     }
+    $('face').src = portrait(choice)
+    join({ op: 'join', ...choice, name })
+  }
+  refresh()
+  function showCharacter(character) {
     choice.race = character.race
     choice.job = character.job
     choice.color = character.color
@@ -190,6 +194,57 @@ export function createHero(scene, renderer, join) {
     $('hero-role').textContent = classes[character.job].role
     refresh()
   }
+  function selectHero(name) {
+    const character = roster.find((entry) => foldName(entry.name) === foldName(name)) || roster[0]
+    if (!character) return
+    for (const button of $('heroes').children)
+      button.setAttribute('aria-pressed', String(foldName(button.dataset.name) === foldName(character.name)))
+    showCharacter(character)
+  }
+  function showRoster() {
+    $('creator-title').textContent = 'Vos héros'
+    $('hero-list').hidden = false
+    $('create-fields').hidden = true
+    $('hero-info').hidden = false
+    $('back-heroes').hidden = true
+    $('new-hero').hidden = roster.length >= server.maxCharacters
+    $('name').required = false
+    $('heroes').replaceChildren()
+    for (const character of roster) {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.dataset.name = character.name
+      button.innerHTML =
+        '<strong></strong><span></span>'
+      button.querySelector('strong').textContent = character.name
+      button.querySelector('span').textContent =
+        races[character.race].name + ' · ' + classes[character.job].name + ' · niv. ' + character.level
+      button.setAttribute('aria-pressed', 'false')
+      button.onclick = () => selectHero(character.name)
+      $('heroes').append(button)
+    }
+    selectHero($('name').value)
+  }
+  function showCreate() {
+    $('creator-title').textContent = 'Création du héros'
+    $('hero-list').hidden = true
+    $('create-fields').hidden = false
+    $('hero-info').hidden = true
+    $('back-heroes').hidden = !roster.length
+    $('name').required = true
+    if (takenName($('name').value)) $('random').click()
+    refresh()
+  }
+  function present(characters, selected = '') {
+    roster = (Array.isArray(characters) ? characters : characters ? [characters] : []).filter(
+      (character) => character && races[character.race] && classes[character.job],
+    )
+    if (selected) $('name').value = selected
+    if (roster.length) showRoster()
+    else showCreate()
+  }
+  $('new-hero').onclick = () => showCreate()
+  $('back-heroes').onclick = () => showRoster()
   return {
     group,
     portrait,

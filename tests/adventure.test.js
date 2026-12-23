@@ -12,10 +12,10 @@ import socialRules from '../config/social.json' with { type: 'json' }
 import cutting from '../config/woodcutting.json' with { type: 'json' }
 import zones from '../config/zones.json' with { type: 'json' }
 import { hit } from '../server/combat.js'
-import { dt, monsters, setLevel } from '../server/data.js'
+import { dt, monsters, server, setLevel } from '../server/data.js'
 import { recordCatch } from '../server/fishing.js'
 import { rewardKill } from '../server/progression.js'
-import { characterSummary, readSave } from '../server/save.js'
+import { characterSummary, listCharacters, readSave } from '../server/save.js'
 import { Simulation } from '../server/sim.js'
 import { canWear, gearBonus, equipment } from '../shared/equipment.js'
 import { items, rarity } from '../shared/items.js'
@@ -1322,7 +1322,7 @@ test('Saved account keeps its hero name, appearance and summary', () => {
   })
   const again = new Simulation({ saveDir })
   const next = again.connect(() => {}, false, undefined, 'akadmin')
-  again.receive(next, { op: 'join', job: 0, race: 0, name: 'AutreNom', color: '#abcdef' })
+  again.receive(next, { op: 'join', job: 0, race: 0, name: 'Givre', color: '#abcdef' })
   const loaded = again.players.get(next.id)
   assert.equal(loaded.name, 'Givre')
   assert.equal(loaded.race, 1)
@@ -1330,6 +1330,76 @@ test('Saved account keeps its hero name, appearance and summary', () => {
   assert.equal(loaded.color, '#18a086')
   assert.equal(loaded.level, 3)
   assert.equal(loaded.profile.gold, 44)
+})
+
+test('An account can keep several heroes and upgrades a legacy save', () => {
+  const saveDir = mkdtempSync(joinPath(tmpdir(), 'frostvale-save-'))
+  writeFileSync(
+    joinPath(saveDir, 'account-akadmin.json'),
+    JSON.stringify({
+      version: 1,
+      name: 'Givre',
+      race: 1,
+      job: 2,
+      color: '#18a086',
+      level: 3,
+      xp: 0,
+      hp: 40,
+      resource: 10,
+      x: 0,
+      z: 8,
+      yaw: 0,
+      profile: { gold: 44 },
+    }),
+  )
+  assert.equal(readSave(saveDir, 'akadmin', 'Givre').name, 'Givre')
+  assert.deepEqual(
+    listCharacters(saveDir, 'akadmin').map((character) => character.name),
+    ['Givre'],
+  )
+  const sim = new Simulation({ saveDir })
+  const first = sim.connect(() => {}, false, undefined, 'akadmin')
+  sim.receive(first, { op: 'join', job: 0, race: 0, name: 'Givre', color: '#abcdef' })
+  assert.equal(sim.players.get(first.id).name, 'Givre')
+  assert.equal(sim.players.get(first.id).level, 3)
+  sim.disconnect(first)
+  const upgraded = JSON.parse(readFileSync(joinPath(saveDir, 'account-akadmin.json'), 'utf8'))
+  assert.equal(upgraded.version, 2)
+  assert.equal(upgraded.characters.length, 1)
+  const second = sim.connect(() => {}, false, undefined, 'akadmin')
+  sim.receive(second, { op: 'join', job: 1, race: 2, name: 'AutreNom', color: '#abcdef' })
+  assert.equal(sim.players.get(second.id).name, 'AutreNom')
+  assert.equal(sim.players.get(second.id).job, 1)
+  assert.equal(sim.players.get(second.id).race, 2)
+  sim.disconnect(second)
+  assert.deepEqual(
+    listCharacters(saveDir, 'akadmin').map((character) => character.name),
+    ['Givre', 'AutreNom'],
+  )
+  assert.equal(readSave(saveDir, 'akadmin', 'Givre').level, 3)
+  assert.equal(readSave(saveDir, 'akadmin', 'AutreNom').job, 1)
+  const taken = []
+  const rival = sim.connect((msg) => taken.push(msg), false, undefined, 'otheruser')
+  sim.receive(rival, { op: 'join', job: 0, race: 0, name: 'givre', color: '#112233' })
+  assert.equal(taken.at(-1).text, 'Ce nom est déjà pris.')
+  const local = sim.connect(() => {})
+  sim.receive(local, { op: 'join', job: 0, race: 0, name: 'Horace', color: '#112233' })
+  sim.disconnect(local)
+  const blocked = []
+  const named = sim.connect((msg) => blocked.push(msg), false, undefined, 'thirduser')
+  sim.receive(named, { op: 'join', job: 0, race: 0, name: 'Horace', color: '#112233' })
+  assert.equal(blocked.at(-1).text, 'Ce nom est déjà pris.')
+  for (let i = 3; i <= server.maxCharacters; i++) {
+    const extra = sim.connect(() => {}, false, undefined, 'akadmin')
+    sim.receive(extra, { op: 'join', job: 0, race: 0, name: 'Héros' + i, color: '#112233' })
+    assert.equal(sim.players.get(extra.id).name, 'Héros' + i)
+    sim.disconnect(extra)
+  }
+  const overflow = []
+  const last = sim.connect((msg) => overflow.push(msg), false, undefined, 'akadmin')
+  sim.receive(last, { op: 'join', job: 0, race: 0, name: 'Trop', color: '#112233' })
+  assert.equal(overflow.at(-1).text, 'Vous avez déjà le nombre maximal de héros.')
+  assert.equal(listCharacters(saveDir, 'akadmin').length, server.maxCharacters)
 })
 
 test('The waterfall is walkable and each group owns an isolated, temporary encounter', () => {

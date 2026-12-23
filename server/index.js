@@ -7,7 +7,7 @@ import { Simulation } from './sim.js'
 import { serve } from './http.js'
 import { createAuth } from './auth.js'
 import { server } from './data.js'
-import { characterSummary, readSave } from './save.js'
+import { characterSummary, listCharacters, readSave } from './save.js'
 
 const heroName = /^[\p{L}\p{N} _'’\-]{1,18}$/u
 
@@ -20,13 +20,25 @@ function json(res, status, body) {
   res.end(JSON.stringify(body))
 }
 
-function liveSummary(account, name) {
+function liveCharacters(account, names) {
+  const found = []
   for (const p of sim.players.values()) {
     if (account) {
-      if (p.account && p.account.toLowerCase() === account.toLowerCase()) return characterSummary(p)
-    } else if (name && p.name.toLowerCase() === name.toLowerCase()) return characterSummary(p)
+      if (p.account && p.account.toLowerCase() === account.toLowerCase()) found.push(characterSummary(p))
+    } else if (names.some((name) => p.name.toLowerCase() === name.toLowerCase())) found.push(characterSummary(p))
   }
-  return null
+  return found
+}
+
+function mergeCharacters(saved, live) {
+  const characters = saved.map((character) => {
+    const online = live.find((entry) => entry.name.toLowerCase() === character.name.toLowerCase())
+    return online || character
+  })
+  for (const online of live)
+    if (!characters.some((character) => character.name.toLowerCase() === online.name.toLowerCase()))
+      characters.push(online)
+  return characters
 }
 
 function serveCharacter(req, res) {
@@ -37,7 +49,7 @@ function serveCharacter(req, res) {
     return true
   }
   let account = null
-  let name = ''
+  let names = []
   if (auth.enabled) {
     const token = auth.sessionToken(req)
     account = auth.username(token)
@@ -46,38 +58,46 @@ function serveCharacter(req, res) {
       return true
     }
   } else {
-    name = (url.searchParams.get('name') || '').normalize('NFC').trim()
-    if (!name) {
-      json(res, 200, { character: null })
+    const listed = (url.searchParams.get('names') || url.searchParams.get('name') || '')
+      .split(',')
+      .map((name) => name.normalize('NFC').trim())
+      .filter(Boolean)
+    if (!listed.length) {
+      json(res, 200, { character: null, characters: [] })
       return true
     }
-    if (!heroName.test(name)) {
+    if (listed.length > 32 || listed.some((name) => !heroName.test(name))) {
       json(res, 400, { error: 'Nom invalide.' })
       return true
     }
+    const seen = new Set()
+    names = []
+    for (const name of listed) {
+      const key = name.toLowerCase()
+      if (seen.has(key)) continue
+      seen.add(key)
+      names.push(name)
+    }
   }
-  const online = liveSummary(account, name)
-  if (online) {
-    json(res, 200, { character: online })
-    return true
+  let saved = []
+  if (saveDir) {
+    try {
+      saved = listCharacters(saveDir, account, names)
+    } catch (error) {
+      console.error('Character lookup failed:', error)
+      json(res, 500, { error: 'Sauvegarde indisponible.' })
+      return true
+    }
+    if (saved === false) {
+      json(res, 200, { character: null, characters: [], error: 'Sauvegarde illisible.' })
+      return true
+    }
   }
-  if (!saveDir) {
-    json(res, 200, { character: null })
-    return true
-  }
-  let saved
-  try {
-    saved = readSave(saveDir, account, name)
-  } catch (error) {
-    console.error('Character lookup failed:', error)
-    json(res, 500, { error: 'Sauvegarde indisponible.' })
-    return true
-  }
-  if (saved === false) {
-    json(res, 200, { character: null, error: 'Sauvegarde illisible.' })
-    return true
-  }
-  json(res, 200, { character: characterSummary(saved) })
+  const characters = mergeCharacters(saved, liveCharacters(account, names))
+  const requested = (url.searchParams.get('name') || '').normalize('NFC').trim().toLowerCase()
+  const character =
+    (requested && characters.find((entry) => entry.name.toLowerCase() === requested)) || characters[0] || null
+  json(res, 200, { character, characters })
   return true
 }
 
@@ -112,10 +132,24 @@ function serveHealth(req, res) {
   return true
 }
 
+function redirectToLogin(req, res) {
+  if (!auth.enabled || (req.method !== 'GET' && req.method !== 'HEAD')) return false
+  const path = new URL(req.url, 'http://localhost').pathname
+  if (path !== '/' && path !== '/client/index.html') return false
+  if (auth.validSession(auth.sessionToken(req))) return false
+  res.writeHead(302, {
+    Location: '/auth/login',
+    'Cache-Control': 'no-store',
+  })
+  res.end()
+  return true
+}
+
 const http = createServer(async (req, res) => {
   if (serveHealth(req, res)) return
   if (await auth.handle(req, res)) return
   if (serveCharacter(req, res)) return
+  if (redirectToLogin(req, res)) return
   await serve(req, res)
 })
 const sockets = new WebSocketServer({

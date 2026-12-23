@@ -249,6 +249,7 @@ const cutter = cutting(send, controls, entities.all)
 const book = journal(app, send, me, entities.all, creator.portrait)
 let sessionState = null
 let pendingName = ''
+const heroName = /^[\p{L}\p{N} _'’\-]{1,18}$/u
 const rememberedHero = () => {
   try {
     return localStorage.getItem('frostvale-hero') || ''
@@ -256,34 +257,53 @@ const rememberedHero = () => {
     return ''
   }
 }
+const rememberedHeroes = () => {
+  const names = []
+  const add = (name) => {
+    if (typeof name !== 'string') return
+    const trimmed = name.normalize('NFC').trim()
+    if (!heroName.test(trimmed) || names.some((entry) => entry.toLowerCase() === trimmed.toLowerCase())) return
+    names.push(trimmed)
+  }
+  try {
+    const saved = JSON.parse(localStorage.getItem('frostvale-heroes') || '[]')
+    if (Array.isArray(saved)) for (const name of saved) add(name)
+  } catch {}
+  add(rememberedHero())
+  return names
+}
 const rememberHero = (name) => {
   try {
-    if (name) localStorage.setItem('frostvale-hero', name)
+    if (!name) return
+    const names = rememberedHeroes().filter((entry) => entry.toLowerCase() !== name.toLowerCase())
+    names.unshift(name)
+    localStorage.setItem('frostvale-hero', name)
+    localStorage.setItem('frostvale-heroes', JSON.stringify(names))
   } catch {}
 }
-async function loadCharacter(session) {
-  if (session.enabled && !session.authenticated) return null
+async function loadCharacters(session) {
+  if (session.enabled && !session.authenticated) return []
   let url = '/character'
   if (!session.enabled) {
-    const name = rememberedHero()
-    if (!name) return null
-    url += '?name=' + encodeURIComponent(name)
+    const names = rememberedHeroes()
+    if (!names.length) return []
+    url += '?names=' + names.map(encodeURIComponent).join(',')
   }
   const response = await fetch(url, { cache: 'no-store' })
-  if (response.status === 401) return null
+  if (response.status === 401) return []
   if (!response.ok) throw Error('Personnage indisponible.')
   const body = await response.json()
   if (body.error) $('invalid').textContent = body.error
-  if (body.error && !body.character) $('enter').disabled = true
-  return body.character && typeof body.character === 'object' ? body.character : null
+  if (body.error && !body.characters?.length) $('enter').disabled = true
+  return Array.isArray(body.characters) ? body.characters : []
 }
 async function refreshCreator() {
   if (!sessionState) return
   try {
-    creator.present(await loadCharacter(sessionState))
+    creator.present(await loadCharacters(sessionState), rememberedHero())
   } catch (error) {
     console.error(error)
-    creator.present(null)
+    creator.present([])
     $('invalid').textContent = 'Impossible de lire le personnage sauvegardé.'
   }
 }
@@ -302,13 +322,16 @@ async function initializeAuthentication() {
     )
       throw Error('Réponse d’authentification invalide.')
     sessionState = session
+    if (session.enabled && !session.authenticated) {
+      location.replace('/auth/login')
+      return
+    }
     if (session.enabled && session.authenticated && session.username) $('name').value = session.username
     else if (!session.enabled && rememberedHero()) $('name').value = rememberedHero()
-    if (!(session.enabled && !session.authenticated)) await refreshCreator()
-    creatorForm.hidden = session.enabled && !session.authenticated
-    panel.hidden = !session.enabled || session.authenticated
+    await refreshCreator()
+    creatorForm.hidden = false
+    panel.hidden = true
     logout.hidden = !session.enabled || !session.authenticated
-    $('auth-login').onclick = () => location.assign('/auth/login')
     logout.onclick = async () => {
       try {
         const result = await fetch('/auth/logout', { method: 'POST' })
@@ -324,7 +347,6 @@ async function initializeAuthentication() {
     creatorForm.hidden = true
     panel.hidden = false
     $('auth-description').textContent = 'Impossible de vérifier la connexion au serveur.'
-    $('auth-login').hidden = true
   }
 }
 initializeAuthentication()

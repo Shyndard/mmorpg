@@ -11,5 +11,6 @@
   "chatCooldown": 0.4,
   "maxExtraMobs": 24,
   "saveDir": "save",
-  "saveSeconds": 60
+  "saveSeconds": 60,
+  "maxCharacters": 3
 }

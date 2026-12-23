@@ -18,7 +18,7 @@ import { useSkill, enemy } from './combat.js'
 import { replicate } from './replication.js'
 import { command } from './commands.js'
 import { displayName, gmAction, isGmAccount } from './gm.js'
-import { applySave, readSave, saveKey, writeSave } from './save.js'
+import { applySave, nameTaken, readRoster, readSave, saveKey, writeSave } from './save.js'
 import { attachGuild, readGuilds, rememberMember, writeGuilds } from './guilds.js'
 import { mkdirSync } from 'node:fs'
 
@@ -227,6 +227,15 @@ export class Simulation {
     if (this.saveDir) {
       saved = readSave(this.saveDir, c.account, name)
       if (saved === false) return this.error(c, 'Sauvegarde illisible.')
+      if (!saved) {
+        if (c.account) {
+          const roster = readRoster(this.saveDir, c.account)
+          if (roster === false) return this.error(c, 'Sauvegarde illisible.')
+          if (roster.length >= server.maxCharacters)
+            return this.error(c, 'Vous avez déjà le nombre maximal de héros.')
+        }
+        if (nameTaken(this.saveDir, name, c.account)) return this.error(c, 'Ce nom est déjà pris.')
+      }
     }
     const hero = saved
       ? { name: saved.name, race: saved.race, job: saved.job, color: saved.color }

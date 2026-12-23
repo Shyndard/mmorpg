@@ -175,6 +175,13 @@ test('WebSocket connections require an Authentik session when enabled', async (t
   assert.equal(status, 401)
   const character = await fetch(`http://127.0.0.1:${port}/character`)
   assert.equal(character.status, 401)
+  const home = await fetch(`http://127.0.0.1:${port}/`, { redirect: 'manual' })
+  assert.equal(home.status, 302)
+  assert.equal(home.headers.get('location'), '/auth/login')
+  const page = await fetch(`http://127.0.0.1:${port}/client/index.html`, { redirect: 'manual' })
+  assert.equal(page.status, 302)
+  assert.equal(page.headers.get('location'), '/auth/login')
+  assert.equal((await fetch(`http://127.0.0.1:${port}/healthz`)).status, 200)
 })
 
 test('OIDC login verifies state, PKCE, ID-token signature, nonce, and userinfo', async () => {

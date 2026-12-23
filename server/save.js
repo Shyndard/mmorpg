@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import raid from '../config/raid.json' with { type: 'json' }
 import social from '../config/social.json' with { type: 'json' }
@@ -121,25 +121,104 @@ export function characterSummary(data) {
   }
 }
 
-export function readSave(dir, account, name) {
+const heroName = /^[\p{L}\p{N} _'’\-]{1,18}$/u
+
+function parseCharacter(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return false
+  if (!Number.isInteger(data.race) || !races[data.race]) return false
+  if (!Number.isInteger(data.job) || !classes[data.job]) return false
+  if (typeof data.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(data.color)) return false
+  if (typeof data.name !== 'string' || !heroName.test(data.name)) return false
+  return data
+}
+
+function readJson(file) {
   let raw
   try {
-    raw = readFileSync(savePath(dir, account, name), 'utf8')
+    raw = readFileSync(file, 'utf8')
   } catch (error) {
     if (error.code === 'ENOENT') return null
     throw error
   }
   try {
     const data = JSON.parse(raw)
-    if (!data || typeof data !== 'object') return false
-    if (!Number.isInteger(data.race) || !races[data.race]) return false
-    if (!Number.isInteger(data.job) || !classes[data.job]) return false
-    if (typeof data.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(data.color)) return false
-    if (typeof data.name !== 'string' || !/^[\p{L}\p{N} _'’\-]{1,18}$/u.test(data.name)) return false
-    return data
+    return data && typeof data === 'object' ? data : false
   } catch {
     return false
   }
+}
+
+function rosterOf(data) {
+  if (data == null) return []
+  if (data === false) return false
+  if (data.version === 2 && Array.isArray(data.characters)) {
+    const characters = []
+    for (const entry of data.characters) {
+      const parsed = parseCharacter(entry)
+      if (!parsed) return false
+      characters.push(parsed)
+    }
+    return characters
+  }
+  const legacy = parseCharacter(data)
+  return legacy ? [legacy] : false
+}
+
+function writeJson(file, data) {
+  const tmp = file + '.tmp'
+  writeFileSync(tmp, JSON.stringify(data, null, 2))
+  renameSync(tmp, file)
+}
+
+export function readRoster(dir, account) {
+  if (!account) return []
+  return rosterOf(readJson(savePath(dir, account, '')))
+}
+
+export function readSave(dir, account, name) {
+  if (account) {
+    const roster = readRoster(dir, account)
+    if (roster === false) return false
+    if (!name) return roster[0] || null
+    return roster.find((character) => fold(character.name) === fold(name)) || null
+  }
+  const data = readJson(savePath(dir, account, name))
+  if (data == null || data === false) return data
+  return parseCharacter(data)
+}
+
+export function listCharacters(dir, account, names = []) {
+  if (account) {
+    const roster = readRoster(dir, account)
+    return roster === false ? false : roster.map(characterSummary)
+  }
+  const characters = []
+  for (const name of names) {
+    const saved = readSave(dir, null, name)
+    if (saved === false) return false
+    if (saved && !characters.some((character) => fold(character.name) === fold(saved.name)))
+      characters.push(characterSummary(saved))
+  }
+  return characters
+}
+
+export function nameTaken(dir, name, account = null) {
+  const want = fold(name)
+  let files
+  try {
+    files = readdirSync(dir)
+  } catch (error) {
+    if (error.code === 'ENOENT') return false
+    throw error
+  }
+  const own = account ? saveKey(account, '') + '.json' : ''
+  for (const file of files) {
+    if (!file.endsWith('.json') || file === 'guilds.json' || file === own) continue
+    const roster = rosterOf(readJson(join(dir, file)))
+    if (!roster) continue
+    if (roster.some((character) => fold(character.name) === want)) return true
+  }
+  return false
 }
 
 export function applySave(p, data) {
@@ -196,7 +275,15 @@ export function snapshot(p) {
 export function writeSave(dir, account, p) {
   mkdirSync(dir, { recursive: true })
   const file = savePath(dir, account, p.name)
-  const tmp = file + '.tmp'
-  writeFileSync(tmp, JSON.stringify(snapshot(p), null, 2))
-  renameSync(tmp, file)
+  if (!account) {
+    writeJson(file, snapshot(p))
+    return
+  }
+  const roster = readRoster(dir, account)
+  if (roster === false) throw Error('Sauvegarde illisible.')
+  const next = snapshot(p)
+  const index = roster.findIndex((character) => fold(character.name) === fold(p.name))
+  if (index >= 0) roster[index] = next
+  else roster.push(next)
+  writeJson(file, { version: 2, characters: roster })
 }

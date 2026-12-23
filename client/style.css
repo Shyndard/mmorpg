@@ -166,6 +166,8 @@ h1 {
   top: 50%;
   transform: translateY(-50%);
   width: 25.5em;
+  max-height: 92vh;
+  overflow: auto;
   padding: 2em 2.2em 2.15em;
 }
 #auth-required {
@@ -404,6 +406,50 @@ h3 {
   right: 5%;
   left: auto;
 }
+#hero-list {
+  margin: 0 0 1.1em;
+  overflow: hidden;
+}
+#heroes {
+  display: grid;
+  gap: 0.45em;
+  max-height: 14em;
+  overflow: auto;
+  margin-bottom: 0.8em;
+}
+#heroes button,
+#new-hero,
+#back-heroes {
+  width: 100%;
+  text-align: left;
+  padding: 0.62em 0.8em;
+  border: 1px solid #6c7480;
+  border-radius: 5px;
+  background: linear-gradient(#293a50b3, #122136a3);
+  color: #e3e7ec;
+}
+#heroes button strong {
+  display: block;
+  color: var(--pale);
+  font-weight: normal;
+}
+#heroes button span {
+  display: block;
+  margin-top: 0.18em;
+  color: #c5d4e4;
+  font-size: 0.86em;
+}
+#heroes button[aria-pressed='true'] {
+  border-color: #f8ca75;
+  box-shadow:
+    inset 0 0 1.23em #d48d3045,
+    0 0 5px #f7c8775c;
+}
+#new-hero,
+#back-heroes {
+  text-align: center;
+  margin-top: 0.55em;
+}
 #hero-info {
   margin: 1.45em 0 1.7em;
 }
@@ -440,6 +486,35 @@ h3 {
   margin-top: 1.05em;
   line-height: 1.45;
   color: #e3e7ec;
+}
+@media (max-height: 520px) {
+  #creator {
+    top: 3.2%;
+    transform: none;
+    max-height: 93.6vh;
+    padding: 1.05em 1.25em 1.15em;
+  }
+  #hero-list {
+    margin-bottom: 0.55em;
+  }
+  #heroes {
+    max-height: none;
+    gap: 0.32em;
+    margin-bottom: 0;
+  }
+  #heroes button {
+    padding: 0.38em 0.7em;
+  }
+  #hero-info {
+    margin: 0.55em 0 0.7em;
+  }
+  #hero-info strong {
+    margin-bottom: 0.4em;
+    font-size: 1.2em;
+  }
+  #hero-info dl {
+    gap: 0.38em;
+  }
 }
 #invalid {
   font-size: 0.82em;
