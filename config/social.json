@@ -12,7 +12,7 @@
     { "name": "Légendes", "renown": 100, "gold": 2 }
   ],
   "upgrades": {
-    "house": { "name": "Maison de guilde", "cost": 45, "rank": 1, "max": 3 },
+    "house": { "name": "Maison de guilde", "cost": 45, "rank": 1, "max": 1 },
     "room": { "name": "Chambre", "cost": 25, "rank": 1, "max": 10 },
     "roomStorage": { "name": "Coffre de chambre", "cost": 15, "rank": 1 },
     "stash": { "name": "Réserve commune", "cost": 20, "rank": 1, "max": 3 }

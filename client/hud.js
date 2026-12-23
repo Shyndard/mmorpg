@@ -222,9 +222,7 @@ function warnDanger(p) {
 }
 export function map(p, entities, angle, hour, allies) {
   const ring = zones[dangerTier(p.x, p.z)]
-  $('location').textContent = p.instance
-    ? p.guild + ' · Maison ' + (p.homeIndex + 1)
-    : zone(p.x, p.z) + ' · Niv. ' + ring.level
+  $('location').textContent = p.instance ? p.guild + ' · Maison' : zone(p.x, p.z) + ' · Niv. ' + ring.level
   warnDanger(p)
   $('time').textContent = [Math.floor(hour), Math.floor((hour % 1) * 60)]
     .map((n) => ('0' + n).slice(-2))
@@ -413,7 +411,7 @@ export function menu(mode, app) {
         'Groupe, guilde et carte',
         [
           'G · Groupe  /  U · Guilde  /  C · Carte du monde',
-          'Maisons · Appuyez sur E au portail rose au sud-est de la place.',
+          'Maison · Appuyez sur E au portail rose au sud-est de la place.',
           'Zones · Un bandeau prévient si le secteur a 5 niveaux de plus que vous.',
           'Entrée · Chat  /  /p · Groupe  /  /g · Guilde',
         ],

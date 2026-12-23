@@ -798,9 +798,7 @@ export function journal(app, send, me, all, portrait) {
       near = { kind: 'door' }
       $('near').hidden = !!app.menu || !p.hp
       $('near').disabled = false
-      $('near').textContent = p.instance
-        ? 'E · Maison ' + (p.homeIndex + 1) + ' · Coffres et sortie'
-        : 'E · Portail des guildes'
+      $('near').textContent = p.instance ? 'E · Maison · Coffres et sortie' : 'E · Maison de guilde'
       return
     }
     near = null
@@ -832,7 +830,10 @@ export function journal(app, send, me, all, portrait) {
     if (near && $('near').disabled) return
     if (near) {
       app.stopMoving()
-      if (near.kind === 'door') return show('home')
+      if (near.kind === 'door') {
+        if (me().instance) return show('home')
+        return send({ op: 'house', action: 'enter', index: 0 })
+      }
       send({ op: 'auto', target: near.id })
     } else toast('Approchez-vous d’un habitant ou d’une ressource.')
   }

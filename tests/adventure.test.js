@@ -612,6 +612,9 @@ test('Guild treasury buys a house and city trees stay protected', () => {
   a.send({ op: 'house', action: 'buy', upgrade: 'house' })
   const home = a.p.guild.homes[0]
   assert(home)
+  a.send({ op: 'house', action: 'buy', upgrade: 'house' })
+  assert.equal(a.p.guild.homes.length, 1)
+  assert.equal(a.p.guild.gold, 155)
   a.send({ op: 'house', action: 'buy', upgrade: 'room' })
   assert.equal(home.rooms.length, 1)
   a.send({ op: 'house', action: 'buy', upgrade: 'roomStorage', room: 0 })
@@ -863,9 +866,11 @@ test('Guild homes isolate occupants, storage and interactions even at identical 
   ]) {
     social(u, 'guild', 'create', null, { name })
     u.p.guild.gold = 500
-    for (let i = 0; i < 4; i++) house(u, 'buy', i, { upgrade: 'house' })
-    assert.equal(u.p.guild.homes.length, 3)
-    assert.equal(u.p.guild.gold, 365)
+    house(u, 'buy', 0, { upgrade: 'house' })
+    house(u, 'buy', 0, { upgrade: 'house' })
+    house(u, 'buy', 1, { upgrade: 'house' })
+    assert.equal(u.p.guild.homes.length, 1)
+    assert.equal(u.p.guild.gold, 455)
     house(u, 'enter')
     assert(!u.p.instance)
   }
@@ -875,9 +880,10 @@ test('Guild homes isolate occupants, storage and interactions even at identical 
   house(a, 'enter')
   assert(!a.p.instance)
   a.p.wantedUntil = 0
+  house(a, 'enter', 1)
+  assert(!a.p.instance)
   house(a, 'enter')
   house(c, 'enter')
-  house(b, 'enter', 1)
   house(a, 'depositStash', 0, { item: 'bread' })
   const take = { item: 'bread' }
   house(b, 'withdrawStash', 0, take)
@@ -885,14 +891,15 @@ test('Guild homes isolate occupants, storage and interactions even at identical 
   sim.tick()
   assert.equal(a.p.guild.homes[0].stash.bread, 1)
   assert.equal(b.messages.at(-1).social.guild.homes[0].stash, undefined)
-  for (const u of [a, b, c]) {
+  for (const u of [a, c]) {
     assert(u.p.instance)
     assert.deepEqual([...u.client.seen.keys()], [u.p.id])
   }
-  house(b, 'exit')
   house(b, 'enter')
   sim.tick()
   assert(b.client.seen.has(a.p.id))
+  assert(a.client.seen.has(b.p.id))
+  assert(!a.client.seen.has(c.p.id))
   for (const quantity of [0, -1, '1', null, 1.1, 2]) house(b, 'withdrawStash', 0, { ...take, quantity })
   assert.equal(b.profile.bag.bread, 1)
   house(b, 'withdrawStash', 0, take)

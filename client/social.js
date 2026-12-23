@@ -65,7 +65,7 @@ function treasury(content, team, send, profile) {
     required: true,
   })
   element(form, 'button', 'Verser au coffre').disabled = !profile.gold
-  element(content, 'p', 'Don définitif. Les fonds servent à acheter les maisons et leurs améliorations.')
+  element(content, 'p', 'Don définitif. Les fonds servent à acheter la maison et ses améliorations.')
   form.onsubmit = (e) => {
     e.preventDefault()
     send({ op: 'house', action: 'donate', quantity: input.valueAsNumber })
@@ -76,17 +76,7 @@ function housePage(content, guild, p, send, manager, info, profile, show, choose
   const index = p.homeIndex
   const house = (action, data = {}) => send({ op: 'house', action, index, ...data })
   if (!p.instance) {
-    element(
-      content,
-      'h3',
-      'Maisons · ' +
-        guild.homes.length +
-        ' / ' +
-        rules.upgrades.house.max +
-        ' · Coffre ' +
-        guild.gold +
-        ' or',
-    )
+    element(content, 'h3', 'Maison · Coffre ' + guild.gold + ' or')
     const { door } = rules.house
     const here = atGuildDoor(p)
     const box = row(
@@ -94,34 +84,30 @@ function housePage(content, guild, p, send, manager, info, profile, show, choose
       'guild',
       'Portail des guildes · ' + Math.round(Math.hypot(p.x - door.x, p.z - door.z)) + ' m',
       here
-        ? 'Choisissez votre maison pour entrer.'
+        ? 'Appuyez sur E pour entrer dans la maison.'
         : 'Au sud-est de la place, suivez le symbole ⌂ rose. Appuyez sur E sous les bannières.',
     )
     button(box, 'Voir la carte', () => show('c', null, door))
-    guild.homes.forEach((home, i) => {
+    const home = guild.homes[0]
+    if (home) {
       const line = row(
         content,
         'ward',
-        'Maison ' + (i + 1),
+        'Maison de guilde',
         home.rooms.length + ' chambre(s) · ' + home.stashes * rules.house.slots + ' emplacements communs',
       )
-      button(line, 'Entrer', () => house('enter', { index: i }), here)
-    })
+      button(line, 'Entrer', () => house('enter', { index: 0 }), here)
+    }
     const spec = rules.upgrades.house
-    if (guild.homes.length < spec.max) {
+    if (!home) {
       const next = row(
         content,
         'guild',
-        'Maison ' + (guild.homes.length + 1) + ' · ' + spec.cost + ' or',
+        spec.name + ' · ' + spec.cost + ' or',
         'Maison privée de guilde et réserve commune incluse.',
       )
       if (manager)
-        button(
-          next,
-          'Acheter',
-          () => house('buy', { upgrade: 'house', index: guild.homes.length }),
-          guild.gold >= spec.cost,
-        )
+        button(next, 'Acheter', () => house('buy', { upgrade: 'house', index: 0 }), guild.gold >= spec.cost)
       if (guild.gold < spec.cost)
         element(
           content,
@@ -135,7 +121,7 @@ function housePage(content, guild, p, send, manager, info, profile, show, choose
   const header = row(
     content,
     'guild',
-    'Maison ' + (index + 1),
+    'Maison de guilde',
     'Seuls les membres de votre guilde peuvent entrer.',
   )
   button(header, 'Sortir', () => house('exit'))

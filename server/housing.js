@@ -72,7 +72,8 @@ export function housingAction(sim, p, msg) {
     return error('Maison inconnue.')
   const home = team.homes[index]
   if (action === 'enter') {
-    if (!home || !atGuildDoor(p)) return error('Rejoignez le portail des guildes au sud-est.')
+    if (!home) return error('Achetez d’abord la maison de guilde.')
+    if (!atGuildDoor(p)) return error('Rejoignez le portail des guildes au sud-est.')
     if (p.wantedUntil > sim.time || p.recovery || p.cast || p.charge || p.auto || p.vy)
       return error('Attendez la fin du combat et de toute poursuite.')
     return transport(sim, p, index, limits)
@@ -85,6 +86,7 @@ export function housingAction(sim, p, msg) {
     if (!spec || guildRank(team.renown) < spec.rank) return error('Amélioration indisponible.')
     if (team.gold < spec.cost) return error('Le coffre de guilde est insuffisant.')
     if (upgrade === 'house') {
+      if (team.homes.length >= spec.max) return error('La guilde a déjà une maison.')
       if (index !== team.homes.length) return error('Maison déjà achetée ou indisponible.')
       team.homes.push({ rooms: [], stashes: 1, stash: {} })
     } else {
