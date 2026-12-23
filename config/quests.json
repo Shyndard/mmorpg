@@ -72,5 +72,7 @@
     "npc": "n2",
     "gold": 120,
     "xp": 160
-  }
+  },
+  {"name":"La garde déchue","goal":"Vaincre trois paladins de l’Aube hors des remparts de Soléclat.","event":"kill","key":22,"count":3,"npc":"n8","gold":175,"xp":230,"requires":6},
+  {"name":"La caravane disparue","goal":"Éliminer quatre arbalétrières de la Foudre dans les Terres du tonnerre.","event":"kill","key":20,"count":4,"npc":"n7","gold":100,"xp":210,"requires":6}
 ]

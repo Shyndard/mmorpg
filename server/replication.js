@@ -1,5 +1,5 @@
 import { socialState } from './social.js'
-import { distance, server, game } from './data.js'
+import { distance, server, game, travelDelay } from './data.js'
 
 // Only send the public view of simulation objects. Quantization suppresses
 // micro-updates, particularly for regen and floating-point movement.
@@ -47,6 +47,7 @@ export function snapshot(e, time = 0) {
       auto: e.auto,
       homeIndex: e.homeIndex,
       room: e.room,
+      travelDelay: travelDelay(e, time),
       wanted: Math.max(0, Math.ceil(e.wantedUntil - time)),
       protected: e.protectedUntil > time,
       seq: e.seq,

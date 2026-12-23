@@ -1,3 +1,5 @@
+import { terrain, mark, waypoint } from './cartography.js'
+import { capital, relays, nearRelay } from '../shared/geography.js'
 import { element, button } from './ui.js'
 import { trees, sites, places, limit, river, areaLevel, npcs, cityRadius } from '../shared/world.js'
 import zones from '../config/zones.json' with { type: 'json' }
@@ -9,15 +11,17 @@ import world from '../config/world.json' with { type: 'json' }
 import { dangerTier, dangerGap } from '../shared/rules.js'
 
 const hall = npcs[Number(social.hall.slice(1))]
-export function atlas(parent, me, party, all, target) {
+export function atlas(parent, me, party, all, target, discovered, travel) {
   const layout = element(parent, 'div', '', 'atlas')
   const canvas = element(layout, 'canvas')
   canvas.ariaLabel = 'Carte du monde · Faites glisser pour explorer et utilisez la molette pour zoomer.'
   const legend = element(layout, 'div', '', 'legend')
   const ctx = canvas.getContext('2d')
-  const far = !me().dungeon && Math.hypot(me().x, me().z) > 200
-  let center = target || (far ? { x: 0, z: 0 } : { x: me().x, z: me().z }),
-    span = target ? 60 : me().dungeon ? 126 : far ? limit * 2 : 220,
+  const atRelay = target?.kind === 'relay'
+  let center = atRelay
+      ? { x: 0, z: 0 }
+      : target || (me().dungeon ? { x: me().x, z: me().z } : { x: 0, z: 0 }),
+    span = atRelay ? limit * 2 : target ? 60 : me().dungeon ? 126 : limit * 2,
     drag
   const clamp = (value) => Math.max(-limit, Math.min(limit, value))
   function focus(point, range) {
@@ -33,22 +37,42 @@ export function atlas(parent, me, party, all, target) {
   button(legend, 'Hall des aventuriers', () => focus(hall, 65))
   button(legend, 'Maisons de guilde', () => focus(social.house.door, 60))
   const status = element(legend, 'p')
+  const pinControl = button(legend, '', () => {
+    if (waypoint) mark(null)
+    else mark({ x: clamp(center.x), z: clamp(center.z) })
+    draw()
+  })
+  pinControl.hidden = !!me().instance
   const tabs = element(legend, 'div', '', 'atlasTabs')
   const zonesPanel = element(legend, 'div', '', 'atlasList')
   const lairsPanel = element(legend, 'div', '', 'atlasList')
+  const travelPanel = element(legend, 'div', '', 'atlasList')
   const details = element(legend, 'div', '', 'atlasDetails')
-  let selectedZone
-  const switchTab = (lairs) => {
-    zonesPanel.hidden = lairs
-    lairsPanel.hidden = !lairs
-    zonesTab.setAttribute('aria-pressed', String(!lairs))
-    lairsTab.setAttribute('aria-pressed', String(lairs))
-    selectedZone = null
+  let selectedZone, destination, mode
+  const views = [zonesPanel, lairsPanel, travelPanel]
+  const controlsByView = ['Zones', 'Repaires', 'Relais'].map((name, i) =>
+    button(tabs, name, () => switchTab(i)),
+  )
+  function switchTab(index) {
+    mode = index
+    views.forEach((panel, i) => {
+      panel.hidden = i !== index
+      controlsByView[i].setAttribute('aria-pressed', String(i === index))
+    })
+    selectedZone = destination = null
     details.textContent = ''
   }
-  const zonesTab = button(tabs, 'Zones', () => switchTab(false))
-  const lairsTab = button(tabs, 'Repaires', () => switchTab(true))
-  switchTab(false)
+  switchTab(atRelay ? 2 : 0)
+  const depart = button(travelPanel, 'Voyager', () => travel(destination), false)
+  depart.className = 'depart'
+  const stops = relays.map((stop, i) => {
+    const line = button(travelPanel, '', () => {
+      destination = i
+      focus(stop, 155)
+    })
+    element(line, 'b', places[stop.place].name)
+    return element(line, 'small')
+  })
   const lairs = [
     { ...raid, label: raid.name.split(',')[0], lair: raid.arena, mega: true },
     {
@@ -74,25 +98,20 @@ export function atlas(parent, me, party, all, target) {
     b.className = point.mega ? 'mapMega' : 'mapMini'
   }
   const zoneLines = zones.map((ring, i) => {
-    const radius = (ring.from + (zones[i + 1]?.from ?? limit)) * 0.5
     const line = button(zonesPanel, '', () => {
-      const a = Math.hypot(me().x, me().z) > 32 ? Math.atan2(me().z, me().x) : 0.79
-      const r = Math.max(50, radius)
-      selectedZone = { x: r * Math.cos(a), z: r * Math.sin(a), ring }
-      focus(selectedZone, 126)
+      const [x, z] = ring.center
+      selectedZone = { x, z, ring }
+      focus(selectedZone, i === 0 ? 270 : 465)
       details.textContent = ring.fauna.map((id) => monsters[id].name).join(' · ')
     })
     line.className = 'zoneLine'
     line.style.setProperty('--color', ring.color)
-    line.title =
-      'À partir de ' +
-      ring.from +
-      ' m de Fort-Givre · ' +
-      ring.fauna.map((id) => monsters[id].name).join(' · ')
+    line.title = ring.fauna.map((id) => monsters[id].name).join(' · ')
     return line
   })
   const key = element(legend, 'div', '', 'atlasKey')
   for (const [glyph, name, color] of [
+    ['✦', 'Relais', '#79ffff'],
     ['◆', 'Hall', '#e6bdff'],
     ['⌂', 'Maisons', '#ffb4eb'],
     ['☠', 'Méga-boss', '#ff997c'],
@@ -105,7 +124,7 @@ export function atlas(parent, me, party, all, target) {
     element(entry, 'b', glyph).style.color = color
     entry.append(name)
   }
-  element(legend, 'small', 'Glissez la carte pour explorer. Molette pour zoomer.')
+  element(legend, 'small', 'Cliquez pour poser un repère. Glissez pour explorer. Molette pour zoomer.')
   for (const [i, ally] of party().entries())
     button(legend, i + 1 + ' · ' + ally.name, () => focus(party().find((a) => a.id === ally.id) || me(), 120))
   canvas.onpointerdown = (e) => {
@@ -122,6 +141,18 @@ export function atlas(parent, me, party, all, target) {
       },
       span,
     )
+  }
+  canvas.onpointerup = (e) => {
+    if (!drag || me().instance || Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) return
+    const box = canvas.getBoundingClientRect()
+    const ratio = span / Math.min(canvas.clientWidth, canvas.clientHeight)
+    const x = center.x + (e.clientX - box.left - box.width / 2) * ratio
+    const z = center.z + (e.clientY - box.top - box.height / 2) * ratio
+    if (Math.max(Math.abs(x), Math.abs(z)) > limit) return
+    const d = (p) => Math.hypot(x - p.x, z - p.z) / ratio
+    const closest = [...relays, ...lairs, ...places].filter((p) => d(p) < 12).sort((a, b) => d(a) - d(b))[0]
+    mark(waypoint && d(waypoint) < 10 ? null : (closest ?? { x, z }))
+    draw()
   }
   canvas.onlostpointercapture = () => (drag = null)
   canvas.onwheel = (e) => {
@@ -140,6 +171,33 @@ export function atlas(parent, me, party, all, target) {
       scale = Math.min(w, h) / span
     const X = (x) => w / 2 + (x - center.x) * scale,
       Z = (z) => h / 2 + (z - center.z) * scale
+    const pinLabel = waypoint
+      ? 'Effacer le repère · ' + Math.round(Math.hypot(p.x - waypoint.x, p.z - waypoint.z)) + ' m'
+      : 'Marquer le centre'
+    if (pinControl.textContent !== pinLabel) pinControl.textContent = pinLabel
+    if (mode === 2) {
+      const from = nearRelay(p)
+      const known = discovered()
+      for (const [i, node] of stops.entries()) {
+        const hint = from === i ? 'Vous êtes ici' : known.includes(i) ? 'Découvert' : 'À découvrir'
+        if (node.textContent !== hint) node.textContent = hint
+      }
+      depart.disabled =
+        destination == null || from < 0 || destination === from || !known.includes(destination)
+      const label =
+        from < 0
+          ? 'Rejoignez un relais'
+          : destination == null
+            ? 'Choisir une destination'
+            : from === destination
+              ? 'Déjà sur place'
+              : depart.disabled
+                ? 'À découvrir sur place'
+                : 'Voyager · ' + places[relays[destination].place].name
+      const caption = !depart.disabled && p.travelDelay ? 'Voyage dans ' + p.travelDelay + ' s' : label
+      if (p.travelDelay) depart.disabled = true
+      if (depart.textContent !== caption) depart.textContent = caption
+    }
     const here = p.dungeon
       ? { name: raid.dungeon.arena, level: raid.dungeon.level }
       : Math.hypot(p.x - raid.x, p.z - raid.z) <= raid.radius
@@ -178,26 +236,21 @@ export function atlas(parent, me, party, all, target) {
       ctx.fillStyle = color
       ctx.fillText(label, X(x), Z(z))
     }
-    ctx.lineWidth = 1
-    for (let i = zones.length - 1; i >= 0; i--) {
-      dot(0, 0, (zones[i + 1]?.from ?? 2 * limit) * scale, zones[i].color)
-      ctx.strokeStyle = '#fff4c488'
-      ctx.stroke()
-    }
-    ctx.fillStyle = '#051a32a0'
-    ctx.fillRect(0, 0, w, h)
+    ctx.save()
+    ctx.translate(X(0), Z(0))
+    ctx.scale(scale, scale)
+    terrain(ctx)
+    ctx.restore()
     ctx.fillStyle = '#347baf'
     ctx.beginPath()
     ctx.ellipse(X(119), Z(-31), 42 * scale, 28 * scale, 0, 0, Math.PI * 2)
     ctx.fill()
     for (let z = -38; z < 90; z++) ctx.fillRect(X(river(z) - 5), Z(z), 10 * scale, scale + 1)
-    ctx.fillStyle = '#d9b37c'
-    ctx.fillRect(X(-limit), Z(-1), 2 * limit * scale, Math.max(1, 2 * scale))
-    ctx.fillRect(X(-1), Z(-limit), Math.max(1, 2 * scale), 2 * limit * scale)
-    trees.forEach(([x, z, r], i) => {
-      if (X(x) < 0 || X(x) > w || Z(z) < 0 || Z(z) > h || all.get('f' + i)?.hp === 0) return
-      dot(x, z, Math.max(0.9, r * 0.16 * scale), '#6abaa476')
-    })
+    if (span < 375)
+      trees.forEach(([x, z, r], i) => {
+        if (X(x) < 0 || X(x) > w || Z(z) < 0 || Z(z) > h || all.get('f' + i)?.hp === 0) return
+        dot(x, z, Math.max(0.9, r * 0.16 * scale), '#6abaa476')
+      })
     ctx.strokeStyle = '#91c4ff'
     ctx.lineWidth = 1.5
     ctx.strokeRect(X(-cityRadius), Z(-cityRadius), 2 * cityRadius * scale, 2 * cityRadius * scale)
@@ -227,12 +280,12 @@ export function atlas(parent, me, party, all, target) {
           text(npc.name.startsWith('Le ') ? npc.name : npc.name.split(' ')[0], npc.x, npc.z, '#ffecbe', 11)
       for (const e of all.values()) if (e.kind === 'mob' && e.hp && !e.boss) dot(e.x, e.z, 3, '#ff746d')
     }
-    if (selectedZone && span < 200) {
+    if (selectedZone && span < 500 && span >= 250 && selectedZone.ring.level !== 10) {
       const { x, z, ring } = selectedZone
-      text(ring.name + ' · Niv. ' + ring.level, x, z - 8 / scale)
-      text(ring.fauna.map((id) => monsters[id].name).join(' · '), x, z + 10 / scale, '#c7eeff', 11)
+      text(ring.name + ' · Niv. ' + ring.level, x, z + 25 / scale)
+      text(ring.fauna.map((id) => monsters[id].name).join(' · '), x, z + 39 / scale, '#c7eeff', 11)
     }
-    if (!p.dungeon || span >= 250) {
+    if ((!p.dungeon || span >= 250) && (span < 500 || mode === 1)) {
       for (const point of lairs) {
         const color = point.mega ? '#ff9878' : '#ffce67'
         const radius = point.mega && point.x === raid.x ? raid.radius : 7
@@ -246,15 +299,28 @@ export function atlas(parent, me, party, all, target) {
         }
       }
     }
-    if (span >= 500 && h > 330) {
+    if (span >= 500 && mode === 0) {
       for (const [i, ring] of zones.entries()) {
-        if (i < 1) continue
-        const r = (ring.from + (zones[i + 1]?.from ?? limit)) * 0.5
-        const a = i % 2 ? 0.81 : 2.24
-        dot(r * Math.cos(a), r * Math.sin(a), 8, '#0b1c2f')
-        text(String(ring.level), r * Math.cos(a), r * Math.sin(a) + 4 / scale, ring.color, 11)
+        const [x, z] = ring.center
+        const title = i === 0 ? 'Fort-Givre' : i === 9 ? 'Soléclat' : ring.name
+        const dy = i === 0 ? 10 : i === 9 ? -25 : 0
+        if (h > 350 || span < 1000) text(title, x, z + (dy + 4) / scale, '#fff2cd', i === 9 ? 15 : 11)
+        else {
+          dot(x, z, 8, '#0b1c2f')
+          text(ring.level, x, z + 4 / scale, '#fff2cd', 11)
+          continue
+        }
+        text('Niv. ' + ring.level, x, z + (dy + 18) / scale, '#c6ebff', 10)
       }
     }
+    if (!p.instance && (mode === 2 || span < 500))
+      for (const [i, r] of relays.entries()) {
+        const color = discovered().includes(i) ? '#79ffff' : '#eec577'
+        text('✦', r.x, r.z + 5 / scale, color, 19)
+        if (mode === 2 && span >= 500)
+          text(places[r.place].short ?? places[r.place].name, r.x, r.z + 19 / scale, color, 11)
+      }
+    if (span < 500) text('Soléclat', capital.x, capital.z + 45, '#ffe9ae', 14)
     if (p.dungeon && span < 250) {
       dot(raid.x, raid.z, raid.radius * scale, '#6291aa')
       dot(raid.x, raid.z, (raid.radius - 1) * scale, '#162439')
@@ -264,10 +330,11 @@ export function atlas(parent, me, party, all, target) {
     }
     if (p.dungeon && span < 250) text('☠ Poulpocalypse', raid.x, raid.z, '#c7a6ff')
     if (span >= 125 && span < 500)
-      for (const loc of places) text(loc.short ?? loc.name, loc.x, loc.z - 11 / scale, '#f8edd5', 12)
-    text('⌂', social.house.door.x, social.house.door.z, '#ffb4eb', 21)
+      for (const loc of places)
+        if (loc.kind !== 'city') text(loc.short ?? loc.name, loc.x, loc.z - 11 / scale, '#f8edd5', 12)
+    if (span < 250) text('⌂', social.house.door.x, social.house.door.z, '#ffb4eb', 21)
     if (span < 95) text('Maisons de guilde', social.house.x, social.house.z + 3, '#ffcfef', 12)
-    text('◆', hall.x, hall.z, '#e6bdff', 20)
+    if (span < 250) text('◆', hall.x, hall.z, '#e6bdff', 20)
     if (span < 100) text('Hall', hall.x, hall.z + 12 / scale, '#f2d2ff', 12)
     const pins = [p, hall, { x: p.x + 24 / scale, z: p.z }]
     const labels = span < 250 ? npcs : []
@@ -300,14 +367,25 @@ export function atlas(parent, me, party, all, target) {
       text(i + 1, x, z + 5 / scale, '#62f2ff', 14)
     })
     const pet = [...all.values()].find((e) => e.kind === 'pet' && e.owner === p.id && e.hp)
-    if (pet) {
+    if (pet && span < 500) {
       dot(pet.x, pet.z, 5, '#3a1840')
       dot(pet.x, pet.z, 3, '#ff9ad5')
       if (span < 250) text(pet.name, pet.x, pet.z + 12 / scale, '#ffd0ee', 12)
     }
+    if (waypoint && !p.instance) {
+      ctx.beginPath()
+      ctx.moveTo(X(p.x), Z(p.z))
+      ctx.lineTo(X(waypoint.x), Z(waypoint.z))
+      ctx.setLineDash([4, 5])
+      ctx.strokeStyle = '#ffec87'
+      ctx.lineWidth = 1.6
+      ctx.stroke()
+      ctx.setLineDash([])
+      text('⚑', waypoint.x, waypoint.z, '#ffec87', 23)
+    }
     dot(p.x, p.z, 7, '#102038')
     dot(p.x, p.z, 4, '#fff7c0')
-    text('Vous', p.x + 22 / scale, p.z + 5 / scale)
+    if (span < 500) text('Vous', p.x + 22 / scale, p.z + 5 / scale)
     ctx.restore()
     text('↑ N', center.x + (w / 2 - 24) / scale, center.z - (h / 2 - 21) / scale)
   }

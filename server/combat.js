@@ -82,7 +82,7 @@ export function hit(sim, source, target, base, skill = -1) {
       if (source.wantedUntil <= sim.time)
         sim.clients
           .get(source.id)
-          ?.send({ op: 'log', text: 'Agression à Fort-Givre ! La garde vous poursuit.', channel: 'Garde' })
+          ?.send({ op: 'log', text: 'Agression en ville ! La garde vous poursuit.', channel: 'Garde' })
       source.wantedUntil = sim.time + defense.wantedSeconds
     }
   } else if (source.kind === target.kind) return

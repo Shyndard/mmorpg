@@ -1,8 +1,10 @@
 # Feuille de route
 
-## Inclus dans le prototype
+## Fonctionnalités disponibles
 
-Le serveur unique, le village, les quatre territoires alentour, les douze combinaisons de race et de classe, dont le prêtre, les animations, le chat, les combats partagés, les dix niveaux, les arbres de talents, les mini-boss, le méga-boss, les quatre métiers, l’équipement, les familiers, les quêtes, l’hôtel des ventes, les groupes, les guildes, la maison de guilde, la nage, la carte des zones, l’authentification Authentik facultative et le maître du jeu ouvert à chaque héros pour le moment, y compris le passage de tous les héros au niveau maximum, constituent la boucle de jeu. Le monde est commun à toutes les connexions. Il n’existe aucun client solo. Chaque joueur et chaque guilde sont sauvegardés dans `save/` et rechargés à la connexion. Les personnages déjà créés apparaissent à l’écran d’entrée, et un compte peut en garder plusieurs, chacun indépendant y compris pour la guilde. L’image Docker peut être publiée sur GHCR et déployée sur CapRover derrière un proxy HTTPS.
+Les dix territoires relient le village de Fort-Givre à la capitale Soléclat et au château du Zénith. Chaque héros peut découvrir dix relais et suivre un repère sur la mini-carte.
+
+Le serveur unique, les douze combinaisons de race et de classe, dont le prêtre, les animations, le chat, les combats partagés, les dix niveaux, les arbres de talents, les mini-boss, les deux méga-boss, les quatre métiers, l’équipement, les familiers, les quêtes, l’hôtel des ventes, les groupes, les guildes, la maison de guilde, la nage, la carte des zones, l’authentification Authentik facultative et le maître du jeu ouvert à chaque héros pour le moment, y compris le passage de tous les héros au niveau maximum, constituent la boucle de jeu. Le monde est commun à toutes les connexions. Il n’existe aucun client solo. Chaque joueur et chaque guilde sont sauvegardés dans `save/` et rechargés à la connexion. Les personnages déjà créés apparaissent à l’écran d’entrée, et un compte peut en garder plusieurs, chacun indépendant y compris pour la guilde. L’image Docker peut être publiée sur GHCR et déployée sur CapRover derrière un proxy HTTPS.
 
 ## Prochaines vérifications
 

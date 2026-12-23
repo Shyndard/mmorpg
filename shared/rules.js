@@ -6,10 +6,12 @@ import rewards from '../config/rewards.json' with { type: 'json' }
 import raid from '../config/raid.json' with { type: 'json' }
 import talents from '../config/talents.json' with { type: 'json' }
 import zones from '../config/zones.json' with { type: 'json' }
+import { dangerTier } from './geography.js'
 import { tradeRank } from './professions.js'
 
 export const maxLevel = experience.thresholds.length + 1
-export const dangerTier = (x, z) => zones.findLastIndex((zone) => Math.hypot(x, z) >= zone.from)
+export { dangerTier }
+
 export const dangerGap = rewards.dangerGap
 export const zoneGap = (level, x, z) => zones[dangerTier(x, z)].level - level
 export const tooDangerous = (level, x, z) => zoneGap(level, x, z) >= dangerGap

@@ -1,7 +1,7 @@
 import { itemImage } from './item-art.js'
 import { icon, icons } from './icons.js'
 import game from '../config/game.json' with { type: 'json' }
-import zones from '../config/zones.json' with { type: 'json' }
+import { terrain, waypoint, mark } from './cartography.js'
 import bosses from '../config/bosses.json' with { type: 'json' }
 import raid from '../config/raid.json' with { type: 'json' }
 import social from '../config/social.json' with { type: 'json' }
@@ -246,19 +246,7 @@ export function map(p, entities, angle, hour, allies) {
   ctx.translate(160, 160)
   ctx.scale(3.35, 3.35)
   ctx.translate(-p.x, -p.z)
-  for (let i = zones.length - 1; i >= 0; i--) {
-    const radius = zones[i + 1]?.from ?? 800
-    dot(0, 0, radius, zones[i].color)
-    ctx.strokeStyle = '#e3f2ff'
-    ctx.lineWidth = 0.56
-    ctx.stroke()
-  }
-  ctx.fillStyle = '#bac8d988'
-  ctx.fillRect(p.x - 50, p.z - 50, 100, 100)
-  ctx.fillStyle = '#b59577'
-  ctx.fillRect(-500, -2, 1000, 4)
-  ctx.fillRect(-2, -500, 4, 1000)
-
+  terrain(ctx)
   dot(0, 0, 6, '#ac9984')
   dot(0, 0, 2.4, '#2b7286')
   ctx.fillStyle = '#42768f'
@@ -339,6 +327,30 @@ export function map(p, entities, angle, hour, allies) {
     }
   ctx.restore()
   const pins = []
+  if (waypoint && !p.instance) {
+    const dx = waypoint.x - p.x,
+      dz = waypoint.z - p.z,
+      dist = Math.hypot(dx, dz)
+    if (dist < 5) mark(null)
+    else {
+      const k = Math.min(3.35, 128 / dist)
+      const x = 160 + dx * k,
+        z = 160 + dz * k
+      pins.push({ x, z })
+      dot(x, z, 17, '#19263e')
+      ctx.textAlign = 'center'
+      ctx.font = 'bold 24px Lato'
+      ctx.fillStyle = '#ffeb84'
+      ctx.fillText('⚑', x, z + 8)
+      const r = 96 / dist
+      ctx.font = 'bold 19px Lato'
+      ctx.lineWidth = 4
+      ctx.strokeStyle = '#16253a'
+      const label = Math.round(dist) + ' m'
+      ctx.strokeText(label, 160 + dx * r, 167 + dz * r)
+      ctx.fillText(label, 160 + dx * r, 167 + dz * r)
+    }
+  }
   for (const [i, a] of allies.entries()) {
     const dx = a.x - p.x,
       dz = a.z - p.z,
@@ -476,7 +488,9 @@ export function menu(mode, app) {
         [
           'G · Groupe  /  U · Guilde  /  C · Carte du monde',
           'Maison · E au portail, près d’un coffre, de l’escalier ou de la porte.',
-          'Zones · Un bandeau prévient si le secteur a 5 niveaux de plus que vous.',
+          'Carte · Cliquez pour placer un repère. Suivez le drapeau sur la mini-carte.',
+          'Voyage · Approchez un cristal pour le découvrir. E pour rejoindre un relais connu.',
+          'Zones · Un bandeau prévient si le secteur dépasse votre niveau de plus de cinq niveaux.',
           'Entrée · Chat  /  /p · Groupe  /  /g · Guilde',
         ],
       ],

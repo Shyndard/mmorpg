@@ -13,6 +13,7 @@ import { monsters, setLevel } from './data.js'
 
 export function newProfile() {
   return {
+    relays: [0],
     fishing: { total: 0, records: {}, useBait: false, last: null },
     gold: economy.startingGold,
     bag: { ...economy.startingBag },

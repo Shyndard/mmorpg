@@ -1,3 +1,4 @@
+import world from '../config/world.json' with { type: 'json' }
 import social from '../config/social.json' with { type: 'json' }
 import rewards from '../config/rewards.json' with { type: 'json' }
 import { recordCatch } from './fishing.js'
@@ -8,13 +9,14 @@ import quests from '../config/quests.json' with { type: 'json' }
 import { activeQuest, canLearn, rank } from '../shared/rules.js'
 import { knownTrade, canLearnTrade, unlockedGather, unlockedRecipe } from '../shared/professions.js'
 import { items, rarity } from '../shared/items.js'
-import { living } from './data.js'
-import { canInteract, cityTree, swimming } from '../shared/world.js'
+import { living, travelDelay } from './data.js'
+import { canInteract, cityTree, swimming, places, height, blocked } from '../shared/world.js'
 import { addItem, grantXp, progress, notify } from './progression.js'
 import { beginCut } from './woodcutting.js'
 import { trade } from './market.js'
 import { equip, unequip } from './gear.js'
-import { familiarAction } from './familiars.js'
+import { nearRelay, relays } from '../shared/geography.js'
+import { movePetToInstance, familiarAction } from './familiars.js'
 
 const { shops, recipes, fields } = economy
 function practice(sim, p, key, amount = 1) {
@@ -82,7 +84,32 @@ export function action(sim, p, msg) {
     { bag, learned } = profile
   const spec = typeof item === 'string' && Object.hasOwn(items, item) && items[item]
   const error = (text) => sim.error(p, text)
-  if (action === 'bait') {
+  if (action === 'travel') {
+    const from = nearRelay(p)
+    if (
+      from < 0 ||
+      !Number.isInteger(index) ||
+      !relays[index] ||
+      !profile.relays.includes(index) ||
+      index === from
+    )
+      return error('Rejoignez un relais et choisissez une destination découverte.')
+    if (p.noclip || travelDelay(p, sim.time) || p.cast || p.auto || p.charge || p.cut || p.vy)
+      return error('Patientez hors combat avant de voyager.')
+    const { x, z, place } = relays[index]
+    if (blocked(x + 2, z)) return error('Ce relais est inaccessible.')
+    Object.assign(p, {
+      x: x + 2,
+      z,
+      y: height(x + 2, z),
+      yaw: Math.PI,
+      input: null,
+      jump: false,
+      travelAt: sim.time + world.travelCooldown,
+    })
+    movePetToInstance(sim, p)
+    notify(sim, p, 'Arrivée · ' + places[place].name, 'Voyage')
+  } else if (action === 'bait') {
     if (typeof msg.on !== 'boolean') return
     profile.fishing.useBait = msg.on
   } else if (action === 'scale') {
@@ -162,7 +189,8 @@ export function action(sim, p, msg) {
         if (recipe.trade === 'farm') contribute(sim, p.guild, 'cook')
       }
     } else if (action === 'sell' || action === 'buy') {
-      if (!spec || spec.npc !== target) return error('Adressez-vous au spécialiste.')
+      if (!spec || spec.npc !== (shops[target]?.branch ?? target))
+        return error('Adressez-vous au spécialiste.')
       if (action === 'sell') {
         if (!bag[item]) return error('Objet absent du sac.')
         addItem(profile, item, -1)
@@ -179,7 +207,7 @@ export function action(sim, p, msg) {
         addItem(profile, item, 1)
       }
       notify(sim, p, (action === 'sell' ? 'Vente · ' : 'Achat · ') + spec.name, 'Commerce')
-    } else if (target === 'n2') {
+    } else if ((shops[target]?.branch ?? target) === 'n2') {
       if (action !== 'reset') return trade(sim, p, msg)
       if (p.cast || p.charge || p.recovery || p.sprint) return error('Attendez la fin du combat.')
       profile.learned = []

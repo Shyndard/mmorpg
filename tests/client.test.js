@@ -11,8 +11,31 @@ import { model, animate } from '../client/models.js'
 import cutting from '../config/woodcutting.json' with { type: 'json' }
 import { resource, updateResource } from '../client/world/resources.js'
 import { cameraBlocked, houses } from '../shared/world.js'
+import { structures } from '../shared/geography.js'
+import { Batch } from '../client/world/geometry.js'
+import { castlePiece } from '../client/world/provinces.js'
 import { buildWorld } from '../client/world.js'
 import { clampProfile, presets } from '../client/graphics.js'
+
+test('City and castle merlons stay within the footprint of each wall', () => {
+  const walls = structures.filter((piece) => piece.type === 'wall')
+  assert(walls.some(({ w, d }) => w > d) && walls.some(({ w, d }) => d > w))
+  for (const wall of walls) {
+    const batch = new Batch()
+    castlePiece(batch, wall)
+    const geometry = batch.geometry()
+    const vertices = geometry.getAttribute('position')
+    let topVertices = 0
+    for (let i = 0; i < vertices.count; i++) {
+      if (vertices.getY(i) <= wall.h) continue
+      topVertices++
+      assert(Math.abs(vertices.getX(i)) <= wall.w + 1e-5, 'Merlon overhang on X')
+      assert(Math.abs(vertices.getZ(i)) <= wall.d + 1e-5, 'Merlon overhang on Z')
+    }
+    assert(topVertices > 0)
+    geometry.dispose()
+  }
+})
 
 test('All hero and monster rigs have independent joints and finite transforms', () => {
   const heroes = Array.from({ length: 12 }, (_, i) => ({

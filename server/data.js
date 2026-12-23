@@ -16,6 +16,9 @@ export const distance = (a, b) =>
 export const face = (a, b) => {
   a.yaw = Math.atan2(b.x - a.x, b.z - a.z)
 }
+export function travelDelay(p, time) {
+  return Math.ceil(Math.max(0, p.recovery, p.wantedUntil - time, (p.travelAt ?? 0) - time))
+}
 export const living = (e) => e && e.hp > 0
 export { clearLine } from '../shared/world.js'
 export function place(x, z, aquatic = false) {

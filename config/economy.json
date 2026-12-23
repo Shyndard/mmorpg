@@ -53,6 +53,9 @@
   },
   "shops": {
     "n4": { "name": "Hall des aventuriers", "location": "au sud-ouest de la place", "stock": [] },
+    "n7":{"name":"Bourse royale","branch":"n2","greeting":"Les lots de Fort-Givre arrivent par la route des cols.","location":"sur la place de Soléclat","stock":["crystal","pearl"]},
+    "n8":{"name":"Arsenal royal","branch":"n6","greeting":"Les sentinelles protègent le trône. À vous de protéger les routes !","location":"face à la Bourse royale","stock":["copper","ironore","copperbar","ironsword","ironaxe","oakwand","oakstaff","irondagger","ironmace"]},
+    "n9":{"name":"Pâtisserie du Soleil","branch":"n0","greeting":"Un peu de pain pour la route ?","location":"dans la rue du Midi","stock":["bread","tea","grill"]},
     "n0": {
       "name": "Auberge",
       "greeting": "Un pain bien chaud et on oublie le blizzard. Tu me donnes un coup de main ?",

@@ -2,6 +2,8 @@
 
 Les héros, habits, armes, monstres, maisons, végétaux, symboles, particules, paysages et animations ont été créés pour Frostvale en géométrie procédurale, SVG, CSS et shaders. Le projet contient leurs sources modifiables. Aucun modèle, son ou personnage extrait d’un autre jeu n’est inclus.
 
+La capitale de Soléclat, le château du Zénith, les monuments des huit autres régions et les cristaux de voyage sont des géométries originales de `client/world/provinces.js`. La roue du moulin tourne autour de son axe. Les reliefs, pictogrammes de paysage, contours et chemins de la carte sont calculés localement par `client/cartography.js` à partir des données du monde. Aucun téléchargement supplémentaire.
+
 | Ressource              | Provenance                                                                                       | Licence                                |
 | ---------------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------- |
 | Cinzel Bold latin      | [Cinzel Project Authors](https://github.com/NDISCOVER/Cinzel), paquet @fontsource/cinzel 5.3.1   | SIL OFL 1.1, assets/cinzel-LICENSE.txt |

@@ -17,7 +17,8 @@ import { recordCatch } from '../server/fishing.js'
 import familiarRules from '../config/familiars.json' with { type: 'json' }
 import { stepPet } from '../server/familiars.js'
 import { rewardKill, rollFamiliar } from '../server/progression.js'
-import { characterSummary, listCharacters, readSave } from '../server/save.js'
+import { relays, roads, capital, regions } from '../shared/geography.js'
+import { applySave, snapshot, characterSummary, listCharacters, readSave } from '../server/save.js'
 import { Simulation } from '../server/sim.js'
 import { canWear, gearBonus, equipment } from '../shared/equipment.js'
 import { items, rarity } from '../shared/items.js'
@@ -570,22 +571,21 @@ test('Every forest instance has a reachable tool position and a synchronized stu
 
 test('Only zones more than five levels above the hero are marked too dangerous', () => {
   assert.equal(zones.at(-1).level, maxLevel)
-  assert.equal(tooDangerous(1, 0, zones[5].from), false)
-  assert.equal(tooDangerous(1, 0, zones[6].from), true)
+  for (const z of zones) {
+    assert.equal(zoneGap(1, ...z.center), z.level - 1)
+    assert.equal(tooDangerous(1, ...z.center), z.level - 1 > 5)
+    assert.equal(tooDangerous(z.level, ...z.center), false)
+  }
   assert.equal(tooDangerous(1, 0, 0), false)
-  assert.equal(zoneGap(1, 0, -zones.at(-1).from), zones.at(-1).level - 1)
-  assert.equal(tooDangerous(1, 0, -zones.at(-1).from), zones.at(-1).level - 1 > 5)
-  assert.equal(tooDangerous(0, 0, -zones.at(-1).from), true)
-  assert.equal(tooDangerous(zones.at(-1).level, 0, -zones.at(-1).from), false)
-  assert.equal(tooDangerous(1, 0, -zones[1].from), false)
+  assert.notEqual(dangerTier(300, 0), dangerTier(-300, 0))
 })
 
-test('Danger bands scale the same species at spawn, not when lured across a boundary', () => {
+test('Regional stats stay tied to the spawn when lured across a boundary', () => {
   const sim = new Simulation()
-  const mobs = zones.map((r) => sim.spawn(0, 0, r.from + 8))
+  const mobs = zones.map((r) => sim.spawn(0, ...r.center))
   for (const [i, m] of mobs.entries()) {
     assert.equal(m.level, zones[i].level)
-    assert.equal(dangerTier(0, -zones[i].from), i)
+    assert.equal(dangerTier(...zones[i].center), i)
     if (i > 0) {
       assert(m.maxHp > mobs[i - 1].maxHp && m.damage > mobs[i - 1].damage)
       assert(killXp(1, m) > killXp(1, mobs[i - 1]))
@@ -795,7 +795,7 @@ test('Game masters edit a hero and a guild from the live roster', () => {
     race: 1,
     color: '#306ad0',
     bag: { bread: 3, log: 2 },
-    quests: [2, 0, 0, 0, 0, 0, 0],
+    quests: guest.p.profile.quests.map((_, i) => (i === 0 ? 2 : 0)),
     skills: { lumber: [0, 2], farm: [0], fish: [0], mine: [0] },
     petName: 'Flocon',
     fishing: { total: 4, useBait: true, records: { frost: { count: 2, best: 30, trophies: 1 } } },
@@ -1890,10 +1890,8 @@ test('Every outdoor zone contains both its species across the map, with no ordin
       local.every((m) => m.level === z.level && z.fauna.includes(m.type)),
       z.name,
     )
-    assert.equal(
-      new Set(local.filter((m) => m.x && m.z).map((m) => [Math.sign(m.x), Math.sign(m.z)].join(','))).size,
-      4,
-    )
+    assert(local.every((m) => dangerTier(m.origin.x, m.origin.z) === i))
+    assert(new Set(local.map((m) => Math.floor(m.x / 60) + ',' + Math.floor(m.z / 60))).size >= 6)
   }
   assert(wild.every((m) => Math.hypot(m.x - raid.x, m.z - raid.z) > raid.radius))
 })
@@ -1918,4 +1916,71 @@ test('High-level sentinels telegraph their projectiles and check range again on 
     advance(sim, monsters[type].projectile + 0.1)
     assert.equal(a.p.hp === a.p.maxHp, escape)
   }
+})
+
+test('Contiguous provinces share borders and every road and relay landing is walkable', () => {
+  for (let z = -959; z < 960; z += 19)
+    for (let x = -959; x < 960; x += 19) {
+      const hits = regions.flatMap((points, tier) => {
+        let inside = false
+        for (let i = 0; i < points.length; i++) {
+          const [u, v] = points[i],
+            [a, b] = points[(i + 1) % points.length]
+          if (v > z !== b > z && x < u + ((a - u) * (z - v)) / (b - v)) inside = !inside
+        }
+        return inside ? [tier] : []
+      })
+      assert.deepEqual(hits, [dangerTier(x, z)], x + ', ' + z)
+    }
+  for (const [i, { x, z }] of relays.entries()) {
+    assert.equal(dangerTier(x, z), i)
+    assert(!blocked(x + 2, z))
+  }
+  for (const path of roads)
+    for (let i = 1; i < path.length; i++) {
+      const [x, z] = path[i - 1],
+        [u, v] = path[i]
+      const count = Math.ceil(Math.hypot(u - x, v - z) * 2)
+      for (let n = 0; n <= count; n++) {
+        const a = x + ((u - x) * n) / count,
+          b = z + ((v - z) * n) / count
+        assert(!blocked(a, b), a + ', ' + b)
+      }
+    }
+  for (let z = capital.z + 100; z > capital.z - 49; z--) assert(!blocked(capital.x, z))
+})
+
+test('Relays require discovery and proximity, survive saving and preserve old quest progress', () => {
+  const sim = new Simulation()
+  const a = join(sim)
+  const travel = (index) => a.action('travel', { index })
+  a.move({ x: relays[0].x + 2, z: relays[0].z })
+  travel(9)
+  assert.equal(a.p.z, 24)
+  a.move({ x: relays[9].x + 2, z: relays[9].z })
+  sim.tick()
+  assert.deepEqual(a.p.profile.relays, [0, 9])
+  const data = snapshot(a.p)
+  data.profile.quests = [-1, 2, 1, 0, 0, 0, 0]
+  applySave(a.p, data)
+  assert.deepEqual(a.p.profile.quests, [-1, 2, 1, 0, 0, 0, 0, 0, 0])
+  assert.deepEqual(a.p.profile.relays, [0, 9])
+  a.p.wantedUntil = sim.time + 1
+  travel(0)
+  assert.equal(a.p.z, -732)
+  a.p.wantedUntil = 0
+  travel(0)
+  assert.equal(a.p.z, 24)
+  travel(9)
+  assert.equal(a.p.z, 24)
+  advance(sim, 2.1)
+  a.move({ x: 0, z: 10 })
+  travel(9)
+  assert.equal(a.p.z, 10)
+  a.move({ x: relays[0].x + 2, z: relays[0].z })
+  travel(9)
+  assert.equal(a.p.z, -732)
+  a.visit('n7')
+  a.action('list', { item: 'bread', target: 'n7', quantity: 1, price: 20 })
+  assert.equal(sim.lots.size, 1)
 })

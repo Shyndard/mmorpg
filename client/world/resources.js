@@ -1,3 +1,5 @@
+import zones from '../../config/zones.json' with { type: 'json' }
+import { dangerTier } from '../../shared/geography.js'
 import { shoal } from './fishing.js'
 import * as T from 'three'
 import { Batch, beam, gold, wood } from './geometry.js'
@@ -6,6 +8,11 @@ import { random, trees } from '../../shared/world.js'
 import cutting from '../../config/woodcutting.json' with { type: 'json' }
 import bosses from '../../config/bosses.json' with { type: 'json' }
 const material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
+const localMaterials = zones.map((z) => {
+  const m = material.clone()
+  m.color.set(z.tint)
+  return m
+})
 const faded = material.clone()
 faded.transparent = true
 faded.opacity = 0.09
@@ -87,7 +94,8 @@ export function resource(item, fir) {
   const model = templates.get(item).clone()
   if (fir !== undefined) {
     const trunk = model.getObjectByName('trunk')
-    const size = trees[fir][2]
+    const [x, z, size] = trees[fir]
+    trunk.userData.tier = dangerTier(x, z)
     trunk.children[0].scale.setScalar(size)
     model.getObjectByName('base').scale.set(size / 7, 1, size / 7)
   }
@@ -151,7 +159,7 @@ export function updateResource(e, dt, camera, focus) {
   }
   if (e.fir !== undefined) {
     e.faded = !!(e.hp && camera && behindTree(e, camera, focus))
-    trunk.children[0].material = e.faded ? faded : material
+    trunk.children[0].material = e.faded ? faded : localMaterials[trunk.userData.tier]
   }
   if (e.hp) {
     trunk.visible = true

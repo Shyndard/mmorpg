@@ -4,6 +4,7 @@ import raid from '../config/raid.json' with { type: 'json' }
 import social from '../config/social.json' with { type: 'json' }
 import { items } from '../shared/items.js'
 import { canWear, emptyGear } from '../shared/equipment.js'
+import { relays } from '../shared/geography.js'
 import { blocked, height, limit } from '../shared/world.js'
 import { maxLevel } from '../shared/rules.js'
 import { classes, races, experience, applyStats, setLevel, resetPlayer } from './data.js'
@@ -59,13 +60,15 @@ function restoreGear(saved, job, bag) {
 function restoreProfile(saved, job) {
   const profile = newProfile()
   if (!saved || typeof saved !== 'object') return profile
+  if (Array.isArray(saved.relays))
+    profile.relays = relays.flatMap((_, i) => (!i || saved.relays.includes(i) ? [i] : []))
   profile.gold = Number.isSafeInteger(saved.gold) && saved.gold >= 0 ? saved.gold : profile.gold
   profile.bag = restoreBag(saved.bag)
   profile.learned = Array.isArray(saved.learned)
     ? saved.learned.filter((id) => Number.isInteger(id) && id >= 0)
     : profile.learned
-  if (Array.isArray(saved.quests) && saved.quests.length === profile.quests.length)
-    profile.quests = saved.quests.map((n) => (Number.isInteger(n) ? n : 0))
+  if (Array.isArray(saved.quests))
+    profile.quests = profile.quests.map((n, i) => (Number.isInteger(saved.quests[i]) ? saved.quests[i] : n))
   if (saved.trades && typeof saved.trades === 'object')
     for (const key of Object.keys(profile.trades))
       if (Number.isSafeInteger(saved.trades[key]) && saved.trades[key] >= 0)

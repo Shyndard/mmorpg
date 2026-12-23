@@ -305,7 +305,10 @@ test('Saved character summary is available before joining', { timeout: 10000 }, 
   const base = 'http://127.0.0.1:' + port
   assert.deepEqual(await (await fetch(base + '/character')).json(), { character: null, characters: [] })
   assert.equal((await fetch(base + '/character?name=')).status, 200)
-  assert.equal((await fetch(base + '/character?name=' + encodeURIComponent('Nom trop long pour un héros'))).status, 400)
+  assert.equal(
+    (await fetch(base + '/character?name=' + encodeURIComponent('Nom trop long pour un héros'))).status,
+    400,
+  )
   assert.equal((await fetch(base + '/save/name-horace.json')).status, 404)
   const hero = await live(t, port, 'Horace')
   const online = await (await fetch(base + '/character?name=Horace')).json()
@@ -438,7 +441,8 @@ test('Guards pursue intruders around walls, give no loot and return to their own
   const sim = new Simulation()
   sim.mobs.clear()
   const a = join(sim)
-  assert.equal(sim.guards.size, 4)
+  assert.equal([...sim.guards.values()].filter((g) => !g.royal).length, 4)
+  assert.equal([...sim.guards.values()].filter((g) => g.royal).length, 6)
   for (const g of sim.guards.values()) assert(!blocked(g.x, g.z))
   const outside = sim.spawn(0, 0, 33)
   outside.wander = 20
@@ -446,13 +450,15 @@ test('Guards pursue intruders around walls, give no loot and return to their own
   assert.equal(outside.hp, outside.maxHp)
   outside.z = 31
   const inside = sim.spawn(0, -10, -8)
+  const royalIntruder = sim.spawn(0, 128, -664)
+  royalIntruder.wander = 20
   inside.wander = 20
   inside.participants.set(a.p.id, sim.time)
   for (let n = 0; n < 10 / dt; n++) {
     sim.tick()
     for (const g of sim.guards.values()) assert(!blocked(g.x, g.z))
   }
-  assert.equal(inside.hp + outside.hp, 0)
+  assert.equal(inside.hp + outside.hp + royalIntruder.hp, 0)
   assert.equal(a.p.xp, 0)
   assert.equal(a.p.profile.bag.fur, undefined)
   for (const g of sim.guards.values()) assert(distance(g, g.home) <= 0.1)

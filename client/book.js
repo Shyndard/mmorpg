@@ -3,6 +3,8 @@ import { wardrobe } from './wardrobe.js'
 import { gearInfo, setsPanel, fishJournal } from './catalog.js'
 import rewards from '../config/rewards.json' with { type: 'json' }
 import { teamPage, partyFrames, chestPage } from './social.js'
+import { mark } from './cartography.js'
+import { nearRelay, relays } from '../shared/geography.js'
 import { atlas } from './atlas.js'
 import { element, button, row, itemRow, symbol } from './ui.js'
 import socialRules from '../config/social.json' with { type: 'json' }
@@ -566,7 +568,9 @@ export function journal(app, send, me, all, portrait, renderer) {
     switcher({ buy: 'Acheter', sell: 'Vendre' })
     const selling = page === 'sell'
     if (selling) {
-      const sale = Object.keys(profile.bag).filter((k) => items[k].npc === merchant)
+      const sale = Object.keys(profile.bag).filter(
+        (k) => items[k].npc === (shops[merchant].branch ?? merchant),
+      )
       if (!sale.length) element(content, 'p', 'Aucun objet de cette spécialité dans votre sac.')
       for (const item of sale) {
         const s = items[item]
@@ -577,7 +581,9 @@ export function journal(app, send, me, all, portrait, renderer) {
       return
     }
     const stockView =
-      merchant === 'n6' ? choose('shop', { mine: 'Ma classe', materials: 'Minerais', all: 'Tout' }) : 'all'
+      (shops[merchant].branch ?? merchant) === 'n6'
+        ? choose('shop', { mine: 'Ma classe', materials: 'Minerais', all: 'Tout' })
+        : 'all'
     for (const item of shops[merchant].stock) {
       if (stockView === 'mine' && !canWear(me().job, item)) continue
       if (stockView === 'materials' && items[item].slot) continue
@@ -707,7 +713,7 @@ export function journal(app, send, me, all, portrait, renderer) {
     $('bookSection').textContent = station
       ? trades[station.trade].name + ' · Atelier'
       : merchant
-        ? shopInfo.name + ' · Fort-Givre'
+        ? shopInfo.name + (shopInfo.branch ? ' · Soléclat' : ' · Fort-Givre')
         : chest
           ? 'Maison de guilde'
           : classes[me().job].name + ' · Niveau ' + level
@@ -724,7 +730,9 @@ export function journal(app, send, me, all, portrait, renderer) {
           : {
               quests: 'Quêtes',
               buy: 'Boutique',
-              ...(merchant === 'n2' ? { market: 'Hôtel des ventes', reset: 'Talents' } : {}),
+              ...((shopInfo.branch ?? merchant) === 'n2'
+                ? { market: 'Hôtel des ventes', reset: 'Talents' }
+                : {}),
               ...(merchant === 'n5' ? { familiar: 'Familier' } : {}),
             }
     const section = ['contracts', 'home', 'treasury'].includes(page)
@@ -777,7 +785,18 @@ export function journal(app, send, me, all, portrait, renderer) {
       roomChest: chestView,
       l: () => fishJournal(content, profile, choose, action),
       c: () => {
-        drawMap = atlas(content, me, () => allies, all, mapTarget)
+        drawMap = atlas(
+          content,
+          me,
+          () => allies,
+          all,
+          mapTarget,
+          () => profile.relays,
+          (index) => {
+            action('travel', { index })
+            app.open('')
+          },
+        )
       },
       i: () => {
         updateInventory = inventory(content, profile, me().job, { action, effect, equipButton, npcName })
@@ -912,6 +931,14 @@ export function journal(app, send, me, all, portrait, renderer) {
         }[spot]
       return
     }
+    const stop = nearRelay(p)
+    if (stop >= 0) {
+      near = { kind: 'relay', ...relays[stop] }
+      $('near').hidden = !!app.menu || !p.hp
+      $('near').disabled = false
+      $('near').textContent = 'E · Relais de voyage'
+      return
+    }
     near = null
     let best = Infinity
     for (const e of all.values()) {
@@ -941,6 +968,7 @@ export function journal(app, send, me, all, portrait, renderer) {
     if (near && $('near').disabled) return
     if (near) {
       app.stopMoving()
+      if (near.kind === 'relay') return show('c', null, near)
       if (near.kind === 'door') return send({ op: 'house', action: 'enter', index: 0 })
       if (near.kind === 'exit') return send({ op: 'house', action: 'exit' })
       if (near.kind === 'dungeon') return send({ op: 'dungeon' })
@@ -980,10 +1008,14 @@ export function journal(app, send, me, all, portrait, renderer) {
       if (stations[npc]) return show('craft', npc)
       if (npc === socialRules.hall) return show(social.guild ? 'contracts' : 'u')
       if (npc === 'n5') return show(readyFor(npc) ? 'quests' : 'familiar', npc)
-      show(readyFor(npc) || npc === 'n3' ? 'quests' : npc === 'n2' ? 'market' : 'buy', npc)
+      show(
+        readyFor(npc) || npc === 'n3' ? 'quests' : (shops[npc]?.branch ?? npc) === 'n2' ? 'market' : 'buy',
+        npc,
+      )
     },
     clear() {
       fitting.slot = null
+      mark(null)
       profile = lots = level = near = social = drawHero = drawMap = null
       allies = []
       partyFrames(allies)

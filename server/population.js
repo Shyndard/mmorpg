@@ -1,3 +1,4 @@
+import { roadDistance, landmarks } from '../shared/geography.js'
 import economy from '../config/economy.json' with { type: 'json' }
 import world from '../config/world.json' with { type: 'json' }
 import bosses from '../config/bosses.json' with { type: 'json' }
@@ -19,7 +20,9 @@ function add(x, z, anchor) {
     return
   }
   if (
-    inTown(x, z, 5) ||
+    inTown(x, z, 10) ||
+    landmarks.some((p) => Math.hypot(x - p.x, z - p.z) < 28) ||
+    (Math.max(Math.abs(x), Math.abs(z)) > 160 && roadDistance(x, z) < 11) ||
     Math.hypot(x - raid.x, z - raid.z) < raid.radius + 9 ||
     bosses.variants.some((b) => Math.hypot(x - b.x, z - b.z) < (anchor === undefined ? bossClearance : 7))
   )

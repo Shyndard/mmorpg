@@ -1,6 +1,6 @@
 # Frostvale
 
-Prototype de jeu de rôle 3D multijoueur pour navigateur. Un serveur autoritaire réunit jusqu’à dix personnes dans la même vallée. Chaque joueur et chaque guilde sont sauvegardés dans le dossier `save/` toutes les minutes et à la déconnexion, puis rechargés à la connexion. L’authentification externe Authentik reste facultative.
+Jeu de rôle 3D multijoueur pour navigateur. Un serveur autoritaire réunit jusqu’à dix personnes dans la même vallée. Chaque joueur et chaque guilde sont sauvegardés dans le dossier `save/` toutes les minutes et à la déconnexion, puis rechargés à la connexion. L’authentification externe Authentik reste facultative.
 
 ## Démarrer une partie
 
@@ -106,7 +106,7 @@ Dependabot propose chaque semaine les mises à jour des actions, des paquets npm
 
 Depuis Fort-Givre, contournez la fontaine par la droite puis reprenez la route du nord. Les premières marmottes se trouvent à environ 45 m du départ. Le nord est en haut de la mini-carte. Les points rouges indiquent les ennemis, les points jaunes les habitants et les points turquoise les autres joueurs. Dans le lac et la rivière, le héros nage. Les truites givrées et les poulpes des brumes restent dans l’eau.
 
-**Garde de Fort-Givre.** Le contour bleu des deux cartes délimite la ville. Un garde surveille chacune des quatre routes. Dès qu’un monstre entre, le garde disponible le plus proche le poursuit, puis reprend son poste. Si la garde porte le coup fatal, personne ne reçoit de butin ni d’XP.
+**Gardes des villes.** Les périmètres bleus délimitent Fort-Givre et Soléclat. Quatre gardes surveillent les entrées du village, six protègent la capitale et son château. Dès qu’un monstre entre, le garde disponible le plus proche le poursuit, puis reprend son poste. Si la garde porte le coup fatal, personne ne reçoit de butin ni d’XP.
 
 **Combat entre joueurs.** Sélectionnez un autre héros puis appuyez sur **P** ou sur le bouton **JcJ** sous ses jauges. L’attaque automatique commence à portée. Utilisez vos compétences habituelles. Appuyez à nouveau sur **P** pour arrêter l’attaque automatique. Les membres de votre groupe ou guilde sont protégés. Les attaques de zone peuvent toucher votre adversaire désigné et les monstres alentour. Avec un prêtre, Lueur soigne par défaut et blesse l’adversaire désigné en JcJ.
 
@@ -143,22 +143,28 @@ Ses cinq phases alternent fouets en éventail, taches d’encre ciblées et mar�
 
 ## Carte et difficulté
 
-Appuyez sur **C** ou cliquez sur la mini-carte. Glissez la grande carte pour explorer, zoomez à la molette ou avec les boutons et recentrez la vue sur le hall, un allié ou votre personnage. Loin de Fort-Givre, notamment dans les Confins, la carte s’ouvre sur l’ensemble du monde. Dans **Zones**, sélectionnez un niveau pour localiser un secteur de chasse et voir ses deux espèces terrestres. Dans **Repaires**, choisissez l’une des cinq étoiles des mini-boss ou l’un des deux crânes des géants. Pour Poulpocalypse, la carte montre le passage derrière la cascade. En zoomant, vous verrez aussi les habitants, les parcelles et les ennemis proches.
+Fort-Givre reste le point de départ. Le monde fait 1 920 m de côté, soit environ 3,69 km². Les dix territoires se partagent les cols, la forêt, la plaine du sud et le plateau de la capitale. Les chemins ocre relient les lieux habités. Pour rejoindre Soléclat, sortez au nord, bifurquez vers l’est à la forêt puis suivez la route du camp des pisteurs vers le nord. La route traverse des territoires de haut niveau.
 
-Les zones de difficulté forment dix cercles autour de la fontaine de Fort-Givre. La mini-carte indique le niveau minimal du secteur. Si ce niveau dépasse le vôtre de plus de cinq niveaux, un bandeau indique que la zone est trop dangereuse, et la carte marque le secteur. Les adversaires conservent au moins le niveau de leur espèce. Leur puissance dépend de leur point d’apparition, même si vous les attirez dans une autre zone.
+**C** ouvre la carte. Faites-la glisser, zoomez à la molette ou recentrez sur un allié. Cliquez pour poser un repère. La mini-carte affiche un drapeau et la distance à vol d’oiseau. Le repère disparaît à moins de 5 m ou en cliquant sur « Effacer le repère ». Dans **Zones**, sélectionnez un niveau pour voir ses espèces terrestres. **Repaires** localise les cinq mini-boss, Désastroïde et le passage derrière la cascade. Le zoom montre aussi les habitants, les parcelles et les ennemis proches.
 
-| Zone          | Distance du centre   | Niveau minimal | PV    | Dégâts | XP avant écart de niveau |
-| ------------- | -------------------- | -------------- | ----- | ------ | ------------------------ |
-| Lisière       | Moins de 55 m        | 1              | ×1    | ×1     | ×1                       |
-| Bois sauvages | 55 à moins de 95 m   | 2              | ×1,12 | ×1,08  | ×1,12                    |
-| Terres gelées | 95 à moins de 140 m  | 3              | ×1,25 | ×1,16  | ×1,25                    |
-| Hautes neiges | 140 à moins de 200 m | 4              | ×1,38 | ×1,24  | ×1,40                    |
-| Confins       | 200 à moins de 275 m | 5              | ×1,55 | ×1,32  | ×1,60                    |
-| Forêt de braise | 275 à moins de 320 m | 6 | ×1,70 | ×1,45 | ×1,70 |
-| Landes de jade | 320 à moins de 365 m | 7 | ×1,92 | ×1,58 | ×1,80 |
-| Terres du tonnerre | 365 à moins de 410 m | 8 | ×2,14 | ×1,71 | ×1,90 |
-| Glacier noir | 410 à moins de 455 m | 9 | ×2,36 | ×1,84 | ×2 |
-| Couronne solaire | Dès 455 m | 10 | ×2,58 | ×1,97 | ×2,10 |
+**Relais** montre les dix cristaux. Celui de Fort-Givre se trouve juste avant la sortie sud. Approchez à moins de 6 m des autres pour les découvrir. Les découvertes sont enregistrées par héros. Appuyez sur **E** près d’un cristal et choisissez une destination découverte pour voyager gratuitement avec votre familier. Le voyage est indisponible en combat, pendant une poursuite par la garde et pendant deux secondes après l’arrivée.
+
+La mini-carte affiche le niveau du secteur. Au-delà de cinq niveaux d’écart, un bandeau signale le danger. Les adversaires conservent la puissance de leur territoire d’origine si vous les attirez ailleurs.
+
+| Zone | Direction depuis Fort-Givre | Relais | Niv. | PV | Dégâts | XP avant écart |
+| --- | --- | --- | --- | --- | --- | --- |
+| Lisière | Centre | Fort-Givre | 1 | ×1 | ×1 | ×1 |
+| Bois sauvages | Nord-est | Camp des pisteurs | 2 | ×1,12 | ×1,08 | ×1,12 |
+| Terres gelées | Est | Moulin des Brisants | 3 | ×1,25 | ×1,16 | ×1,25 |
+| Hautes neiges | Ouest | Cromlech des Anciens | 4 | ×1,38 | ×1,24 | ×1,40 |
+| Confins | Nord-ouest | Bastion de la Veille | 5 | ×1,55 | ×1,32 | ×1,60 |
+| Forêt de braise | Sud-ouest | Forges du Couchant | 6 | ×1,70 | ×1,45 | ×1,80 |
+| Landes de jade | Sud | Jardins suspendus | 7 | ×1,92 | ×1,58 | ×1,80 |
+| Terres du tonnerre | Sud-est | Observatoire des tempêtes | 8 | ×2,14 | ×1,71 | ×1,90 |
+| Glacier noir | Nord-est, au-delà des bois | Aiguilles de minuit | 9 | ×2,36 | ×1,84 | ×2 |
+| Couronne solaire | Grand nord | Soléclat | 10 | ×2,58 | ×1,97 | ×2,10 |
+
+**Soléclat** occupe un plateau à (128, −740). La grande avenue mène à la cour du château du Zénith et au trône. Les maisons et le donjon royal servent de décor. Ysilde donne accès aux mêmes enchères qu’Ilwen, Gaspard tient l’arsenal et Estelle vend des provisions. Après « Le dernier écho », retrouvez « La garde déchue » et « La caravane disparue » dans le journal.
 
 Chaque zone abrite deux espèces terrestres qui fournissent le matériau du niveau. Dans les Terres du tonnerre et le Glacier noir, l’Arbalétrière de la Foudre et l’Augure du Néant préparent leurs tirs pendant 0,85 seconde. Interposez un obstacle ou éloignez-vous avant l’impact. Dans la Couronne solaire, le Paladin de l’Aube combat au corps à corps.
 
@@ -227,7 +233,7 @@ Pendant la récolte, vous avez l’exclusivité de l’arbre ou de la parcelle. 
 
 À l’hôtel des ventes, ouvrez Déposer, choisissez un objet, une quantité et le prix total en or. Le lot est réservé jusqu’au retrait ou à l’achat intégral. Les offres sont filtrables par objet et triées par prix unitaire. Le vendeur reçoit l’or immédiatement. Chaque héros peut déposer dix lots. Une déconnexion retire les offres restantes et rend les objets au sac avant la sauvegarde. Une mort conserve ces données.
 
-L’auberge est à l’ouest de la place, au point (-10, -8). Son entrée donne sur la place. Le pont vers le lac se trouve à l’est, les ruines à l’ouest et la mine au-delà de la forêt, tout au nord. Le relief continue jusqu’aux limites du monde de 1 km². Les lieux et les rencontres se concentrent sur les axes principaux.
+L’auberge est à l’ouest de la place, au point (-10, -8). Son entrée donne sur la place. Le pont vers le lac se trouve à l’est, les ruines à l’ouest et la mine au nord de la forêt.
 
 ## Commandes
 
@@ -270,6 +276,7 @@ Sur la machine hôte, avec une connexion directe à localhost ou 127.0.0.1, entr
 | Commande                      | Effet                                                  |
 | ----------------------------- | ------------------------------------------------------ |
 | `/teleport 0` à `/teleport 4` | Village, forêt, lac, ruines, mine                      |
+| `/teleport 5` à `/teleport 14` | Lieux des provinces, dont Soléclat (12) et la cour du château (13) |
 | `/teleport -10 -8`            | Aller aux coordonnées X et Z si elles sont accessibles |
 | `/level 10`                   | Choisir le niveau, de 1 à 10                           |
 | `/heal`                       | Restaurer la vie et la ressource                       |

@@ -5,6 +5,10 @@
     ["Garde du Sud", 2.6, 29],
     ["Garde de l’Ouest", -29, 2.6]
   ],
+  "royalPosts": [
+    ["Porte du Midi",0,74],["Porte du Levant",74,0],["Porte du Couchant",-74,0],["Porte du Nord",0,-74],
+    ["Garde du Zénith",-3,-25],["Garde du trône",3,-25]
+  ],
   "speed": 12,
   "range": 2.8,
   "period": 0.8,

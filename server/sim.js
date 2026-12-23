@@ -11,6 +11,9 @@ import { exitHouse as housingExit, housingAction } from './housing.js'
 import { spawnPet, stepPet, movePetToInstance } from './familiars.js'
 import { height, npcs, sites, trees, canInteract, cityTree } from '../shared/world.js'
 import { game, server, races, classes, dt, distance, living, resetPlayer } from './data.js'
+import { nearRelay, relays } from '../shared/geography.js'
+import { places } from '../shared/world.js'
+import { notify } from './progression.js'
 import { population } from './population.js'
 import { player, creature, stepPlayer, stepMob, landNoclip } from './actors.js'
 import { createGuards, stepGuards } from './guards.js'
@@ -110,7 +113,7 @@ export class Simulation {
         ...n,
         id,
         kind: 'npc',
-        level: 1,
+        level: i >= 7 ? 10 : 1,
         y: height(n.x, n.z),
         maxHp: 100,
         hp: 100,
@@ -352,7 +355,20 @@ export class Simulation {
     this.time += dt
     this.hour = (this.hour + (24 * dt) / game.daySeconds) % 24
     maintainDungeons(this)
-    for (const p of this.players.values()) stepPlayer(this, p)
+    for (const p of this.players.values()) {
+      stepPlayer(this, p)
+      const stop = nearRelay(p)
+      if (stop >= 0 && living(p) && !p.noclip && !p.profile.relays.includes(stop)) {
+        p.profile.relays.push(stop)
+        p.profileDirty = true
+        notify(
+          this,
+          p,
+          'Relais découvert · ' + places[relays[stop].place].name + ' · E pour voyager',
+          'Voyage',
+        )
+      }
+    }
     for (const pet of this.pets.values()) if (!pet.instance) stepPet(this, pet)
     const nearby = [...this.players.values(), ...this.pets.values()].filter((e) => !e.instance)
     for (const m of this.mobs.values()) {

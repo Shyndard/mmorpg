@@ -1,6 +1,6 @@
 import social from '../config/social.json' with { type: 'json' }
 import zones from '../config/zones.json' with { type: 'json' }
-import { dangerTier } from './rules.js'
+import { dangerTier, capital, capitalDistance, landmarks, structures, roadDistance } from './geography.js'
 import raid from '../config/raid.json' with { type: 'json' }
 import data from '../config/world.json' with { type: 'json' }
 import economy from '../config/economy.json' with { type: 'json' }
@@ -27,10 +27,13 @@ const arenaDistance = (x, z) => Math.hypot(x - raid.x, z - raid.z) - raid.radius
 export function zone(x, z) {
   if (arenaDistance(x, z) <= 0) return raid.arena
   if (abs(x) < 38 && z < -191 && z > -272) return places[4].name
-  if (zones[dangerTier(x, z)].level > 5) return zones[dangerTier(x, z)].name
-  if (x > 65 && abs(z) < 94) return places[2].name
-  if (x < -75 && abs(z) < 73) return places[3].name
-  return inTown(x, z) ? places[0].name : places[1].name
+  if (capitalDistance(x, z) < capital.radius)
+    return Math.abs(x - capital.x) < 31 && z < capital.z - 26 ? 'Château du Zénith' : 'Soléclat'
+  if (inTown(x, z)) return places[0].name
+  if (x > 65 && x < 171 && abs(z) < 94) return places[2].name
+  if (x < -93 && x > -157 && abs(z) < 37) return places[3].name
+  if (abs(x) < 36 && z < -90 && z > -155) return places[1].name
+  return landmarks.find((p) => Math.hypot(p.x - x, p.z - z) < 30)?.name ?? zones[dangerTier(x, z)].name
 }
 export function areaLevel(p) {
   if (p.dungeon) return raid.dungeon.level
@@ -38,7 +41,7 @@ export function areaLevel(p) {
   if (arenaDistance(p.x, p.z) <= 0) return raid.level
   return zones[dangerTier(p.x, p.z)].level
 }
-export function height(x, z) {
+function topography(x, z) {
   const d = Math.max(abs(x), abs(z))
   if (d <= 32) return 0
   if (x > 65 && x < 165 && z > -73 && z < 97) return 0
@@ -50,11 +53,26 @@ export function height(x, z) {
   const ruins = Math.max(abs(x + 120) - 25, abs(z) - 22)
   const mine = Math.max(abs(x) - 37, abs(z + 230) - 46)
   const f = smooth(Math.min(lake, ruins, mine, d - 32, arenaDistance(x, z) - 4) / 40)
-  const terrain = waves * (6 + smooth((d - 150) / 150) * 13)
-  return (
+  const terrain = waves * (6 + smooth((d - 150) / 180) * 3)
+  const base =
     f * (terrain * (0.2 + 0.8 * smooth(Math.min(abs(x), abs(z)) / 38)) + smooth((-z - 57) / 120) * 5) +
     5 * smooth((40 - mine) / 40)
-  )
+  if (d < 180) return base
+  const plateau = smooth((capital.radius + 130 - capitalDistance(x, z)) / 112)
+  if (plateau === 1) return capital.height
+  const ridge = abs(sin(x * 0.008 + cos(z * 0.01) * 1.6) + 0.4 * sin(z * 0.015))
+  const relief = smooth((d - 220) / 210) * (ridge ** 2 * 5 + 5 * sin(z * 0.013) + 6 * cos(x * 0.01))
+  return (1 - plateau) * (base + relief) + capital.height * plateau
+}
+// Build a small level clearing under each monument and feather its edges.
+const clearings = landmarks.map(({ x, z }) => ({ x, z, y: topography(x, z) }))
+export function height(x, z) {
+  for (const p of clearings) {
+    if (abs(p.x - x) > 40 || abs(p.z - z) > 40) continue
+    const weight = smooth((Math.hypot(p.x - x, p.z - z) - 17) / 23)
+    return p.y + (topography(x, z) - p.y) * weight
+  }
+  return topography(x, z)
 }
 export function river(z) {
   return 76 + sin(z * 0.05) * smooth((z - 8) / 28) * 10
@@ -72,7 +90,7 @@ export function swimming(x, z) {
   return water(x, z) && !onBridge(x, z)
 }
 export function inTown(x, z, margin = 0) {
-  return Math.max(abs(x), abs(z)) < cityRadius + margin
+  return Math.max(abs(x), abs(z)) < cityRadius + margin || capitalDistance(x, z) < capital.radius + margin
 }
 export const cityTree = inTown
 export function houseLocal(x, z, i) {
@@ -294,6 +312,8 @@ for (const [x, z, h] of data.trees) {
   trees.push([x, z, h, true])
   circle(x, z, h * 0.045, h * 0.85)
 }
+for (const { x, z, w, d, h, type } of structures)
+  obstacle(x, z, w, d, h, height(x, z), type === 'tower' || type === 'relay')
 for (const site of sites) if (site.tree) circle(site.x, site.z, 0.28, 0.6)
 const rng = random()
 for (let i = 0; i < data.forestDensity + data.wildDensity; i++) {
@@ -301,7 +321,10 @@ for (let i = 0; i < data.forestDensity + data.wildDensity; i++) {
   const x = (rng() - 0.5) * (dense ? 310 : data.size),
     z = (rng() - 0.5) * (dense ? 320 : data.size) - (dense ? 70 : 0)
   if (
-    Math.min(abs(x), abs(z)) < 4.6 ||
+    (Math.max(abs(x), abs(z)) < 275 && Math.min(abs(x), abs(z)) < 4.6) ||
+    roadDistance(x, z) < 5 ||
+    capitalDistance(x, z) < capital.radius + 9 ||
+    landmarks.some((p) => Math.hypot(x - p.x, z - p.z) < 22) ||
     Math.max(abs(x), abs(z)) < 28 ||
     water(x, z) ||
     arenaDistance(x, z) < 4 ||

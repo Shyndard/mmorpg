@@ -1,13 +1,49 @@
 {
   "seed": 8774,
-  "size": 1000,
-  "population": { "spacing": 27, "separation": 16, "bossClearance": 16 },
+  "size": 1920,
+  "population": { "spacing": 33, "separation": 16, "bossClearance": 16 },
   "places": [
     { "name": "Fort-Givre", "x": 0, "z": 0 },
     { "name": "La Forêt des Sapins Ronfleurs", "short": "Forêt", "x": 0, "z": -110 },
     { "name": "Le Lac Frissonnant", "short": "Lac", "x": 120, "z": 0 },
     { "name": "Les Ruines de Barbe-Fendue", "short": "Ruines", "x": -120, "z": 0 },
-    { "name": "La Mine des Échos", "short": "Mine", "x": 0, "z": -225 }
+    { "name": "La Mine des Échos", "short": "Mine", "x": 0, "z": -225 },
+    {"name":"Moulin des Brisants","short":"Moulin","x":265,"z":42,"kind":"mill"},
+    {"name":"Cromlech des Anciens","short":"Cromlech","x":-316,"z":62,"kind":"circle"},
+    {"name":"Bastion de la Veille","short":"Bastion","x":-524,"z":-352,"kind":"fort"},
+    {"name":"Forges du Couchant","short":"Forges","x":-642,"z":509,"kind":"kiln"},
+    {"name":"Jardins suspendus","short":"Jardins","x":-54,"z":611,"kind":"garden"},
+    {"name":"Observatoire des tempêtes","short":"Observatoire","x":595,"z":387,"kind":"spire"},
+    {"name":"Aiguilles de minuit","short":"Aiguilles","x":694,"z":-401,"kind":"crystals"},
+    {"name":"Soléclat","x":128,"z":-740,"kind":"city"},
+    {"name":"Château du Zénith","short":"Château","x":128,"z":-779,"kind":"castle"},
+    {"name":"Camp des pisteurs","short":"Camp","x":132,"z":-234,"kind":"camp"}
+  ],
+  "capital":{"x":128,"z":-740,"radius":80,"height":24},
+  "roads":[
+    [[0,-26],[0,-110],[0,-245]],
+    [[-24,0],[-120,0],[-205,12],[-287,62],[-316,62],[-443,148],[-561,312],[-628,493],[-642,509],[-555,641],[-312,712],[-54,611]],
+    [[26,0],[158,0],[227,42],[265,42],[361,103],[485,291],[595,387],[606,399],[612,509],[461,654],[281,693],[-54,611]],
+    [[0,25],[0,152],[-53,209],[-57,281],[20,395],[-39,595],[-54,611]],
+    [[-316,62],[-332,48],[-355,-92],[-491,-206],[-509,-340],[-524,-352],[-388,-468],[-168,-627],[48,-740],[128,-740],[208,-740],[389,-708],[504,-550],[694,-401],[680,-388],[651,-183],[728,58],[611,371],[595,387]],
+    [[0,-112],[69,-139],[132,-234],[231,-123],[250,31],[265,42]],
+    [[-355,-92],[-177,-131],[0,-160]],
+    [[128,-740],[128,-627],[205,-514],[147,-249],[132,-234]],
+    [[-524,-352],[-711,-142],[-741,136],[-561,312]]
+  ],
+  "travelCooldown":2,
+  "relayRange":6,
+  "relays":[
+    {"place":0,"x":-3,"z":24},
+    {"place":14,"x":132,"z":-230},
+    {"place":5,"x":265,"z":46},
+    {"place":6,"x":-316,"z":66},
+    {"place":7,"x":-524,"z":-348},
+    {"place":8,"x":-642,"z":513},
+    {"place":9,"x":-54,"z":615},
+    {"place":10,"x":595,"z":391},
+    {"place":11,"x":694,"z":-397},
+    {"place":12,"x":124,"z":-732}
   ],
   "npcs": [
     { "name": "Alma l’aubergiste", "x": -10, "z": -8.8, "race": 0, "job": 2, "color": "#b7432b", "yaw": 1.2 },
@@ -16,7 +52,10 @@
     { "name": "Le veilleur", "x": 3.8, "z": -20, "race": 0, "job": 0, "color": "#447ad4", "yaw": 2.5 },
     { "name": "Solveig", "x": -5.7, "z": 10.9, "race": 1, "job": 0, "color": "#5357a3", "yaw": 1.65 },
     { "name": "Joël l’herboriste", "x": -20.4, "z": 13.6, "race": 0, "job": 3, "color": "#3f9a62", "yaw": 0.9 },
-    { "name": "Haldor le forgeron", "x": 11.2, "z": -6.4, "race": 2, "job": 0, "color": "#8a4a2a", "yaw": -1.1 }
+    { "name": "Haldor le forgeron", "x": 11.2, "z": -6.4, "race": 2, "job": 0, "color": "#8a4a2a", "yaw": -1.1 },
+    {"name":"Ysilde la courtière","race":1,"job":1,"color":"#da8544","x":118,"z":-740,"yaw":1.57},
+    {"name":"Gaspard le maître d’armes","race":2,"job":0,"color":"#7d5172","x":138,"z":-740,"yaw":-1.57},
+    {"name":"Estelle la confiseuse","race":0,"job":3,"color":"#bb475b","x":119,"z":-718,"yaw":1.57}
   ],
   "houses": [
     [-10, -8, 1, "inn"],
@@ -71,5 +110,5 @@
     [18, -4, 9]
   ],
   "forestDensity": 1750,
-  "wildDensity": 4700
+  "wildDensity": 14200
 }

@@ -1,3 +1,4 @@
+import { capital, capitalDistance } from '../shared/geography.js'
 import rules from '../config/defense.json' with { type: 'json' }
 import { blocked, cityRadius, clearLine, height, inTown, move } from '../shared/world.js'
 import { act, distance, dt, face, game, living } from './data.js'
@@ -5,33 +6,43 @@ import { hit } from './combat.js'
 
 export function createGuards() {
   return new Map(
-    rules.posts.map(([name, x, z], i) => {
-      const id = 'guard' + i
-      return [
-        id,
-        {
+    [...rules.posts, ...rules.royalPosts.map(([name, x, z]) => [name, capital.x + x, capital.z + z])].map(
+      ([name, x, z], i) => {
+        const royal = capitalDistance(x, z) < capital.radius
+        const facing = royal
+          ? Math.abs(x - capital.x) === 3
+            ? 0
+            : Math.atan2(x - capital.x, z - capital.z)
+          : Math.atan2(x, z)
+        const id = 'guard' + i
+        return [
           id,
-          name,
-          kind: 'guard',
-          job: 0,
-          race: 0,
-          color: '#23669e',
-          x,
-          z,
-          y: height(x, z),
-          yaw: Math.atan2(x, z),
-          home: { x, z },
-          repath: 0,
-          hp: 1,
-          maxHp: 1,
-          anim: 'idle',
-          skill: -1,
-          action: 0,
-          swing: 0,
-          path: [],
-        },
-      ]
-    }),
+          {
+            id,
+            name,
+            kind: 'guard',
+            job: 0,
+            race: 0,
+            color: royal ? '#98541d' : '#23669e',
+            x,
+            z,
+            y: height(x, z),
+            yaw: facing,
+            facing,
+            royal,
+            home: { x, z },
+            repath: 0,
+            hp: 1,
+            maxHp: 1,
+            anim: 'idle',
+            skill: -1,
+            action: 0,
+            swing: 0,
+            path: [],
+          },
+        ]
+      },
+    ),
   )
 }
 
@@ -52,7 +63,7 @@ function detour(from, goal, reach) {
       }
     }
   queue.sort((a, b) => distance(from, a) - distance(from, b))
-  const limit = cityRadius + rules.pursuitMargin + 2
+  const limit = (from.royal ? capital.radius : cityRadius) + rules.pursuitMargin + 2
   for (let i = 0; i < queue.length; i++) {
     const cell = queue[i]
     if (distance(cell, goal) <= reach && clearLine(cell, goal)) {
@@ -69,7 +80,11 @@ function detour(from, goal, reach) {
       const x = cell.x + dx,
         z = cell.z + dz,
         key = x * 1024 + z
-      if (visited.has(key) || Math.max(Math.abs(x), Math.abs(z)) > limit) continue
+      if (
+        visited.has(key) ||
+        (from.royal ? capitalDistance(x, z) : Math.max(Math.abs(x), Math.abs(z))) > limit
+      )
+        continue
       visited.add(key)
       if (!blocked(x, z) && !blocked(x - dx / 2, z - dz / 2)) queue.push({ x, z, parent: cell })
     }
@@ -116,6 +131,8 @@ export function stepGuards(sim) {
       index
     for (const guard of available)
       for (const [i, threat] of threats.entries()) {
+        if (guard.royal !== capitalDistance(threat.x, threat.z) < capital.radius + rules.pursuitMargin)
+          continue
         const d = distance(guard, threat) - (guard.goal === threat.id ? 2 : 0)
         if (d < best) {
           best = d
@@ -123,6 +140,7 @@ export function stepGuards(sim) {
           index = i
         }
       }
+    if (!chosen) break
     available.delete(chosen)
     assignments.set(chosen, threats.splice(index, 1)[0])
   }
@@ -132,7 +150,7 @@ export function stepGuards(sim) {
     g.action = Math.max(0, g.action - dt)
     if (!g.action) act(g, 'idle', 0)
     if (!target && distance(g, g.home) < 0.1) {
-      g.yaw = Math.atan2(g.home.x, g.home.z)
+      g.yaw = g.facing
       g.goal = null
       continue
     }

@@ -209,9 +209,13 @@
     max-height: 5em;
   }
 }
+#book .atlasTabs button {
+  padding: 0.5em 0.22em;
+  font-size: 0.84em;
+}
 .atlasTabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1.25fr 1fr;
   gap: 0.24em;
 }
 #book .atlasTabs button[aria-pressed='true'] {
@@ -229,6 +233,22 @@
   padding: 0.46em 0.35em;
   font-size: 0.89em;
   margin-bottom: 0.17em;
+}
+#book .atlasList .depart {
+  position: sticky;
+  top: 0;
+  text-align: center;
+  background: #205660;
+  border: 1px solid #7fded8;
+  color: #e6ffff;
+  font-weight: bold;
+  padding: 0.7em 0.3em;
+}
+#book .atlasList .depart:disabled {
+  background: #25384a;
+  opacity: 1;
+  border-color: #60758a;
+  color: #b5c3d3;
 }
 #book .atlasList button:hover {
   background: #26435b;

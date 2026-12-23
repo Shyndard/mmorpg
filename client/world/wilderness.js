@@ -1,9 +1,11 @@
+import { capital, capitalDistance, roadDistance } from '../../shared/geography.js'
 import zones from '../../config/zones.json' with { type: 'json' }
 import { dangerTier } from '../../shared/rules.js'
 import * as T from 'three'
 import { Batch, tint, snow, ice, beam, wood, stone } from './geometry.js'
 import { height, random, limit, trees, rocks, clamp, water } from '../../shared/world.js'
 
+const biomeTints = zones.map((zone) => new T.Color(zone.tint))
 export function conifer(near, base = -0.12) {
   const b = new Batch()
   b.tube(0, base, 0, 0.043, 0.015, 0.85 - base, beam, near ? 7 : 4)
@@ -78,8 +80,8 @@ function ground(x, z, step) {
       p.push(X, y, Z)
       const rng = random((X * 9173 + Z * 5479) >>> 0)
       const near = dist < 30
-      const lane = Math.min(Math.abs(X), Math.abs(Z))
-      const width = near ? 3.5 : 2.6
+      const lane = near ? Math.min(Math.abs(X), Math.abs(Z)) : roadDistance(X, Z)
+      const width = near ? 3.5 : 4.7
       const d = Math.min(
         lane + 0.56 * Math.sin(0.52 * dist) + 0.35 * Math.cos(dist * 0.22),
         Math.hypot(X, Z) - 2.5,
@@ -91,13 +93,13 @@ function ground(x, z, step) {
         .lerp(blue, 0.27 + 0.22 * Math.sin(0.34 * X + 0.18 * Z))
         .lerp(near ? pave : dirt, path)
         .multiplyScalar(0.91 + 0.15 * rng())
-      const region = zones[dangerTier(X, Z)]
-      if (region.level > 1 && !water(X, Z)) {
-        const strength = region.level > 5 ? 0.26 : 0.13
-        col.lerp(
-          new T.Color(region.color),
-          strength * (1 - path) * (0.9 + 0.29 * Math.sin(X * 0.13 + Z * 0.07)),
-        )
+      if (capitalDistance(X, Z) <= capital.radius) {
+        const u = Math.abs(X - capital.x),
+          v = Math.abs(Z - capital.z)
+        const street = Math.min(u, v)
+        col
+          .set(street === 6 ? 0xdfb059 : street < 6 ? 0xc2b098 : 0x92909a)
+          .multiplyScalar(0.86 + 0.21 * rng())
       }
       if (water(X, Z)) col.copy(bank)
       if (Z < -197 && Z > -261 && Math.abs(X) < 8) col.set(0x455576).multiplyScalar(0.69 + rng() * 0.38)
@@ -217,6 +219,7 @@ export function wilderness(ctx, mat, shadowMat) {
         tmp.scale.set(r, r, r)
         tmp.updateMatrix()
         if (index !== undefined) instances.set(index, { mesh, i, matrix: tmp.matrix.clone(), dots })
+        mesh.setColorAt(i, biomeTints[dangerTier(u, v)])
         mesh.setMatrixAt(i, replaced.has(index) ? hidden : tmp.matrix)
         tmp.scale.set(r * small * 1.26, 1, r * small * 1.07)
         tmp.position.y += 0.048
