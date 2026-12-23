@@ -4,7 +4,7 @@ import zones from '../config/zones.json' with { type: 'json' }
 import social from '../config/social.json' with { type: 'json' }
 import bosses from '../config/bosses.json' with { type: 'json' }
 import world from '../config/world.json' with { type: 'json' }
-import { dangerTier } from '../shared/rules.js'
+import { dangerTier, dangerGap, tooDangerous } from '../shared/rules.js'
 
 const hall = npcs[Number(social.hall.slice(1))]
 export function atlas(parent, me, party, all, target) {
@@ -31,11 +31,12 @@ export function atlas(parent, me, party, all, target) {
   button(legend, 'Hall des aventuriers', () => focus(hall, 65))
   button(legend, 'Maisons de guilde', () => focus(social.house.door, 60))
   const status = element(legend, 'p')
-  for (const ring of zones) {
+  const zoneLines = zones.map((ring) => {
     const line = element(legend, 'div', 'Niv. ' + ring.level + ' · ' + ring.name, 'zoneLine')
     line.style.setProperty('--color', ring.color)
     line.title = 'À partir de ' + ring.from + ' m de Fort-Givre'
-  }
+    return line
+  })
   const key = element(legend, 'div', '', 'atlasKey')
   for (const [glyph, name, color] of [
     ['◆', 'Hall', '#e6bdff'],
@@ -84,7 +85,16 @@ export function atlas(parent, me, party, all, target) {
       scale = Math.min(w, h) / span
     const X = (x) => w / 2 + (x - center.x) * scale,
       Z = (z) => h / 2 + (z - center.z) * scale
-    status.textContent = zones[dangerTier(p.x, p.z)].name + ' · ' + Math.round(p.x) + ', ' + Math.round(p.z)
+    const here = zones[dangerTier(p.x, p.z)]
+    const deadly = !p.instance && tooDangerous(p.level, p.x, p.z)
+    status.textContent =
+      here.name + ' · ' + Math.round(p.x) + ', ' + Math.round(p.z) + (deadly ? ' · Trop dangereux' : '')
+    status.classList.toggle('deadly', deadly)
+    for (const [i, ring] of zones.entries()) {
+      const risky = ring.level - p.level >= dangerGap
+      zoneLines[i].textContent = 'Niv. ' + ring.level + ' · ' + ring.name + (risky ? ' · Trop dangereux' : '')
+      zoneLines[i].classList.toggle('deadly', risky)
+    }
     ctx.setTransform(2, 0, 0, 2, 0, 0)
     ctx.fillStyle = '#081526'
     ctx.fillRect(0, 0, w, h)

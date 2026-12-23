@@ -4,7 +4,7 @@ import social from '../config/social.json' with { type: 'json' }
 import economy from '../config/economy.json' with { type: 'json' }
 import { items } from '../shared/items.js'
 import zones from '../config/zones.json' with { type: 'json' }
-import { unlocked, killXp, dangerTier } from '../shared/rules.js'
+import { unlocked, killXp, dangerTier, tooDangerous, zoneGap } from '../shared/rules.js'
 import { trees, zone, river, inTown, cityRadius } from '../shared/world.js'
 import world from '../config/world.json' with { type: 'json' }
 import classes from '../config/classes.json' with { type: 'json' }
@@ -212,11 +212,20 @@ function dot(x, z, r, color) {
   ctx.arc(x, z, r, 0, Math.PI * 2)
   ctx.fill()
 }
+function warnDanger(p) {
+  const deadly = !p.instance && tooDangerous(p.level, p.x, p.z)
+  $('danger').hidden = !deadly
+  $('location').classList.toggle('deadly', deadly)
+  if (deadly)
+    $('danger').querySelector('span').textContent =
+      'Cette zone a ' + zoneGap(p.level, p.x, p.z) + ' niveaux de plus que vous. C’est trop dangereux.'
+}
 export function map(p, entities, angle, hour, allies) {
   const ring = zones[dangerTier(p.x, p.z)]
   $('location').textContent = p.instance
     ? p.guild + ' · Maison ' + (p.homeIndex + 1)
     : zone(p.x, p.z) + ' · Niv. ' + ring.level
+  warnDanger(p)
   $('time').textContent = [Math.floor(hour), Math.floor((hour % 1) * 60)]
     .map((n) => ('0' + n).slice(-2))
     .join(' h ')
@@ -405,6 +414,7 @@ export function menu(mode, app) {
         [
           'G · Groupe  /  U · Guilde  /  C · Carte du monde',
           'Maisons · Appuyez sur E au portail rose au sud-est de la place.',
+          'Zones · Un bandeau prévient si le secteur a 5 niveaux de plus que vous.',
           'Entrée · Chat  /  /p · Groupe  /  /g · Guilde',
         ],
       ],

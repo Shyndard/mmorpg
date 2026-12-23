@@ -828,6 +828,57 @@ body.mobile aside {
   font: normal 1.7em var(--title);
   color: #fff4cc;
 }
+#danger {
+  position: absolute;
+  top: 7.5%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(92vw, 36em);
+  padding: 0.85em 1.25em 0.95em;
+  text-align: center;
+  pointer-events: none;
+  z-index: 2;
+  border: 2px solid #ff6d5c;
+  border-radius: 0.45em;
+  background: linear-gradient(180deg, #6d1522f4, #2a0b12f4);
+  box-shadow:
+    0 0 0 3px #2a0b12,
+    0 12px 30px #000b;
+  color: #ffe8e2;
+  animation: dangerPulse 1.35s ease-in-out infinite;
+}
+#danger strong {
+  display: block;
+  font: normal 1.9em var(--title);
+  color: #ffd4cb;
+  letter-spacing: 0.04em;
+}
+#danger span {
+  display: block;
+  margin-top: 0.28em;
+  font-size: 1.14em;
+}
+#location.deadly {
+  color: #ff9b8c;
+  text-shadow:
+    0 1px 3px #280c05,
+    0 0 8px #6d1522;
+}
+@keyframes dangerPulse {
+  50% {
+    box-shadow:
+      0 0 0 3px #ff6d5c99,
+      0 12px 30px #000b;
+  }
+}
+body.mobile #danger {
+  top: 28%;
+  width: min(94vw, 28em);
+  padding: 0.7em 0.9em 0.8em;
+}
+body.mobile #danger strong {
+  font-size: 1.45em;
+}
 #debug {
   position: absolute;
   top: 9em;

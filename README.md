@@ -141,7 +141,7 @@ Au sud de Fort-Givre, Vesper le Brise-Astre attend dans le Cirque des aurores. C
 
 Appuyez sur **C** ou cliquez sur la mini-carte. Glissez la grande carte pour explorer, zoomez à la molette ou avec les boutons et recentrez la vue sur le hall, un allié ou votre personnage. Loin de Fort-Givre, notamment dans les Confins, la carte s’ouvre sur l’ensemble du monde. Les étoiles indiquent les repaires des mini-boss. En zoomant, vous verrez aussi les habitants, les parcelles et les ennemis proches.
 
-Les zones de difficulté forment cinq cercles autour de la fontaine de Fort-Givre. La mini-carte indique le niveau minimal du secteur. Les adversaires conservent au moins le niveau de leur espèce. Leur puissance dépend de leur point d’apparition, même si vous les attirez dans une autre zone.
+Les zones de difficulté forment cinq cercles autour de la fontaine de Fort-Givre. La mini-carte indique le niveau minimal du secteur. Si ce niveau dépasse le vôtre d’au moins 4, un bandeau indique que la zone est trop dangereuse, et la carte marque le secteur. Les adversaires conservent au moins le niveau de leur espèce. Leur puissance dépend de leur point d’apparition, même si vous les attirez dans une autre zone.
 
 | Zone | Distance du centre | Niveau minimal | PV | Dégâts | XP avant écart de niveau |
 | --- | --- | --- | --- | --- | --- |

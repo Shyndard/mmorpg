@@ -1,24 +1,23 @@
-import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join as joinPath } from 'node:path'
+import test from 'node:test'
+import bosses from '../config/bosses.json' with { type: 'json' }
+import economy from '../config/economy.json' with { type: 'json' }
+import socialRules from '../config/social.json' with { type: 'json' }
+import cutting from '../config/woodcutting.json' with { type: 'json' }
+import zones from '../config/zones.json' with { type: 'json' }
+import { hit } from '../server/combat.js'
+import { dt, monsters, setLevel } from '../server/data.js'
 import { recordCatch } from '../server/fishing.js'
 import { rewardKill } from '../server/progression.js'
-import { gearBonus, canWear } from '../shared/equipment.js'
-import { rarity, items } from '../shared/items.js'
-import { Simulation } from '../server/sim.js'
 import { characterSummary, readSave } from '../server/save.js'
-import { hit } from '../server/combat.js'
-import { setLevel, dt, monsters } from '../server/data.js'
-import { maxLevel } from '../shared/rules.js'
-import { height, blocked, canInteract, trees, random } from '../shared/world.js'
-import zones from '../config/zones.json' with { type: 'json' }
-import socialRules from '../config/social.json' with { type: 'json' }
-import { dangerTier, killXp, rank, activeQuest } from '../shared/rules.js'
-import cutting from '../config/woodcutting.json' with { type: 'json' }
-import economy from '../config/economy.json' with { type: 'json' }
-import bosses from '../config/bosses.json' with { type: 'json' }
+import { Simulation } from '../server/sim.js'
+import { canWear, gearBonus } from '../shared/equipment.js'
+import { items, rarity } from '../shared/items.js'
+import { activeQuest, dangerTier, killXp, maxLevel, rank, tooDangerous, zoneGap } from '../shared/rules.js'
+import { blocked, canInteract, height, random, trees } from '../shared/world.js'
 
 function join(sim, job = 0) {
   const messages = []
@@ -550,6 +549,15 @@ test('Every forest instance has a reachable tool position and a synchronized stu
   assert(b.messages.some((m) => m.remove?.includes(tree.id)))
 })
 
+test('A zone four levels above the hero is marked too dangerous', () => {
+  assert.equal(tooDangerous(1, 0, 0), false)
+  assert.equal(zoneGap(1, 0, -zones.at(-1).from), zones.at(-1).level - 1)
+  assert.equal(tooDangerous(1, 0, -zones.at(-1).from), zones.at(-1).level - 1 >= 4)
+  assert.equal(tooDangerous(0, 0, -zones.at(-1).from), true)
+  assert.equal(tooDangerous(zones.at(-1).level, 0, -zones.at(-1).from), false)
+  assert.equal(tooDangerous(1, 0, -zones[1].from), false)
+})
+
 test('Danger bands scale the same species at spawn, not when lured across a boundary', () => {
   const sim = new Simulation()
   const mobs = zones.map((r) => sim.spawn(0, 0, r.from + 8))
@@ -653,10 +661,10 @@ test('Familiars can be summoned, dismissed, retasked and swapped after a boss un
 test('Every connected hero is a game master for now', () => {
   const sim = new Simulation()
   sim.mobs.clear()
-  const named = sim.connect(() => {})
+  const named = sim.connect(() => { })
   sim.receive(named, { op: 'join', job: 0, race: 0, name: 'Maître', color: '#112233' })
   assert.equal(sim.players.get(named.id).gm, true)
-  const other = sim.connect(() => {}, false, undefined, 'otheruser')
+  const other = sim.connect(() => { }, false, undefined, 'otheruser')
   sim.receive(other, { op: 'join', job: 0, race: 0, name: 'akadmin', color: '#112233' })
   assert.equal(sim.players.get(other.id).gm, true)
   const gmMessages = []
@@ -1011,7 +1019,10 @@ test('Player saves reload after disconnect and keep progression', () => {
   sim.savedAt = 0
   sim.saveSeconds = 0
   sim.tick()
-  const file = joinPath(saveDir, 'name-' + encodeURIComponent(a.p.name.toLowerCase()).replace(/%/g, '_') + '.json')
+  const file = joinPath(
+    saveDir,
+    'name-' + encodeURIComponent(a.p.name.toLowerCase()).replace(/%/g, '_') + '.json',
+  )
   assert.equal(JSON.parse(readFileSync(file, 'utf8')).profile.gold, 80)
   a.profile.gold = 81
   const hp = a.p.hp
@@ -1020,7 +1031,7 @@ test('Player saves reload after disconnect and keep progression', () => {
   assert.equal(saved.level, 4)
   assert.equal(saved.profile.gold, 81)
   const again = new Simulation({ saveDir })
-  const client = again.connect(() => {})
+  const client = again.connect(() => { })
   again.receive(client, { op: 'join', job: 1, race: 1, name: a.p.name, color: '#abcdef' })
   const loaded = again.players.get(client.id)
   assert.equal(loaded.level, 4)
@@ -1033,7 +1044,7 @@ test('Player saves reload after disconnect and keep progression', () => {
   assert.equal(loaded.z, z)
   assert.equal(loaded.hp, hp)
   writeFileSync(joinPath(saveDir, 'name-casse.json'), '{')
-  const broken = again.connect(() => {})
+  const broken = again.connect(() => { })
   const errors = []
   again.clients.get(broken.id).send = (msg) => errors.push(msg)
   again.receive(broken, { op: 'join', job: 0, race: 0, name: 'casse', color: '#112233' })
@@ -1043,7 +1054,7 @@ test('Player saves reload after disconnect and keep progression', () => {
 test('Saved account keeps its hero name, appearance and summary', () => {
   const saveDir = mkdtempSync(joinPath(tmpdir(), 'frostvale-save-'))
   const sim = new Simulation({ saveDir })
-  const client = sim.connect(() => {}, false, undefined, 'akadmin')
+  const client = sim.connect(() => { }, false, undefined, 'akadmin')
   sim.receive(client, { op: 'join', job: 2, race: 1, name: 'Givre', color: '#18a086' })
   const hero = sim.players.get(client.id)
   setLevel(hero, 3)
@@ -1059,7 +1070,7 @@ test('Saved account keeps its hero name, appearance and summary', () => {
     gold: 44,
   })
   const again = new Simulation({ saveDir })
-  const next = again.connect(() => {}, false, undefined, 'akadmin')
+  const next = again.connect(() => { }, false, undefined, 'akadmin')
   again.receive(next, { op: 'join', job: 0, race: 0, name: 'AutreNom', color: '#abcdef' })
   const loaded = again.players.get(next.id)
   assert.equal(loaded.name, 'Givre')

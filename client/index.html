@@ -1,170 +1,200 @@
 <!doctype html>
 <html lang="fr">
-
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Frostvale — Les terres de Fort-Givre</title>
-  <link rel="icon" href="data:," />
-  <link rel="stylesheet" href="/client/style.css" />
-  <link rel="stylesheet" href="/client/book.css" />
-  <link rel="stylesheet" href="/client/cutting.css" />
-  <link rel="stylesheet" href="/client/adventure.css" />
-  <link rel="stylesheet" href="/client/menus.css" />
-  <script type="importmap">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Frostvale — Les terres de Fort-Givre</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/client/style.css" />
+    <link rel="stylesheet" href="/client/book.css" />
+    <link rel="stylesheet" href="/client/cutting.css" />
+    <link rel="stylesheet" href="/client/adventure.css" />
+    <link rel="stylesheet" href="/client/menus.css" />
+    <script type="importmap">
       { "imports": { "three": "/vendor/build/three.module.js", "three/addons/": "/vendor/examples/jsm/" } }
     </script>
-</head>
+  </head>
 
-<body>
-  <canvas id="view"></canvas>
-  <section id="creation">
-    <header id="logo">
-      <svg viewBox="0 0 330 64" fill="currentColor" aria-hidden="true">
-        <path
-          d="M0 54 99 50l29-21 11 7 26-28 25 28 11-8 30 22 99 4H203l-11-8 14 4-7-13-10 5-24-23-30 30 4-8-10-5-9 13 14-4-10 9Z" />
-        <path d="M165 27 144 54l15-10 6 17 6-17 16 10Z" />
-        <path d="M79 28h16l4-16 4 16h16l-16 3-4 12-4-12zM211 28h16l4-16 4 16h16l-16 3-4 12-4-12z" />
-      </svg>
-      <h1>Frostvale</h1>
-    </header>
-    <div id="rotate"></div>
-    <div id="auth-required" class="panel" hidden>
-      <i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i>
-      <h2>Connexion requise</h2>
-      <div class="trim">◆</div>
-      <p id="auth-description">Connectez-vous avec votre compte pour jouer</p>
-      <button class="primary" id="auth-login">Se connecter</button>
-    </div>
-    <form id="creator" class="panel" hidden>
-      <i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i>
-      <h2 id="creator-title">Création du héros</h2>
-      <div class="trim">◆</div>
-      <div id="create-fields">
-        <label for="name">Pseudonyme</label>
-        <div class="input">
-          <input id="name" maxlength="18" required autocomplete="off" spellcheck="false"
-            placeholder="Nom du héros" /><button type="button" id="random" title="Nom aléatoire"
-            aria-label="Nom aléatoire"></button>
-        </div>
-        <h3>Race</h3>
-        <div id="races" class="choices"></div>
-        <h3>Classe</h3>
-        <div id="jobs" class="choices"></div>
-        <p id="role"></p>
-        <h3>Couleur de la tenue</h3>
-        <div id="colors"></div>
-      </div>
-      <div id="hero-info" hidden>
-        <strong id="hero-name"></strong>
-        <dl>
-          <div><dt>Race</dt><dd id="hero-race"></dd></div>
-          <div><dt>Classe</dt><dd id="hero-job"></dd></div>
-          <div><dt>Niveau</dt><dd id="hero-level"></dd></div>
-          <div><dt>Or</dt><dd id="hero-gold"></dd></div>
-        </dl>
-        <p id="hero-role"></p>
-      </div>
-      <button class="primary" id="enter">Entrer dans le monde</button>
-      <div id="invalid" role="alert"></div>
-    </form>
-    <button id="logout" hidden>Se déconnecter</button>
-  </section>
-  <section id="game" hidden>
-    <div id="labels"></div>
-    <div id="party">
-      <div id="self" class="frame">
-        <div class="portrait"><img id="face" alt="" /><b id="level"></b></div>
-        <div class="stats">
-          <strong id="player"></strong>
-          <small id="law" hidden></small>
-          <div class="bar"><i></i><small></small></div>
-          <div class="bar"><i></i><small></small></div>
-        </div>
-      </div>
-      <div id="target" class="frame" hidden>
-        <div class="stats">
-          <strong></strong>
-          <div class="bar"><i></i><small></small></div>
-          <small id="range"></small>
-          <button type="button" id="pvp" hidden>Attaquer en JcJ</button>
-        </div>
-      </div>
-    </div>
-    <div id="raid" hidden><strong></strong>
-      <div class="bar"><i></i><small></small></div><b></b>
-    </div>
-    <div id="allies"></div>
-    <aside>
-      <div id="location"></div>
-      <canvas id="map" role="button" tabindex="0" aria-label="Carte du monde" title="Carte du monde · C" width="320"
-        height="320"></canvas>
-      <div id="time"></div>
-    </aside>
-    <div id="chat">
-      <div id="feed"></div>
-      <input id="say" placeholder="Entrée pour discuter" autocomplete="off" maxlength="180" />
-    </div>
-    <div id="actions">
-      <div id="cast" class="bar" hidden><i></i><small></small></div>
-      <div id="slots"></div>
-      <div class="bar" id="xp"><i></i><small></small></div>
-    </div>
-    <div id="crosshair" hidden></div>
-    <div id="cutting" class="panel" hidden>
-      <header>
-        <span id="toolIcon"></span><b id="cutTitle"></b><span id="cutScore"></span><span id="cutTime"></span>
-        <div id="beats"></div>
+  <body>
+    <canvas id="view"></canvas>
+    <section id="creation">
+      <header id="logo">
+        <svg viewBox="0 0 330 64" fill="currentColor" aria-hidden="true">
+          <path
+            d="M0 54 99 50l29-21 11 7 26-28 25 28 11-8 30 22 99 4H203l-11-8 14 4-7-13-10 5-24-23-30 30 4-8-10-5-9 13 14-4-10 9Z"
+          />
+          <path d="M165 27 144 54l15-10 6 17 6-17 16 10Z" />
+          <path d="M79 28h16l4-16 4 16h16l-16 3-4 12-4-12zM211 28h16l4-16 4 16h16l-16 3-4 12-4-12z" />
+        </svg>
+        <h1>Frostvale</h1>
       </header>
-      <div id="rhythm"><span></span><i id="needle"></i></div>
-      <footer>
-        <button id="strike">Espace · Frapper</button><span id="cutHint" aria-live="polite"></span><button id="stopCut"
-          title="Annuler la récolte">Échap</button>
-      </footer>
-    </div>
-    <button id="near" hidden></button>
-    <nav id="tools"></nav>
-    <div id="book" hidden>
-      <div class="panel" role="dialog" aria-labelledby="bookTitle">
-        <header>
-          <img id="resident" alt="" hidden />
-          <div class="bookHeading">
-            <small id="bookSection"></small>
-            <h2 id="bookTitle"></h2>
+      <div id="rotate"></div>
+      <div id="auth-required" class="panel" hidden>
+        <i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i>
+        <h2>Connexion requise</h2>
+        <div class="trim">◆</div>
+        <p id="auth-description">Connectez-vous avec votre compte pour jouer</p>
+        <button class="primary" id="auth-login">Se connecter</button>
+      </div>
+      <form id="creator" class="panel" hidden>
+        <i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i>
+        <h2 id="creator-title">Création du héros</h2>
+        <div class="trim">◆</div>
+        <div id="create-fields">
+          <label for="name">Pseudonyme</label>
+          <div class="input">
+            <input
+              id="name"
+              maxlength="18"
+              required
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Nom du héros"
+            /><button type="button" id="random" title="Nom aléatoire" aria-label="Nom aléatoire"></button>
           </div>
-          <b id="gold"></b><button id="closeBook" aria-label="Fermer">×</button>
+          <h3>Race</h3>
+          <div id="races" class="choices"></div>
+          <h3>Classe</h3>
+          <div id="jobs" class="choices"></div>
+          <p id="role"></p>
+          <h3>Couleur de la tenue</h3>
+          <div id="colors"></div>
+        </div>
+        <div id="hero-info" hidden>
+          <strong id="hero-name"></strong>
+          <dl>
+            <div>
+              <dt>Race</dt>
+              <dd id="hero-race"></dd>
+            </div>
+            <div>
+              <dt>Classe</dt>
+              <dd id="hero-job"></dd>
+            </div>
+            <div>
+              <dt>Niveau</dt>
+              <dd id="hero-level"></dd>
+            </div>
+            <div>
+              <dt>Or</dt>
+              <dd id="hero-gold"></dd>
+            </div>
+          </dl>
+          <p id="hero-role"></p>
+        </div>
+        <button class="primary" id="enter">Entrer dans le monde</button>
+        <div id="invalid" role="alert"></div>
+      </form>
+      <button id="logout" hidden>Se déconnecter</button>
+    </section>
+    <section id="game" hidden>
+      <div id="labels"></div>
+      <div id="party">
+        <div id="self" class="frame">
+          <div class="portrait"><img id="face" alt="" /><b id="level"></b></div>
+          <div class="stats">
+            <strong id="player"></strong>
+            <small id="law" hidden></small>
+            <div class="bar"><i></i><small></small></div>
+            <div class="bar"><i></i><small></small></div>
+          </div>
+        </div>
+        <div id="target" class="frame" hidden>
+          <div class="stats">
+            <strong></strong>
+            <div class="bar"><i></i><small></small></div>
+            <small id="range"></small>
+            <button type="button" id="pvp" hidden>Attaquer en JcJ</button>
+          </div>
+        </div>
+      </div>
+      <div id="raid" hidden>
+        <strong></strong>
+        <div class="bar"><i></i><small></small></div>
+        <b></b>
+      </div>
+      <div id="allies"></div>
+      <aside>
+        <div id="location"></div>
+        <canvas
+          id="map"
+          role="button"
+          tabindex="0"
+          aria-label="Carte du monde"
+          title="Carte du monde · C"
+          width="320"
+          height="320"
+        ></canvas>
+        <div id="time"></div>
+      </aside>
+      <div id="chat">
+        <div id="feed"></div>
+        <input id="say" placeholder="Entrée pour discuter" autocomplete="off" maxlength="180" />
+      </div>
+      <div id="actions">
+        <div id="cast" class="bar" hidden><i></i><small></small></div>
+        <div id="slots"></div>
+        <div class="bar" id="xp"><i></i><small></small></div>
+      </div>
+      <div id="crosshair" hidden></div>
+      <div id="cutting" class="panel" hidden>
+        <header>
+          <span id="toolIcon"></span><b id="cutTitle"></b><span id="cutScore"></span
+          ><span id="cutTime"></span>
+          <div id="beats"></div>
         </header>
-        <nav id="pages"></nav>
-        <div id="content"></div>
-        <footer id="feedback" aria-live="polite"></footer>
+        <div id="rhythm"><span></span><i id="needle"></i></div>
+        <footer>
+          <button id="strike">Espace · Frapper</button><span id="cutHint" aria-live="polite"></span
+          ><button id="stopCut" title="Annuler la récolte">Échap</button>
+        </footer>
       </div>
-    </div>
-    <div id="alert"></div>
-    <div id="notice"></div>
-    <div id="touch" hidden>
-      <div id="stick" aria-label="Déplacement"><i></i></div>
-      <div id="touchActions">
-        <button id="touchTarget" type="button">Cible</button>
-        <button id="touchUse" type="button">Agir</button>
-        <button id="touchJump" type="button">Saut</button>
-        <button type="button" data-skill="0">1</button>
-        <button type="button" data-skill="1">2</button>
-        <button type="button" data-skill="2">3</button>
-        <button type="button" data-skill="3">4</button>
-        <button id="touchItem" type="button">5</button>
+      <button id="near" hidden></button>
+      <nav id="tools"></nav>
+      <div id="book" hidden>
+        <div class="panel" role="dialog" aria-labelledby="bookTitle">
+          <header>
+            <img id="resident" alt="" hidden />
+            <div class="bookHeading">
+              <small id="bookSection"></small>
+              <h2 id="bookTitle"></h2>
+            </div>
+            <b id="gold"></b><button id="closeBook" aria-label="Fermer">×</button>
+          </header>
+          <nav id="pages"></nav>
+          <div id="content"></div>
+          <footer id="feedback" aria-live="polite"></footer>
+        </div>
       </div>
+      <div id="alert"></div>
+      <div id="notice"></div>
+      <div id="danger" hidden role="alert">
+        <strong>Trop dangereux</strong>
+        <span></span>
+      </div>
+      <div id="touch" hidden>
+        <div id="stick" aria-label="Déplacement"><i></i></div>
+        <div id="touchActions">
+          <button id="touchTarget" type="button">Cible</button>
+          <button id="touchUse" type="button">Agir</button>
+          <button id="touchJump" type="button">Saut</button>
+          <button type="button" data-skill="0">1</button>
+          <button type="button" data-skill="1">2</button>
+          <button type="button" data-skill="2">3</button>
+          <button type="button" data-skill="3">4</button>
+          <button id="touchItem" type="button">5</button>
+        </div>
+      </div>
+      <button id="pause" aria-label="Menu" title="Menu · Échap"></button>
+      <pre id="debug" hidden></pre>
+      <div id="overlay" hidden>
+        <div id="menu" class="panel"></div>
+      </div>
+    </section>
+    <div id="loading">
+      <h2>Frostvale</h2>
+      <p>Ouverture des portes de Fort-Givre…</p>
     </div>
-    <button id="pause" aria-label="Menu" title="Menu · Échap"></button>
-    <pre id="debug" hidden></pre>
-    <div id="overlay" hidden>
-      <div id="menu" class="panel"></div>
-    </div>
-  </section>
-  <div id="loading">
-    <h2>Frostvale</h2>
-    <p>Ouverture des portes de Fort-Givre…</p>
-  </div>
-  <script type="module" src="/client/main.js"></script>
-</body>
-
+    <script type="module" src="/client/main.js"></script>
+  </body>
 </html>

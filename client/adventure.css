@@ -125,6 +125,10 @@
   background: var(--color);
   box-shadow: 0 0 0 1px #fff5;
 }
+.zoneLine.deadly,
+.legend p.deadly {
+  color: #ff9b8c;
+}
 #content .legend p {
   margin: 0.35em 0;
   color: var(--pale);

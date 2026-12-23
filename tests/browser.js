@@ -97,6 +97,7 @@ try {
     assert.match(await page.locator('#player').textContent(), new RegExp(name + '$'))
     assert.match(await page.locator('#feed').textContent(), /\[Système\] Bienvenue à Fort-Givre/)
     assert.match(await page.locator('#feed').textContent(), /\[Aide\] V pour tourner la vue/)
+    assert.equal(await page.locator('#danger').isHidden(), true)
     console.log('Connected', name)
     return { page, seen, events, mobs }
   }
