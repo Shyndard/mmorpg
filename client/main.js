@@ -54,7 +54,25 @@ function resize() {
   camera.updateProjectionMatrix()
 }
 window.onresize = resize
+document.addEventListener('fullscreenchange', resize)
+document.addEventListener('webkitfullscreenchange', resize)
 resize()
+function fullscreenElement() {
+  return document.fullscreenElement || document.webkitFullscreenElement
+}
+function enterFullscreen() {
+  const root = document.documentElement
+  if (fullscreenElement()) return
+  const request = root.requestFullscreen || root.webkitRequestFullscreen
+  if (!request) return
+  Promise.resolve(request.call(root)).catch(() => {})
+}
+function leaveFullscreen() {
+  if (!fullscreenElement()) return
+  const exit = document.exitFullscreen || document.webkitExitFullscreen
+  if (!exit) return
+  Promise.resolve(exit.call(document)).catch(() => {})
+}
 const illuminate = sky(scene, renderer),
   world = buildWorld(scene)
 const creator = createHero(scene, renderer, join)
@@ -244,6 +262,7 @@ const app = {
     book.clear()
     entities.clear()
     controls.reset()
+    leaveFullscreen()
   },
 }
 const controls = new Controls(canvas, camera, app)
@@ -360,6 +379,7 @@ mountGm(app)
 function join(data) {
   if (socket) return
   pendingName = data.name
+  enterFullscreen()
   $('enter').disabled = true
   const input = () => {
     const move = controls.packet()

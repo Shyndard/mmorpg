@@ -40,11 +40,14 @@ export function unlocked(learned, skill) {
   return skill === 0 || learned.some((id) => talents.nodes[id].skill === skill)
 }
 export const rank = (xp) => tradeRank(xp)
-export const activeQuest = (progress, i, level = 1) => {
-  const required = quests[i].requires
+export const repeatWait = (repeatAt, i, now = Date.now()) => Math.max(0, (repeatAt?.[i] || 0) - now)
+export const activeQuest = (progress, i, level = 1, repeatAt, now = Date.now()) => {
+  const quest = quests[i]
+  const required = quest.requires
   return (
-    level >= (quests[i].level || 1) &&
+    level >= (quest.level || 1) &&
     progress[i] !== -1 &&
-    (required === undefined || progress[required] === -1)
+    (required === undefined || progress[required] === -1) &&
+    !(quest.repeat && repeatWait(repeatAt, i, now))
   )
 }

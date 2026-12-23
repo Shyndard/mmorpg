@@ -499,6 +499,7 @@ export function menu(mode, app) {
       [
         'Système',
         [
+          'Plein écran · dès l’entrée dans le monde',
           'Échap · Fermer ou désélectionner  /  F3 · Diagnostic',
           ...(app.isGm ? ['F4 · Maître du jeu  /  No clip dans l’onglet Monde'] : []),
         ],

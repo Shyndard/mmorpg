@@ -68,8 +68,11 @@ function restoreProfile(saved, job) {
     if (count(entry?.count))
       profile.hunt[i] = { count: entry.count, best: Math.min(maxLevel, count(entry.best)) }
   }
-  for (const [i] of profile.quests.entries())
+  for (const [i] of profile.quests.entries()) {
     if (count(saved.repeats?.[i])) profile.repeats[i] = saved.repeats[i]
+    if (Number.isSafeInteger(saved.repeatAt?.[i]) && saved.repeatAt[i] > 0)
+      profile.repeatAt[i] = saved.repeatAt[i]
+  }
   if (Array.isArray(saved.relays))
     profile.relays = relays.flatMap((_, i) => (!i || saved.relays.includes(i) ? [i] : []))
   profile.gold = Number.isSafeInteger(saved.gold) && saved.gold >= 0 ? saved.gold : profile.gold

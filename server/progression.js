@@ -17,6 +17,7 @@ export function newProfile() {
     lairs: [],
     hunt: {},
     repeats: {},
+    repeatAt: {},
     fishing: { total: 0, records: {}, useBait: false, last: null },
     gold: economy.startingGold,
     bag: { ...economy.startingBag },
@@ -50,7 +51,13 @@ export function addItem(profile, item, quantity) {
 export function progress(sim, p, event, key, tier) {
   const counts = p.profile.quests
   quests.forEach((q, i) => {
-    if (q.event !== event || key !== q.key || !activeQuest(counts, i, p.level) || counts[i] >= q.count) return
+    if (
+      q.event !== event ||
+      key !== q.key ||
+      !activeQuest(counts, i, p.level, p.profile.repeatAt) ||
+      counts[i] >= q.count
+    )
+      return
     if (event === 'kill' && q.level && tier !== q.level - 1) return
     p.profileDirty = true
     if (++counts[i] === q.count)

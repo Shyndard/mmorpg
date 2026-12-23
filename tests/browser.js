@@ -39,6 +39,14 @@ try {
     page.on('console', (msg) => {
       if (msg.type() === 'error') console.error(msg.text())
     })
+    await page.addInitScript(() => {
+      window.fullscreenRequests = 0
+      Element.prototype.requestFullscreen = function () {
+        window.fullscreenRequests++
+        return Promise.resolve()
+      }
+      Element.prototype.webkitRequestFullscreen = Element.prototype.requestFullscreen
+    })
     if (process.env.STEP_FRAMES === '1')
       await page.addInitScript(() => {
         const real = window.requestAnimationFrame.bind(window)
@@ -103,6 +111,7 @@ try {
     assert.match(await page.locator('#feed').textContent(), /\[Système\] Bienvenue à Fort-Givre/)
     assert.match(await page.locator('#feed').textContent(), /\[Aide\] V pour tourner la vue/)
     assert.equal(await page.locator('#danger').isHidden(), true)
+    assert.ok((await page.evaluate(() => window.fullscreenRequests)) >= 1)
     console.log('Connected', name)
     return { page, seen, events, mobs }
   }

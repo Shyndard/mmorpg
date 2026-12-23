@@ -15,7 +15,7 @@ import socialRules from '../config/social.json' with { type: 'json' }
 import { $, toast } from './hud.js'
 import { icon, icons } from './icons.js'
 import { places, canInteract, npcs, atGuildDoor, houseSpot, atDungeonDoor } from '../shared/world.js'
-import { canLearn, rank, activeQuest, points } from '../shared/rules.js'
+import { canLearn, rank, activeQuest, points, repeatWait } from '../shared/rules.js'
 import { items, rarity } from '../shared/items.js'
 import { equipment, canWear } from '../shared/equipment.js'
 import { professions, canLearnTrade, knownTrade, unlockedRecipe } from '../shared/professions.js'
@@ -313,11 +313,23 @@ export function journal(app, send, me, all, portrait, renderer) {
             repeat: 'Répétables',
           })
         : 'all'
-    const active = relevant.filter(
+    const waiting = relevant.filter(
       (q) =>
-        activeQuest(profile.quests, q.index, me().level) &&
+        q.repeat &&
+        repeatWait(profile.repeatAt, q.index) &&
         (filter === 'all' || filter === q.event || (filter === 'repeat' && q.repeat)),
     )
+    const active = relevant.filter(
+      (q) =>
+        activeQuest(profile.quests, q.index, me().level, profile.repeatAt) &&
+        (filter === 'all' || filter === q.event || (filter === 'repeat' && q.repeat)),
+    )
+    const waitLabel = (ms) => {
+      const minutes = Math.max(1, Math.ceil(ms / 60000))
+      if (minutes < 60) return minutes + ' min'
+      const hours = Math.ceil(minutes / 60)
+      return hours + ' h'
+    }
     active.sort((a, b) => (b.level || 1) - (a.level || 1))
     const done = relevant.filter((q) => q.counted === -1)
     if (view === 'history') {
@@ -337,7 +349,9 @@ export function journal(app, send, me, all, portrait, renderer) {
           'p',
           done.length === relevant.length
             ? 'Vous avez terminé toutes mes quêtes. Merci pour votre aide !'
-            : 'Revenez après avoir progressé dans votre journal.',
+            : waiting.length
+              ? 'Revenez demain pour les missions répétables.'
+              : 'Revenez après avoir progressé dans votre journal.',
         )
     }
     for (const ready of [true, false]) {
@@ -382,13 +396,17 @@ export function journal(app, send, me, all, portrait, renderer) {
     }
     if (npc)
       for (const q of relevant.filter(
-        (q) => q.counted === 0 && !activeQuest(profile.quests, q.index, me().level),
+        (q) => q.counted === 0 && !activeQuest(profile.quests, q.index, me().level, profile.repeatAt),
       ))
         row(
           content,
           'book',
           q.name,
-          q.level ? 'Disponible au niveau ' + q.level : 'Après « ' + quests[q.requires].name + ' »',
+          repeatWait(profile.repeatAt, q.index)
+            ? 'Disponible dans ' + waitLabel(repeatWait(profile.repeatAt, q.index))
+            : q.level
+              ? 'Disponible au niveau ' + q.level
+              : 'Après « ' + quests[q.requires].name + ' »',
         ).classList.add('later')
     if (npc && done.length) {
       const history = element(content, 'details')
@@ -396,7 +414,20 @@ export function journal(app, send, me, all, portrait, renderer) {
       for (const q of done) element(history, 'p', '✓ ' + q.name)
     }
     if (npc) return
-    if (!active.length) element(content, 'p', 'Aucune mission en cours dans cette catégorie.')
+    if (waiting.length) {
+      element(content, 'h3', 'Demain')
+      for (const q of waiting) {
+        const point = npcs[Number(q.npc.slice(1))]
+        row(
+          content,
+          'book',
+          q.name + ' · ↻ Niv. ' + q.level,
+          'Disponible dans ' + waitLabel(repeatWait(profile.repeatAt, q.index)) + ' · ' + point.name,
+        ).classList.add('later')
+      }
+    }
+    if (!active.length && !waiting.length)
+      element(content, 'p', 'Aucune mission en cours dans cette catégorie.')
     if (!done.length)
       element(
         content,

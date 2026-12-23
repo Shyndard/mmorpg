@@ -6,6 +6,7 @@ import { contribute } from './social.js'
 import economy from '../config/economy.json' with { type: 'json' }
 import equipment from '../config/equipment.json' with { type: 'json' }
 import quests from '../config/quests.json' with { type: 'json' }
+import game from '../config/game.json' with { type: 'json' }
 import { activeQuest, canLearn, rank } from '../shared/rules.js'
 import { knownTrade, canLearnTrade, unlockedGather, unlockedRecipe } from '../shared/professions.js'
 import { items, rarity } from '../shared/items.js'
@@ -168,12 +169,15 @@ export function action(sim, p, msg) {
       if (
         !q ||
         q.npc !== target ||
-        !activeQuest(profile.quests, index, p.level) ||
+        !activeQuest(profile.quests, index, p.level, profile.repeatAt) ||
         profile.quests[index] !== q.count
       )
         return error('Quête indisponible.')
       profile.quests[index] = q.repeat ? 0 : -1
-      if (q.repeat) profile.repeats[index] = (profile.repeats[index] || 0) + 1
+      if (q.repeat) {
+        profile.repeats[index] = (profile.repeats[index] || 0) + 1
+        profile.repeatAt[index] = Date.now() + game.repeatQuestDelay * 1000
+      }
       profile.gold += q.gold
       notify(sim, p, q.name + ' · +' + q.gold + ' or', 'Quête')
       grantXp(sim, p, q.xp)
