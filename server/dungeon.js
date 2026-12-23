@@ -1,3 +1,4 @@
+import { movePetToInstance } from './familiars.js'
 import raid from '../config/raid.json' with { type: 'json' }
 import { atDungeonDoor } from '../shared/world.js'
 import { living } from './data.js'
@@ -20,8 +21,7 @@ function transfer(sim, p, instance, point) {
     cast: 0,
     charge: null,
   })
-  const pet = sim.pets.get(p.pet)
-  if (pet) Object.assign(pet, { instance, x: p.x, z: p.z, y: 0 })
+  movePetToInstance(sim, p)
   for (const other of sim.players.values()) if (other.auto === p.id) other.auto = null
   sim.clients.get(p.id)?.send({ op: 'houseChanged' })
 }

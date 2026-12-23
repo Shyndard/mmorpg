@@ -11,6 +11,7 @@ import raid from '../config/raid.json' with { type: 'json' }
 import game from '../config/game.json' with { type: 'json' }
 const V = T.Vector3
 const ring = new T.RingGeometry(0.9, 1, 48).rotateX(-Math.PI / 2)
+const wake = new T.MeshBasicMaterial({ transparent: true, opacity: 0.54, depthWrite: false, color: 0xbbf6ff })
 const sphere = new T.IcosahedronGeometry(0.2, 1)
 const slash = new T.TorusGeometry(0.92, 0.065, 5, 28, 2.4)
 const shadow = new T.CircleGeometry(0.49, 18).rotateX(-Math.PI / 2)
@@ -162,6 +163,17 @@ export function roster(scene, camera, controls, replaceFir) {
       e.shade.visible = obj.visible
       if (obj.visible) {
         e.shade.position.set(loc.x, height(loc.x, loc.z) + 0.053, loc.z)
+        if (e.kind === 'player') {
+          const swimming = e.swim && e.hp && loc.y < 0.24
+          e.shade.material = swimming ? wake : dark
+          e.shade.geometry = swimming ? ring : shadow
+          if (swimming) {
+            const pulse = Math.sin(t * 5) * 0.064
+            e.shade.position.y = 0.105
+            e.shade.rotation.y = obj.rotation.y
+            e.shade.scale.set(0.61 + pulse, 1, (e.anim === 'swim' ? 1.04 : 0.58) + pulse)
+          } else e.shade.scale.setScalar(1)
+        }
         if (e.kind === 'node') {
           if (economy.fields[e.item]?.trade === 'fish') updateShoal(e, all, t, dt)
           else updateResource(e, dt, camera.position, controls.focus)
@@ -305,19 +317,21 @@ export function roster(scene, camera, controls, replaceFir) {
       s = skills[e.job]?.[m.skill],
       dest = all.get(m.target)
     if (up && m.id === me) toast('Niveau ' + (m.level ?? e.level + 1) + ' !', 'notice', 2100)
-    const projectile = mage && dest && !s?.area && !m.healing,
+    const projectile = (mage || m.projectile) && dest && !s?.area && !m.healing,
       aoe = up || s?.area || s?.sprint || m.healing
-    const color = up
-      ? 0xffdb46
-      : m.healing
-        ? 0x7dffb0
-        : mage
-          ? m.skill === 0
-            ? 0xff5d18
-            : 0x5de9ff
-          : e.job === 0
-            ? 0xffb042
-            : 0x49ffb4
+    const color = m.projectile
+      ? m.color
+      : up
+        ? 0xffdb46
+        : m.healing
+          ? 0x7dffb0
+          : mage
+            ? m.skill === 0
+              ? 0xff5d18
+              : 0x5de9ff
+            : e.job === 0
+              ? 0xffb042
+              : 0x49ffb4
     const material = new T.MeshBasicMaterial({
       transparent: true,
       depthWrite: false,
@@ -327,7 +341,7 @@ export function roster(scene, camera, controls, replaceFir) {
     const mesh = new T.Mesh(aoe ? ring : projectile ? sphere : slash, material)
     scene.add(mesh)
     effects.add((dt) => {
-      const f = Math.min(1, (age += dt) / (up ? 1.1 : aoe ? 0.52 : 0.32))
+      const f = Math.min(1, (age += dt) / (up ? 1.1 : aoe ? 0.52 : m.projectile || 0.32))
       mesh.position.copy(e.obj.position)
       if (aoe) {
         mesh.position.y += up ? f * 3 : 0.18

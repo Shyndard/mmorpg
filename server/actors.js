@@ -81,6 +81,7 @@ export function creature(id, type, x, z, boss = false) {
     slowTime: 0,
     stuck: 0,
     windup: 0,
+    shot: null,
     dodge: 0,
   }
 }
@@ -93,7 +94,7 @@ export function stepPlayer(sim, p) {
   for (let i = 0; i < p.cd.length; i++) p.cd[i] = Math.max(0, p.cd[i] - dt)
   p.swim = swimming(p.x, p.z)
   p.slowTime = Math.max(0, p.slowTime - dt)
-  p.speed = (p.sprint ? p.sprintSpeed : p.swim ? game.swim : game.speed) * (p.slowTime ? 1 - p.slow : 1)
+  p.speed = (p.swim ? game.swim : p.sprint ? p.sprintSpeed : game.speed) * (p.slowTime ? 1 - p.slow : 1)
   p.resource = Math.min(p.maxResource, p.resource + dt * cls.regen)
   if (!p.recovery) p.hp = Math.min(p.maxHp, p.hp + dt * game.recoveryRate * p.maxHp)
 
@@ -101,7 +102,8 @@ export function stepPlayer(sim, p) {
   const input = p.input
   const moving = input && (input.x || input.z)
   const ground = height(p.x, p.z)
-  if (p.jump && p.vy === 0 && p.y <= ground + 0.01) p.vy = p.swim ? game.swimJump : game.jump
+  if (p.jump && p.vy === 0 && p.y <= (p.swim ? 0.13 : ground + 0.01))
+    p.vy = p.swim ? game.swimJump : game.jump
   p.jump = false
   if (p.charge) chargeStep(sim, p)
   else if (input) {
@@ -171,6 +173,16 @@ export function stepMob(sim, m) {
     return
   }
   const stats = monsters[m.type]
+  if (m.shot) {
+    const shot = m.shot
+    shot.left -= dt
+    if (shot.left <= 0) {
+      const victim = sim.players.get(shot.id) || sim.pets.get(shot.id)
+      if (living(victim) && distance(m, victim) <= stats.range + 2 && clearLine(m, victim))
+        hit(sim, m, victim, m.damage)
+      m.shot = null
+    }
+  }
   m.action = Math.max(0, m.action - dt)
   m.swing = Math.max(0, m.swing - dt)
   m.slowTime = Math.max(0, m.slowTime - dt)
@@ -276,7 +288,13 @@ export function stepMob(sim, m) {
       m.windup = 0
       m.dodge = stats.dodgeTime || 0
       m.swing = stats.frenzyAt && m.hp / m.maxHp <= stats.frenzyAt ? stats.frenzyPeriod : stats.period
-      hit(sim, m, target, m.damage * (m.boss ? bosses.damageMultiplier : 1))
+      if (stats.projectile) {
+        m.shot = { id: target.id, left: stats.projectile }
+        sim.emit(
+          { op: 'fx', id: m.id, target: target.id, projectile: stats.projectile, color: stats.tint },
+          m,
+        )
+      } else hit(sim, m, target, m.damage * (m.boss ? bosses.damageMultiplier : 1))
     }
     return
   }

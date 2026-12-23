@@ -1,3 +1,5 @@
+import bosses from '../../config/bosses.json' with { type: 'json' }
+import zones from '../../config/zones.json' with { type: 'json' }
 import { Batch, tint, snow, ice, beam, wood, stone, gold, iron } from './geometry.js'
 import { river, random, ruins, height } from '../../shared/world.js'
 import * as T from 'three'
@@ -13,6 +15,25 @@ function crystal({ b, l, glow }, x, y, z, h) {
 export function landmarks(ctx) {
   const { b, l, shadow, scene } = ctx,
     rng = random(4444)
+  // Thin stone inlays and floating sigils frame each lair without blocking movement.
+  for (const [i, boss] of bosses.variants.entries()) {
+    const color = zones[i].color
+    const point = (a, r) => {
+      const x = boss.x + Math.sin(a) * r,
+        z = boss.z + Math.cos(a) * r
+      return [x, height(x, z) + 0.085, z]
+    }
+    for (let n = 0; n < 40; n++) {
+      const a = (n * Math.PI) / 20
+      const [x, y, z] = point(a, 7.4)
+      b.beam(point(a, 7), point(a + 0.139, 7), 0.36, 0.07, iron)
+      l.beam(point(a, 6.8), point(a + 0.139, 6.8), 0.09, 0.045, color)
+      if (n % 5) continue
+      b.tube(x, y - 0.18, z, 0.63, 0.46, 0.28, stone, 6)
+      l.gem(x, y + 0.72, z, 0.21, 0.8, color)
+      for (let j = 0; j <= i; j++) l.gem(x, y + 1.37 + j * 0.26, z, 0.085, 0.17, gold)
+    }
+  }
   // Ruined dwarf kings and the broken arch of Barbe-Fendue.
   for (const [x, z, h] of ruins) {
     const y = height(x, z)

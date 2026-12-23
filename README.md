@@ -143,7 +143,7 @@ Ses cinq phases alternent fouets en éventail, taches d’encre ciblées et mar�
 
 ## Carte et difficulté
 
-Appuyez sur **C** ou cliquez sur la mini-carte. Glissez la grande carte pour explorer, zoomez à la molette ou avec les boutons et recentrez la vue sur le hall, un allié ou votre personnage. Loin de Fort-Givre, notamment dans les Confins, la carte s’ouvre sur l’ensemble du monde. Les étoiles indiquent les repaires des mini-boss. En zoomant, vous verrez aussi les habitants, les parcelles et les ennemis proches.
+Appuyez sur **C** ou cliquez sur la mini-carte. Glissez la grande carte pour explorer, zoomez à la molette ou avec les boutons et recentrez la vue sur le hall, un allié ou votre personnage. Loin de Fort-Givre, notamment dans les Confins, la carte s’ouvre sur l’ensemble du monde. Dans **Zones**, sélectionnez un niveau pour localiser un secteur de chasse et voir ses deux espèces terrestres. Dans **Repaires**, choisissez l’une des cinq étoiles des mini-boss ou l’un des deux crânes des géants. Pour Poulpocalypse, la carte montre le passage derrière la cascade. En zoomant, vous verrez aussi les habitants, les parcelles et les ennemis proches.
 
 Les zones de difficulté forment dix cercles autour de la fontaine de Fort-Givre. La mini-carte indique le niveau minimal du secteur. Si ce niveau dépasse le vôtre de plus de cinq niveaux, un bandeau indique que la zone est trop dangereuse, et la carte marque le secteur. Les adversaires conservent au moins le niveau de leur espèce. Leur puissance dépend de leur point d’apparition, même si vous les attirez dans une autre zone.
 
@@ -159,6 +159,8 @@ Les zones de difficulté forment dix cercles autour de la fontaine de Fort-Givre
 | Terres du tonnerre | 365 à moins de 410 m | 8 | ×2,14 | ×1,71 | ×1,90 |
 | Glacier noir | 410 à moins de 455 m | 9 | ×2,36 | ×1,84 | ×2 |
 | Couronne solaire | Dès 455 m | 10 | ×2,58 | ×1,97 | ×2,10 |
+
+Chaque zone abrite deux espèces terrestres qui fournissent le matériau du niveau. Dans les Terres du tonnerre et le Glacier noir, l’Arbalétrière de la Foudre et l’Augure du Néant préparent leurs tirs pendant 0,85 seconde. Interposez un obstacle ou éloignez-vous avant l’impact. Dans la Couronne solaire, le Paladin de l’Aube combat au corps à corps.
 
 ## Groupes et guildes
 
@@ -193,7 +195,9 @@ Les quatre métiers se pratiquent avec le même héros : bûcheron, paysan, pêc
 | Veilleur, route du nord             | Achetez ou revendez du duvet, des défenses et des rouages.                                 |
 | Ilwen, au nord-ouest de la fontaine | Commerce de cristaux et de runes, rachat des couronnes et hôtel des ventes entre joueurs.  |
 
-**Équipement (K).** Cinq emplacements : tête, torse, jambes, pieds et arme. L’arme doit convenir à la classe : épée ou hache pour le guerrier, baguette, bâton ou sceptre pour le mage, dague pour le voleur, masse, bâton ou sceptre pour le prêtre. L’onglet Tenue compare les pièces du sac à celles que vous portez. Panoplies indique les bonus de deux et quatre pièces.
+**Inventaire (I).** Les objets s’empilent dans la grille. La bordure indique la rareté et le chiffre indique la quantité. Filtrez par catégorie, cherchez un nom ou triez par valeur, quantité ou rareté. Sélectionnez une case au clic ou avec les flèches pour voir le prix, les recettes et les actions. Assignez une provision à la touche **5** depuis sa fiche.
+
+**Équipement (K).** Dans **Tenue**, faites tourner votre personnage à la souris ou avec les flèches à l’écran. Sélectionnez la tête, le torse, les jambes, les pieds ou l’arme pour filtrer les pièces compatibles. Cliquez sur une pièce pour l’essayer et comparer les bonus de la tenue complète. Validez avec **Équiper** ou équipez directement par double-clic. Cliquez sur une pièce portée puis sur **Retirer** pour la ranger dans le sac. L’onglet **Panoplies** indique les bonus de deux et quatre pièces.
 
 **Butin et forge.** Les monstres ordinaires peuvent lâcher une pièce adaptée à votre classe en plus de l’or et des matériaux. Cette chance passe de 12 % en lisière à 25 % dans la zone la plus dangereuse. Les mini-boss et les deux géants donnent une arme rare de votre classe. Chaque pièce équipée est visible par les autres joueurs. À l’enclume, recyclez des pièces du sac en fragments. Au rang 4 de mineur, combinez une arme rare, quatre fragments et une étoile pour forger l’une des quatre armes légendaires. Les ateliers acceptent jusqu’à 100 fabrications par lot si vous avez les ingrédients.
 
@@ -203,13 +207,13 @@ Les quatre métiers se pratiquent avec le même héros : bûcheron, paysan, pêc
 - Au ponton, un spécimen fournit une à quatre écailles selon sa rareté. La transformation et la vente gardent vos records personnels intacts.
 - Au rang 4, choisissez entre les armes du firmament, issues des armes forgées, et les quatre armes des abysses. Ces dernières combinent une arme de trophée, de l’encre de Poulpocalypse, une pierre de Fenrir solaire, un alliage et du vernis. La fusion astrale offre une autre source d’éclats du firmament. Les composants et pièces se négocient chez Ilwen.
 
-**Familier (F).** Boule, un poulpe dans une sphère d’eau, vous accompagne dès le départ. Le Poulpe impérial du lac se reconnaît à sa couronne. Il prépare sa frappe puis esquive. Vaincre un mini-boss ou Désastroïde débloque son familier. Invoquez ou révoquez le compagnon, changez de familier débloqué, puis activez ou désactivez ses tâches. L’attaque du monstre que vous visez est active par défaut. La récolte des ressources est désactivée. La garde s’active une fois apprise. Vous pouvez le renommer et lui apprendre à mordre, cueillir et garder. Il n’apparaît sur la carte que pour son propriétaire. S’il tombe, ramenez-le chez Joël.
+**Familier (F).** Boule, un poulpe dans une sphère d’eau, vous accompagne dès le départ. Le Poulpe impérial du lac se reconnaît à sa couronne. Il prépare sa frappe puis esquive. Chaque participant admissible au butin a sa propre chance de débloquer un compagnon. Comptez 2 % pour une marmotte, un sanglier des neiges, un loup de cristal, un gobelin frigorifié ou un golem de glace, 25 % pour le mini-boss correspondant et 50 % pour Désastroïde. Dans `config/familiars.json`, les trois valeurs de `dropChance` vont de 0 (jamais) à 1 (toujours). Invoquez ou révoquez le compagnon, changez de familier débloqué, puis activez ou désactivez ses tâches. L’attaque du monstre que vous visez est active par défaut. La récolte des ressources est désactivée. La garde s’active une fois apprise. Vous pouvez le renommer et lui apprendre à mordre, cueillir et garder. Il n’apparaît sur la carte que pour son propriétaire. S’il tombe, ramenez-le chez Joël. Il accélère pour vous rattraper et suit sa cible jusqu’à la fin de sa tâche. Une récolte prend trois secondes. Si vous dépassez 18 m, il abandonne la tâche et vous rejoint. Dans une maison de guilde ou dans le donjon, il reste en repos et revient à la sortie avec ses PV précédents.
 
 **Maître du jeu.** Pour le moment, chaque héros est maître du jeu. Le nom est précédé de ✦. Le panneau s’ouvre en jeu avec **F4** ou le bouton ✦. Trois onglets regroupent le monde, les joueurs et les guildes. On peut annoncer un message, régler l’heure, soigner, passer tout le monde au niveau 10, apparaître une créature ou se téléporter, y compris vers des coordonnées. Pour un joueur, le maître du jeu modifie la race, la classe, la couleur, la position, le niveau, l’expérience, l’or, la vie, la ressource, le sac, l’équipement, le consommable, les quêtes, les talents, les métiers, le familier et le carnet de pêche, puis peut le soigner, l’amener ou l’exclure. Les dégâts, l’armure et les maxima restent calculés à partir de la classe, du niveau et de l’équipement. Pour une guilde, il règle le nom, le coffre, la renommée, les dons, les commissions, les contrats, les membres, les officiers et la maison, ou dissout la guilde. Le passage au niveau maximum remet l’expérience à zéro et restaure la vie.
 
 **Couper, moissonner, pêcher ou miner.** Appuyez sur E près d’une ressource. Le curseur traverse la jauge trois fois. À chaque passage, appuyez une fois sur Espace ou E. Visez le vert pour réussir et le centre doré pour un geste parfait.
 
-**Pêche depuis la berge.** Repérez les bancs de truites dans la rivière à l’est ou les ombles au lac. Sur la carte agrandie, repérez le signe ≈ en zoomant. Approchez à 6 m ou moins puis appuyez sur E pour lancer la ligne. Le flotteur plonge quand le poisson mord. Ferrez avec Espace au centre de la jauge. Le ponton près du pont permet de transformer vos prises.
+**Pêche depuis la berge.** Une fois dans l’eau, vous nagez et la pêche est bloquée. Rejoignez une rive avant de lancer votre ligne. Repérez les bancs de truites dans la rivière à l’est ou les ombles au lac. Sur la carte agrandie, repérez le signe ≈ en zoomant. Approchez à 6 m ou moins puis appuyez sur E pour lancer la ligne. Le flotteur plonge quand le poisson mord. Ferrez avec Espace au centre de la jauge. Le ponton près du pont permet de transformer vos prises.
 
 **Collection de poissons (L).** Chaque pêche réussie inscrit un poisson mesuré dans le carnet, en plus des ressources de cuisine. Découvrez six espèces en rivière et six au lac. Apprenez Pêche au lac dans M → Pêcheur → Talents dès 4 XP. Les fiches indiquent le milieu, les horaires, la rareté, votre record de taille et les trophées de chaque espèce. Le jour va de 6 h à 18 h. La perche solaire mord le jour et l’anguille spectrale la nuit.
 
@@ -267,7 +271,7 @@ Sur la machine hôte, avec une connexion directe à localhost ou 127.0.0.1, entr
 | `/teleport -10 -8`            | Aller aux coordonnées X et Z si elles sont accessibles |
 | `/level 10`                   | Choisir le niveau, de 1 à 10                           |
 | `/heal`                       | Restaurer la vie et la ressource                       |
-| `/spawn 0` à `/spawn 6`       | Faire apparaître un monstre, de la marmotte au poulpe  |
+| `/spawn 0` à `/spawn 22`      | Faire apparaître un monstre, de la marmotte au paladin |
 | `/time 22`                    | Régler l’heure de tous les joueurs                     |
 | `/god`                        | Basculer l’invincibilité du personnage local           |
 

@@ -2,6 +2,11 @@
   "base": "octopus",
   "follow": 2.6,
   "leash": 18,
+  "catchUpSpeed": 17,
+  "gatherTime": 3,
+  "gatherCooldown": 6,
+  "searchRadius": 7,
+  "dropChance": { "normal": 0.02, "boss": 0.25, "mega": 0.5 },
   "reviveNpc": "n5",
   "kinds": {
     "octopus": {

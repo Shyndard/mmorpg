@@ -63,10 +63,15 @@ export function grantXp(sim, p, amount) {
     notify(sim, p, 'Niveau ' + p.level + ' · Un point de talent à dépenser (T).', 'Niveau')
   }
 }
-function unlockFamiliar(sim, p, key) {
-  if (p.profile.familiars.includes(key)) return
-  p.profile.familiars.push(key)
-  notify(sim, p, 'Familier débloqué · ' + familiars.kinds[key].name, 'Familier')
+export function rollFamiliar(sim, p, mob, random = Math.random) {
+  if (mob.summon || mob.dungeon) return
+  const source = mob.mega ? 'mega' : mob.boss ? 'boss' : 'normal'
+  for (const [key, spec] of Object.entries(familiars.kinds)) {
+    if (mob.mega ? !spec.fromMega : spec.fromBoss !== mob.type) continue
+    if (p.profile.familiars.includes(key) || !(random() < familiars.dropChance[source])) continue
+    p.profile.familiars.push(key)
+    notify(sim, p, 'Familier débloqué · ' + spec.name, 'Familier')
+  }
 }
 function rollGear(p, mob) {
   if (!mob.mega && !mob.boss && Math.random() >= rewards.equipmentChance[mob.tier]) return
@@ -92,8 +97,7 @@ export function rewardKill(sim, p, mob) {
   const drop = rollGear(p, mob)
   if (drop) addItem(profile, drop, 1)
   if (mob.boss) addItem(profile, 'crown', 1)
-  if (mob.boss) unlockFamiliar(sim, p, 'boss' + mob.type)
-  if (mob.mega && !mob.dungeon) unlockFamiliar(sim, p, 'vesper')
+  rollFamiliar(sim, p, mob)
   notify(
     sim,
     p,

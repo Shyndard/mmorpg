@@ -92,7 +92,13 @@ function ground(x, z, step) {
         .lerp(near ? pave : dirt, path)
         .multiplyScalar(0.91 + 0.15 * rng())
       const region = zones[dangerTier(X, Z)]
-      if (region.level > 5) col.lerp(new T.Color(region.color), 0.18 + 0.08 * Math.sin(X * 0.13))
+      if (region.level > 1 && !water(X, Z)) {
+        const strength = region.level > 5 ? 0.26 : 0.13
+        col.lerp(
+          new T.Color(region.color),
+          strength * (1 - path) * (0.9 + 0.29 * Math.sin(X * 0.13 + Z * 0.07)),
+        )
+      }
       if (water(X, Z)) col.copy(bank)
       if (Z < -197 && Z > -261 && Math.abs(X) < 8) col.set(0x455576).multiplyScalar(0.69 + rng() * 0.38)
       c.push(col.r, col.g, col.b)

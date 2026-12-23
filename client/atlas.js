@@ -4,6 +4,7 @@ import zones from '../config/zones.json' with { type: 'json' }
 import raid from '../config/raid.json' with { type: 'json' }
 import social from '../config/social.json' with { type: 'json' }
 import bosses from '../config/bosses.json' with { type: 'json' }
+import monsters from '../config/monsters.json' with { type: 'json' }
 import world from '../config/world.json' with { type: 'json' }
 import { dangerTier, dangerGap } from '../shared/rules.js'
 
@@ -30,19 +31,71 @@ export function atlas(parent, me, party, all, target) {
   button(controls, '+', () => focus(center, Math.max(58, span / 1.5)))
   button(legend, 'Ma position', () => focus(me(), 120))
   button(legend, 'Hall des aventuriers', () => focus(hall, 65))
-  button(legend, 'Grotte des marées', () => focus(raid.dungeon.door, 90))
   button(legend, 'Maisons de guilde', () => focus(social.house.door, 60))
   const status = element(legend, 'p')
-  const zoneLines = zones.map((ring) => {
-    const line = element(legend, 'div', 'Niv. ' + ring.level + ' · ' + ring.name, 'zoneLine')
+  const tabs = element(legend, 'div', '', 'atlasTabs')
+  const zonesPanel = element(legend, 'div', '', 'atlasList')
+  const lairsPanel = element(legend, 'div', '', 'atlasList')
+  const details = element(legend, 'div', '', 'atlasDetails')
+  let selectedZone
+  const switchTab = (lairs) => {
+    zonesPanel.hidden = lairs
+    lairsPanel.hidden = !lairs
+    zonesTab.setAttribute('aria-pressed', String(!lairs))
+    lairsTab.setAttribute('aria-pressed', String(lairs))
+    selectedZone = null
+    details.textContent = ''
+  }
+  const zonesTab = button(tabs, 'Zones', () => switchTab(false))
+  const lairsTab = button(tabs, 'Repaires', () => switchTab(true))
+  switchTab(false)
+  const lairs = [
+    { ...raid, label: raid.name.split(',')[0], lair: raid.arena, mega: true },
+    {
+      ...raid.dungeon.door,
+      label: raid.dungeon.name.split(',')[0],
+      lair: raid.dungeon.arena,
+      mega: true,
+      level: raid.dungeon.level,
+    },
+    ...bosses.variants.map((b, i) => ({
+      ...b,
+      label: b.name,
+      level: Math.max(monsters[i].level, areaLevel(b)),
+    })),
+  ]
+  for (const point of lairs) {
+    const b = button(lairsPanel, '', () => {
+      details.textContent = point.lair + ' · ' + point.x + ', ' + point.z
+      focus(point, point.mega ? 105 : 78)
+    })
+    element(b, 'b', (point.mega ? '☠ ' : '★ ') + point.label)
+    element(b, 'small', 'Niv. ' + point.level + ' · ' + point.lair)
+    b.className = point.mega ? 'mapMega' : 'mapMini'
+  }
+  const zoneLines = zones.map((ring, i) => {
+    const radius = (ring.from + (zones[i + 1]?.from ?? limit)) * 0.5
+    const line = button(zonesPanel, '', () => {
+      const a = Math.hypot(me().x, me().z) > 32 ? Math.atan2(me().z, me().x) : 0.79
+      const r = Math.max(50, radius)
+      selectedZone = { x: r * Math.cos(a), z: r * Math.sin(a), ring }
+      focus(selectedZone, 126)
+      details.textContent = ring.fauna.map((id) => monsters[id].name).join(' · ')
+    })
+    line.className = 'zoneLine'
     line.style.setProperty('--color', ring.color)
-    line.title = 'À partir de ' + ring.from + ' m de Fort-Givre'
+    line.title =
+      'À partir de ' +
+      ring.from +
+      ' m de Fort-Givre · ' +
+      ring.fauna.map((id) => monsters[id].name).join(' · ')
     return line
   })
   const key = element(legend, 'div', '', 'atlasKey')
   for (const [glyph, name, color] of [
     ['◆', 'Hall', '#e6bdff'],
     ['⌂', 'Maisons', '#ffb4eb'],
+    ['☠', 'Méga-boss', '#ff997c'],
     ['★', 'Mini-boss', '#ffbe56'],
     ['▲', 'Récolte', '#ffd674'],
     ['≈', 'Pêche', '#abeaff'],
@@ -98,7 +151,8 @@ export function atlas(parent, me, party, all, target) {
     status.classList.toggle('deadly', deadly)
     for (const [i, ring] of zones.entries()) {
       const risky = ring.level - p.level >= dangerGap
-      zoneLines[i].textContent = 'Niv. ' + ring.level + ' · ' + ring.name + (risky ? ' · Trop dangereux' : '')
+      const label = ring.level + ' · ' + ring.name + (risky ? ' ⚠' : '')
+      if (zoneLines[i].textContent !== label) zoneLines[i].textContent = label
       zoneLines[i].classList.toggle('deadly', risky)
     }
     ctx.setTransform(2, 0, 0, 2, 0, 0)
@@ -173,7 +227,34 @@ export function atlas(parent, me, party, all, target) {
           text(npc.name.startsWith('Le ') ? npc.name : npc.name.split(' ')[0], npc.x, npc.z, '#ffecbe', 11)
       for (const e of all.values()) if (e.kind === 'mob' && e.hp && !e.boss) dot(e.x, e.z, 3, '#ff746d')
     }
-    text('☠', raid.dungeon.door.x, raid.dungeon.door.z, '#c7a6ff', 20)
+    if (selectedZone && span < 200) {
+      const { x, z, ring } = selectedZone
+      text(ring.name + ' · Niv. ' + ring.level, x, z - 8 / scale)
+      text(ring.fauna.map((id) => monsters[id].name).join(' · '), x, z + 10 / scale, '#c7eeff', 11)
+    }
+    if (!p.dungeon || span >= 250) {
+      for (const point of lairs) {
+        const color = point.mega ? '#ff9878' : '#ffce67'
+        const radius = point.mega && point.x === raid.x ? raid.radius : 7
+        dot(point.x, point.z, Math.max(7, radius * scale), color + '28')
+        ctx.strokeStyle = color
+        ctx.stroke()
+        text(point.mega ? '☠' : '★', point.x, point.z + 5 / scale, color, point.mega ? 20 : 16)
+        if (span <= 120) {
+          text(point.label, point.x, point.z - 16 / scale, color)
+          text(point.lair, point.x, point.z + 25 / scale, '#fff0c7', 11)
+        }
+      }
+    }
+    if (span >= 500 && h > 330) {
+      for (const [i, ring] of zones.entries()) {
+        if (i < 1) continue
+        const r = (ring.from + (zones[i + 1]?.from ?? limit)) * 0.5
+        const a = i % 2 ? 0.81 : 2.24
+        dot(r * Math.cos(a), r * Math.sin(a), 8, '#0b1c2f')
+        text(String(ring.level), r * Math.cos(a), r * Math.sin(a) + 4 / scale, ring.color, 11)
+      }
+    }
     if (p.dungeon && span < 250) {
       dot(raid.x, raid.z, raid.radius * scale, '#6291aa')
       dot(raid.x, raid.z, (raid.radius - 1) * scale, '#162439')
@@ -181,9 +262,8 @@ export function atlas(parent, me, party, all, target) {
       dot(raid.dungeon.exit.x, raid.dungeon.exit.z, 5, '#58ffd6')
       text('Sortie', raid.dungeon.exit.x, raid.dungeon.exit.z + 16 / scale, '#58ffd6', 12)
     }
-    text('☠', raid.x, raid.z, '#ffb37c', 20)
-    for (const boss of bosses.variants) text('★', boss.x, boss.z, '#ffbe56', 16)
-    if (span >= 125)
+    if (p.dungeon && span < 250) text('☠ Poulpocalypse', raid.x, raid.z, '#c7a6ff')
+    if (span >= 125 && span < 500)
       for (const loc of places) text(loc.short ?? loc.name, loc.x, loc.z - 11 / scale, '#f8edd5', 12)
     text('⌂', social.house.door.x, social.house.door.z, '#ffb4eb', 21)
     if (span < 95) text('Maisons de guilde', social.house.x, social.house.z + 3, '#ffcfef', 12)

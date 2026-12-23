@@ -1,5 +1,5 @@
 import familiars from '../config/familiars.json' with { type: 'json' }
-import { height, move, canInteract, cityTree } from '../shared/world.js'
+import { height, move, clearLine, cityTree, solid, swimming } from '../shared/world.js'
 import { unlockedGather } from '../shared/professions.js'
 import { act, distance, dt, face, game, living } from './data.js'
 import { hit } from './combat.js'
@@ -35,9 +35,9 @@ export function spawnPet(sim, p) {
     owner: p.id,
     type: p.profile.familiar,
     name: stats.name,
-    x: p.x + 1.2,
+    x: p.x,
     z: p.z,
-    y: height(p.x + 1.2, p.z),
+    y: p.y,
     yaw: p.yaw,
     hp: stats.hp,
     maxHp: stats.hp,
@@ -72,98 +72,146 @@ export function refreshPet(sim, p) {
   return pet
 }
 
+export function movePetToInstance(sim, p) {
+  const pet = sim.pets.get(p.pet)
+  if (!pet) return
+  Object.assign(pet, { instance: p.instance, x: p.x, z: p.z, y: p.y, task: null, trail: [], swing: 0 })
+  act(pet, living(pet) ? 'idle' : 'dead', 0)
+}
+
+function workTarget(sim, pet, owner, tasks, learned) {
+  const permitted = (node) =>
+    node?.hp &&
+    !node.cutter &&
+    !node.city &&
+    !(node.tree && cityTree(node.x, node.z)) &&
+    unlockedGather(owner.profile, node.item) &&
+    !(economy.fields[node.item].trade === 'fish' && swimming(owner.x, owner.z)) &&
+    distance(owner, node) <= familiars.leash
+  const canFight = (m) =>
+    living(m) && !m.returning && m.level <= owner.level && distance(owner, m) <= familiars.leash
+  const attack = tasks.attack && learned.includes(0)
+  const gather = tasks.gather && learned.includes(1) && !pet.gather
+  const task = pet.task
+  if (
+    task &&
+    (task.attack ? attack && canFight(sim.mobs.get(task.id)) : gather && permitted(sim.nodes.get(task.id)))
+  )
+    return task
+  const prey = sim.mobs.get(owner.auto)
+  if (attack && canFight(prey)) return { id: prey.id, attack: true }
+  if (!gather) return null
+  let best = null,
+    range = familiars.searchRadius
+  for (const node of [...sim.fields, ...sim.nearbyTrees(pet)]) {
+    const d = distance(pet, node)
+    if (d >= range || !permitted(node) || !clearLine(pet, node, 0.86, 0.34)) continue
+    range = d
+    best = { id: node.id, elapsed: 0 }
+  }
+  return best
+}
+
 export function stepPet(sim, pet) {
   const owner = sim.players.get(pet.owner)
-  if (!owner) {
-    sim.pets.delete(pet.id)
-    return
-  }
+  if (!owner) return sim.pets.delete(pet.id)
+  if (owner.instance) return
   if (!living(pet) || pet.dead) {
-    pet.hp = 0
+    pet.task = null
     act(pet, 'dead', 0)
     return
   }
   const stats = petStats(owner)
+  pet.level = owner.level
   pet.swing = Math.max(0, pet.swing - dt)
   pet.gather = Math.max(0, pet.gather - dt)
-  const learned = owner.profile.petLearned || []
-  const tasks = owner.profile.petTasks || { attack: true, gather: false, guard: true }
-  if (!living(owner)) {
-    follow(pet, owner, stats.speed)
-    return
+  pet.action = Math.max(0, (pet.action || 0) - dt)
+  const learned = owner.profile.petLearned
+  const tasks = owner.profile.petTasks
+  const gap = distance(pet, owner)
+  const speed = Math.min(familiars.catchUpSpeed, stats.speed + Math.max(0, gap - familiars.follow) * 1.5)
+  // Keep the owner's route around corners when a direct shortcut is blocked.
+  const trail = (pet.trail ??= [])
+  if (!trail.length || distance(owner, trail.at(-1)) > 0.55) {
+    trail.push({ x: owner.x, z: owner.z })
+    if (trail.length > 128) trail.shift()
   }
-  if (tasks.guard && learned.includes(4) && owner.recovery && owner.hp < owner.maxHp) {
+  if (living(owner) && tasks.guard && learned.includes(4) && owner.recovery && owner.hp < owner.maxHp) {
     for (const m of sim.mobs.values())
       if (living(m) && m.aggro === owner.id && distance(pet, m) < 8) {
         m.aggro = pet.id
         break
       }
   }
-  const prey = owner.auto && sim.mobs.get(owner.auto)
-  if (tasks.attack && learned.includes(0) && living(prey) && prey.level <= owner.level && distance(pet, prey) < 14) {
-    face(pet, prey)
-    if (distance(pet, prey) > stats.range) walk(pet, prey, stats.speed)
-    else if (!pet.swing) {
-      act(pet, 'attack', game.attackDuration)
-      pet.swing = stats.period
-      hit(sim, pet, prey, stats.damage)
+  const task = (pet.task =
+    living(owner) && gap <= familiars.leash ? workTarget(sim, pet, owner, tasks, learned) : null)
+  if (task) {
+    const target = task.attack ? sim.mobs.get(task.id) : sim.nodes.get(task.id)
+    face(pet, target)
+    const reach = task.attack
+      ? target.mega
+        ? stats.range
+        : target.boss
+          ? 1.25
+          : 0.91
+      : target.tree
+        ? 0.94
+        : 0.57
+    if (distance(pet, target) > reach || !clearLine(pet, target, task.attack ? 0 : reach)) {
+      walk(pet, target, Math.max(speed, game.speed), reach * 0.9)
+      if (pet.stuck > 2) {
+        pet.task = null
+        pet.gather = 2
+      }
+    } else if (task.attack) {
+      if (!pet.swing) {
+        act(pet, 'attack', game.attackDuration)
+        pet.swing = stats.period
+        hit(sim, pet, target, stats.damage)
+      } else if (!pet.action) act(pet, 'idle', 0)
+    } else {
+      act(pet, 'gather', dt * 2)
+      task.elapsed += dt
+      if (task.elapsed >= familiars.gatherTime) {
+        target.hp = 0
+        sim.regrowing.add(target)
+        target.readyAt = sim.time + economy.regrowth
+        addItem(owner.profile, target.item, learned.includes(3) ? 2 : 1)
+        owner.profile.trades[economy.fields[target.item].trade]++
+        owner.profileDirty = true
+        pet.task = null
+        pet.gather = familiars.gatherCooldown
+        notify(sim, owner, pet.name + ' a récolté ' + target.name + '.', 'Familier')
+      }
     }
     return
   }
-  if (tasks.gather && learned.includes(1) && !pet.gather) {
-    let best = null,
-      bestD = 7
-    for (const node of sim.nodes.values()) {
-      if (!node.hp || node.cutter || node.city || (node.tree && cityTree(node.x, node.z))) continue
-      if (!unlockedGather(owner.profile, node.item)) continue
-      const d = distance(pet, node)
-      if (d < bestD) {
-        best = node
-        bestD = d
-      }
-    }
-    if (best) {
-      if (!canInteract(pet, best) && distance(pet, best) > 1.6) walk(pet, best, stats.speed)
-      else {
-        const bonus = learned.includes(3) ? 1 : 0
-        best.hp = 0
-        sim.regrowing.add(best)
-        best.readyAt = sim.time + economy.regrowth
-        addItem(owner.profile, best.item, 1 + bonus)
-        owner.profile.trades[economy.fields[best.item].trade]++
-        owner.profileDirty = true
-        pet.gather = 6
-        notify(sim, owner, pet.name + ' a récolté ' + best.name + '.', 'Familier')
-      }
-      return
-    }
-  }
-  follow(pet, owner, stats.speed)
-}
-
-function follow(pet, owner, speed) {
   const dest = {
     x: owner.x - Math.sin(owner.yaw) * familiars.follow,
     z: owner.z - Math.cos(owner.yaw) * familiars.follow,
   }
-  if (distance(pet, owner) > familiars.leash) {
-    pet.x = dest.x
-    pet.z = dest.z
-    pet.y = height(pet.x, pet.z)
-    return
+  if (!solid(dest.x, dest.z) && clearLine(pet, dest, 0, 0.36)) {
+    trail.length = 0
+    return walk(pet, dest, speed, 0.24)
   }
-  if (distance(pet, dest) > 0.4) walk(pet, dest, speed)
-  else act(pet, 'idle', 0)
+  const shortcut = trail.findLastIndex((point) => clearLine(pet, point, 0, 0.36))
+  if (shortcut > 0) trail.splice(0, shortcut)
+  walk(pet, trail[0], speed, trail.length === 1 ? 1.15 : 0.12)
 }
 
-function walk(pet, dest, speed) {
+function walk(pet, dest, speed, stop) {
   const d = distance(pet, dest)
-  if (d < 0.08) return
+  if (d <= stop) return act(pet, 'idle', 0)
   face(pet, dest)
-  const step = Math.min(d, speed * dt)
+  const step = Math.min(d - stop, speed * dt)
   move(pet, Math.sin(pet.yaw) * step, Math.cos(pet.yaw) * step)
+  if (distance(pet, dest) > d - step * 0.1) {
+    pet.stuck = (pet.stuck || 0) + dt
+    const turn = pet.yaw + (pet.stuck < 1.5 ? 1 : -1) * 1.45
+    move(pet, Math.sin(turn) * step, Math.cos(turn) * step)
+  } else pet.stuck = 0
   pet.y = height(pet.x, pet.z)
-  act(pet, 'run', 0)
+  if (!pet.action || pet.anim !== 'attack') act(pet, 'run', 0)
 }
 
 export function familiarAction(sim, p, msg) {
@@ -178,17 +226,17 @@ export function familiarAction(sim, p, msg) {
   }
   if (action === 'summon') {
     const next = key || p.profile.familiar
+    if (p.pet && next === p.profile.familiar) return sim.error(p, 'Ce familier est déjà invoqué.')
     if (!p.profile.familiars.includes(next)) return sim.error(p, 'Familier indisponible.')
     const defaults = new Set(['Boule', ...Object.values(familiars.kinds).map((kind) => kind.name)])
-    if (!p.profile.petName || defaults.has(p.profile.petName)) p.profile.petName = familiars.kinds[next].name
+    if (!p.profile.petName || (next !== p.profile.familiar && defaults.has(p.profile.petName)))
+      p.profile.petName = familiars.kinds[next].name
     p.profile.familiar = next
     p.profile.petOut = true
     const pet = refreshPet(sim, p)
     pet.hp = pet.maxHp
     pet.dead = false
-    pet.x = p.x + 1.2
-    pet.z = p.z
-    pet.y = height(pet.x, pet.z)
+    movePetToInstance(sim, p)
     p.profileDirty = true
     notify(sim, p, pet.name + ' vous rejoint.', 'Familier')
     return
@@ -235,9 +283,7 @@ export function familiarAction(sim, p, msg) {
     if (!pet || living(pet)) return sim.error(p, 'Votre familier n’a pas besoin de soins.')
     pet.hp = pet.maxHp
     pet.dead = false
-    pet.x = p.x + 1
-    pet.z = p.z
-    act(pet, 'idle', 0)
+    movePetToInstance(sim, p)
     notify(sim, p, pet.name + ' reprend des forces.', 'Familier')
   }
 }

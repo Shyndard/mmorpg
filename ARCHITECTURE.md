@@ -24,6 +24,8 @@ Le navigateur et le serveur utilisent des modules JavaScript ES. Node.js sert le
 | server/familiars.js, raid.js, dungeon.js, gm.js                                          | Familiers, soins chez Joël, méga-boss, phases d’attaque et maître du jeu                                                        |
 | client/social.js, atlas.js, ui.js, adventure.css                             | Fiches du groupe, guilde, carte et carnet                                                                                       |
 | shared/rules.js, items.js, equipment.js, professions.js, harvest.js, raid.js | Niveau maximal, XP, talents, objets, équipement, métiers, qualité de récolte et zones du méga-boss                              |
+| client/wardrobe.js, inventory.js, item-art.js | Essayage 3D local, grille du sac et illustrations |
+| server/population.js | Répartition déterministe des créatures par zone à partir de la graine du monde |
 | client/book.js, catalog.js, book.css, menus.css, world/resources.js          | Carnet, ateliers, équipement, familiers, récoltes et alertes de boss                                                            |
 | server/commands.js, gm.js, replication.js                                    | Commandes de développement, actions du maître du jeu, culling des entités lointaines et sérialisation                           |
 | shared/world.js                                                              | Relief, génération déterministe, grille spatiale et collisions partagées                                                        |
@@ -66,6 +68,10 @@ Les secteurs du terrain mesurent 64 m. Les secteurs visibles sont générés à 
 Les identifiants `f0` à `f4398` reprennent les indices des sapins générés par la graine actuelle. Le serveur cherche les arbres voisins dans une grille de pas `server.treeRange` et suit séparément les ressources en repousse. À moins de 12 m, le client remplace une instance de forêt et son ombre par un modèle interactif. Les souches sont répliquées même au-delà de cette portée, pour garder la forêt cohérente à distance. Le retour de l’instance se fait à la sortie du rayon ou à la repousse.
 
 ## Vie sociale et combats
+
+Les espèces terrestres de chaque couronne figurent dans `zones.json` sous `fauna`. Le serveur complète les positions manuelles avec un quadrillage décalé dont les paramètres figurent dans `world.json` sous `population`. Il écarte les obstacles, la ville et les arènes. Les créatures ordinaires éloignées restent au repos en dehors des combats, des retours et des réapparitions. La réplication filtre les monstres lointains avant la sérialisation.
+
+Le serveur effectue un tirage individuel de familier lors de l’attribution du butin. Les taux `normal`, `boss` et `mega` se règlent dans `familiars.json`. Le compagnon garde en mémoire sa cible et des points de passage récents. L’entrée en instance annule la tâche en cours et suspend son activité et sa réplication. Seuls les choix de compagnon et les talents sont persistants, avec son nom et ses préférences de tâches.
 
 Le client désigne une cible adverse par `pvp: true` dans les messages `auto` et `skill`. Le serveur vérifie la portée et la ligne de vue, puis contrôle à nouveau les alliances et la protection à l’impact. Les familiers restent cantonnés au combat contre les monstres. Le serveur ne traite jamais la mort d’un joueur comme celle d’un monstre.
 

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Scene, Vector3 } from 'three'
+import monsters from '../config/monsters.json' with { type: 'json' }
 import { itemArt } from '../client/item-art.js'
 import { items } from '../shared/items.js'
 import { Controls } from '../client/control.js'
@@ -20,7 +21,7 @@ test('All hero and monster rigs have independent joints and finite transforms', 
     job: i % 4,
     color: '#475da2',
   }))
-  const mobs = Array.from({ length: 13 }, (_, type) => ({ kind: 'mob', type }))
+  const mobs = monsters.map((_, type) => ({ kind: 'mob', type }))
   const pets = ['octopus', 'boss0', 'boss1', 'boss2', 'boss3', 'boss4', 'vesper'].map((type) => ({
     kind: 'pet',
     type,
@@ -36,7 +37,21 @@ test('All hero and monster rigs have independent joints and finite transforms', 
     }
     assert.ok(o.userData.height > 0.5)
     assert.notEqual(o.userData.rig.bones.head, model(e).userData.rig.bones.head)
-    for (const anim of ['idle', 'walk', 'run', 'strafe', 'jump', 'fall', 'attack', 'cast', 'hurt', 'dead']) {
+    for (const anim of [
+      'idle',
+      'walk',
+      'run',
+      'strafe',
+      'jump',
+      'fall',
+      'attack',
+      'cast',
+      'hurt',
+      'dead',
+      'gather',
+      'swim',
+      'float',
+    ]) {
       for (let frame = 0; frame < 20; frame++) animate(o, { ...e, anim, skill: 2 }, frame / 30, 1 / 30)
       o.updateMatrixWorld()
       o.traverse((child) => assert.ok(child.matrixWorld.elements.every(Number.isFinite)))

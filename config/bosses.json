@@ -15,27 +15,32 @@
     {
       "name": "Dame Ronflette",
       "x": 16,
-      "z": -40
+      "z": -40,
+      "lair": "Terrier des ronfleurs"
     },
     {
       "name": "Groin d’acier",
       "x": -10,
-      "z": -73
+      "z": -73,
+      "lair": "Bauge ferrée"
     },
     {
       "name": "Hurle-Aurore",
       "x": 114,
-      "z": 14
+      "z": 14,
+      "lair": "Promontoire des loups"
     },
     {
       "name": "Le Baron Grelot",
       "x": -133,
-      "z": -8
+      "z": -8,
+      "lair": "Cour du Baron"
     },
     {
       "name": "Colosse des Échos",
       "x": 0,
-      "z": -257
+      "z": -257,
+      "lair": "Sanctuaire des échos"
     }
   ],
   "secondWave": 0.22

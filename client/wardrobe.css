@@ -1,0 +1,292 @@
+#book #content:has(.wardrobe) {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.wardrobe {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 1em;
+  min-height: 17em;
+}
+.mannequin,
+.wardrobeBag {
+  display: grid;
+  min-height: 0;
+  border-radius: 10px;
+  border: 1px solid #53677e;
+  background: #081624;
+  overflow: hidden;
+}
+.mannequin {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.fittingRoom {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1em;
+  isolation: isolate;
+  background: radial-gradient(ellipse at 50% 45%, #426281, #19354d 54%, #081624 90%);
+}
+.fittingRoom:before {
+  content: '';
+  position: absolute;
+  inset: 8% 12%;
+  border-radius: 50%;
+  border: 1px solid #efcd8b30;
+  box-shadow:
+    0 0 0 5px #0e223027,
+    0 0 0 6px #efcd8b22;
+  z-index: -1;
+}
+.fittingRoom:after {
+  content: '';
+  position: absolute;
+  bottom: 12%;
+  left: 18%;
+  right: 18%;
+  height: 10%;
+  border-radius: 50%;
+  background: radial-gradient(#000c, #18354a 65%);
+  border: 1px solid #ebc78a93;
+  box-shadow:
+    0 4px #041221,
+    0 6px #866a47;
+  z-index: -1;
+}
+.fittingRoom canvas {
+  position: absolute;
+  inset: 3% 0 10%;
+  width: 100%;
+  height: 87%;
+  object-fit: contain;
+  touch-action: none;
+  cursor: grab;
+}
+.fittingRoom canvas:active {
+  cursor: grabbing;
+}
+.worn {
+  display: grid;
+  gap: 1.1em;
+  z-index: 1;
+}
+#book .worn button {
+  padding: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+  display: grid;
+  justify-items: center;
+  gap: 0.12em;
+}
+#book .worn span {
+  display: block;
+  width: clamp(3em, 7vh, 4.2em);
+  aspect-ratio: 1;
+  border: 1px solid var(--quality);
+  border-radius: 7px;
+  box-shadow:
+    inset 0 0 10px color-mix(in srgb, var(--quality) 40%, transparent),
+    0 3px 6px #03091377;
+  background: #0a1a2c;
+  color: #708da5;
+}
+#book .worn svg {
+  width: 80%;
+  height: 80%;
+  margin: 10%;
+}
+#book .worn button:is(:hover, [aria-pressed='true']) span {
+  outline: 2px solid #ffce77;
+  outline-offset: 2px;
+}
+#book .worn small {
+  color: #dae6ef;
+  text-shadow: 0 1px 3px #000;
+}
+.turnHero {
+  position: absolute;
+  bottom: 2%;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1em;
+  color: var(--pale);
+}
+#book .turnHero button {
+  padding: 0.15em 0.42em;
+  border-radius: 50%;
+  font-size: 1.16em;
+}
+.outfitBonus {
+  padding: 0.8em;
+  text-align: center;
+  line-height: 1.5;
+  border-top: 1px solid var(--rim);
+  background: #102437;
+}
+.outfitBonus b {
+  font-weight: normal;
+  font-size: 0.95em;
+}
+.wardrobeBag {
+  grid-template-rows: auto minmax(5em, 1fr) auto;
+  padding: 0.85em;
+  gap: 0.7em;
+}
+.gearFilter,
+.gearActions {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  justify-content: space-between;
+}
+.gearFilter {
+  min-height: 2em;
+  color: var(--pale);
+}
+#book .gearFilter button {
+  padding: 0.25em 0.6em;
+}
+.wardrobeBag .bagCells {
+  --columns: 6;
+}
+.wardrobeBag .bagCells[hidden] {
+  display: none;
+}
+.tryItem {
+  border-top: 1px solid var(--rim);
+  padding-top: 0.75em;
+}
+#content .tryItem p {
+  margin: 0.5em 0;
+}
+#content .tryItem .changeStats {
+  color: #abdff0;
+}
+.tryItem .itemHeading {
+  padding: 0;
+  background: none;
+  border: none;
+}
+#book .tryItem button {
+  flex: 1;
+}
+#book .gearActions button:first-child {
+  background: linear-gradient(#fce2a1, #d6a354);
+  color: #182634;
+  text-shadow: none;
+}
+@media (max-width: 620px) {
+  #book #content:has(.wardrobe) {
+    display: block;
+  }
+  .wardrobe {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 20em auto;
+  }
+  .wardrobeBag .bagScroll {
+    max-height: 12em;
+  }
+}
+@media (max-height: 600px) {
+  .wardrobe {
+    min-height: 19em;
+    gap: 0.55em;
+  }
+  .worn {
+    gap: 0.45em;
+  }
+  #book .worn span {
+    width: 2.55em;
+  }
+  .wardrobeBag,
+  .outfitBonus {
+    padding: 0.45em;
+    gap: 0.35em;
+  }
+  .tryItem {
+    padding-top: 0.3em;
+  }
+  #content .tryItem p {
+    margin: 0.23em 0;
+  }
+}
+@media (max-width: 620px), (max-height: 520px) {
+  #book #content:has(.wardrobe) {
+    padding: 0.45em;
+  }
+  #book #content:has(.wardrobe) .subnav {
+    margin-bottom: 0.4em;
+  }
+  .wardrobe {
+    gap: 0.45em;
+    min-height: 0;
+    font-size: 12px;
+  }
+  .worn {
+    gap: 0.38em;
+  }
+  #book .worn span {
+    width: 3.1em;
+  }
+  .wardrobeBag,
+  .outfitBonus {
+    padding: 0.45em;
+    gap: 0.35em;
+  }
+  .tryItem .itemHeading img {
+    width: 3.3em;
+    height: 3.3em;
+  }
+  .tryItem {
+    padding-top: 0.35em;
+  }
+  #content .tryItem p {
+    margin: 0.33em 0;
+  }
+  .wardrobeBag .bagScroll {
+    max-height: 8.6em;
+  }
+}
+@media (min-width: 621px) and (max-height: 520px) {
+  .wardrobe {
+    min-height: 15.5em;
+  }
+  .fittingRoom {
+    padding: 0.35em;
+  }
+  #book .worn span {
+    width: 2.55em;
+  }
+  #book .worn small,
+  .gearFilter {
+    display: none;
+  }
+  #content .outfitBonus small {
+    display: none;
+  }
+  .wardrobeBag {
+    grid-template-rows: minmax(4em, 1fr) auto;
+  }
+  .wardrobeBag .bagCells {
+    --columns: 7;
+  }
+  #book .turnHero button {
+    font-size: 0.92em;
+  }
+  #book .turnHero {
+    justify-content: space-between;
+    padding: 0 4em;
+  }
+  .turnHero b {
+    display: none;
+  }
+  #book .tryItem button {
+    padding: 0.3em;
+  }
+}

@@ -794,8 +794,174 @@ function stationModel(root, e) {
     part(body, 'arm' + i, i * 0.3, 0.1, 0)
   }
 }
+function wildBeast(root, { shape, tint }) {
+  const stag = shape === 'stag',
+    ram = shape === 'ram',
+    beetle = shape === 'beetle',
+    bat = shape === 'bat'
+  const four = stag || ram
+  const fur = stag ? mix(tint, ice, 0.44) : ram ? 0xddd4bd : beetle ? navy : bat ? 0x493663 : white
+  const base = four ? 0.86 : bat ? 1.38 : 0.43
+  const body = part(root, 'body', 0, base, 0)
+  const head = part(
+    body,
+    'head',
+    0,
+    stag ? 0.68 : ram ? 0.26 : beetle ? 0.08 : 0.33,
+    four ? 0.65 : beetle ? 0.39 : 0.13,
+  )
+  paint(body, ({ rod, oval, jewel }) => {
+    oval(fur, 0, 0, 0, ram ? 0.49 : 0.34, ram ? 0.45 : 0.31, four ? 0.7 : 0.42)
+    if (four) rod(fur, [0, 0, 0.37], [0, stag ? 0.65 : 0.26, 0.65], 0.3, 0.19)
+    if (beetle) {
+      for (const s of sides) {
+        oval(tint, s * 0.19, 0.14, -0.09, 0.2, 0.29, 0.49)
+        for (let i = 0; i < 3; i++) jewel(shine, s * 0.25, 0.35, -0.38 + 0.21 * i, 0.07, 0.09, 0.08)
+        rod(black, [s * 0.22, 0, 0], [s * 0.53, -0.38, -0.05], 0.055, 0.023)
+      }
+    } else {
+      oval(white, 0, 0.04, -(four ? 0.67 : 0.39), 0.13, 0.14, 0.15)
+      oval(mix(tint, white, 0.5), 0, 0, 0.27, 0.24, 0.27, 0.17)
+    }
+  })
+  paint(head, ({ oval, rod, jewel }) => {
+    oval(fur, 0, 0, 0, 0.33, 0.31, 0.29)
+    oval(ram ? coal : fur, 0, -0.09, 0.22, 0.19, 0.13, 0.18)
+    oval(black, 0, -0.04, 0.385, 0.062, 0.043, 0.042)
+    for (const s of sides) {
+      oval(beetle ? shine : navy, s * 0.145, 0.045, 0.249, 0.061, 0.085, 0.046)
+      oval(white, s * 0.145, 0.078, 0.289, 0.021, 0.026, 0.014)
+      if (stag) {
+        rod(tint, [s * 0.12, 0.16, 0], [s * 0.44, 0.62, 0], 0.09, 0.05)
+        for (let i = 0; i < 3; i++)
+          rod(
+            shine,
+            [s * (0.23 + i * 0.1), 0.3 + i * 0.14, 0],
+            [s * (0.24 + i * 0.2), 0.62 + i * 0.13, -0.09],
+            0.045,
+            0.008,
+          )
+      } else if (ram) {
+        for (let j = 0; j < 10; j++) {
+          const arc = (k) => [
+            s * (0.28 + k * 0.023),
+            0.04 + Math.cos(k * 0.57) * 0.27,
+            Math.sin(k * 0.57) * 0.27,
+          ]
+          rod(j % 2 ? gold : bronze, arc(j), arc(j + 1), 0.13 - j * 0.01, 0.12 - j * 0.01)
+        }
+      } else if (beetle) rod(gold, [s * 0.13, -0.12, 0.22], [s * 0.22, 0.02, 0.56], 0.084, 0.009)
+      else {
+        const tip = [s * (bat ? 0.4 : 0.23), bat ? 0.49 : 0.81, -0.06]
+        rod(fur, [s * 0.15, 0.16, 0], tip, 0.12, bat ? 0.01 : 0.082)
+        rod(tint, [s * 0.15, 0.2, 0.092], [tip[0], tip[1] - 0.025, 0.02], 0.07, 0.013)
+      }
+    }
+    jewel(tint, 0, 0.17, 0.26, 0.055, 0.08, 0.05)
+  })
+  for (const s of sides)
+    for (const front of [true, false]) {
+      const limb = part(
+        body,
+        (front ? 'arm' : 'leg') + s,
+        s * 0.21,
+        0,
+        (front ? 1 : -1) * (four ? 0.39 : 0.19),
+      )
+      paint(limb, ({ rod, oval, tri }) => {
+        if (bat && front) {
+          const edge = [0, 0, 0],
+            peak = [s * 0.59, 0.46, -0.09]
+          rod(black, edge, peak, 0.071, 0.036)
+          for (let j = 0; j < 6; j++) {
+            const wing = (i) => [s * i * 0.19, -0.39 + i * 0.09 + 0.16 * (i % 2), -0.18]
+            tri(peak, wing(j), wing(j + 1), j % 2 ? tint : mix(tint, navy, 0.49))
+            if (j % 2 === 0) rod(coal, peak, wing(j), 0.026, 0.012)
+          }
+          rod(coal, edge, [0, -0.39, -0.18], 0.05, 0.03)
+        } else {
+          const end = [beetle ? s * 0.29 : 0, bat ? -0.32 : -base + 0.08, 0.08]
+          rod(fur, [0, 0, 0], end, beetle ? 0.065 : 0.129, 0.06)
+          oval(four ? coal : tint, ...end, 0.104, 0.08, 0.12)
+        }
+      })
+    }
+}
+
+function sentinel(root, { shape, tint }) {
+  const oracle = shape === 'oracle',
+    archer = shape === 'crossbow'
+  const trim = oracle ? 0xd4a5ff : archer ? ice : gold
+  const body = part(root, 'body', 0, 0.86, 0),
+    head = part(body, 'head', 0, 0.91, 0)
+  paint(body, ({ loft, rod, jewel }) => {
+    loft(navy, [
+      [oracle ? -0.77 : -0.19, 0.43, 0.33],
+      [0.12, 0.27, 0.18],
+      [0.18, 0.31, 0.23, 0, 0, trim],
+      [0.6, 0.44, 0.27, 0, 0, mix(tint, navy, 0.68)],
+      [0.73, 0.25, 0.19],
+    ])
+    for (const s of sides) {
+      rod(trim, [s * 0.34, 0.62, 0.14], [0, 0.36, 0.27], 0.034)
+      rod(tint, [s * 0.24, 0.58, -0.13], [s * 0.27, -0.53, -0.38], 0.11, 0.21)
+    }
+    jewel(tint, 0, 0.39, 0.26, 0.101, 0.158, 0.068)
+  })
+  paint(head, ({ loft, rod, oval, jewel }) => {
+    oval(black, 0, 0, 0, 0.31, 0.32, 0.3)
+    loft(mix(tint, navy, 0.53), [
+      [-0.06, 0.365, 0.31, 0, -0.08],
+      [0.12, 0.4, 0.41, 0, -0.02],
+      [0.19, 0.39, 0.4, 0, -0.02, trim],
+      [oracle ? 0.66 : 0.4, 0.084, 0.13, 0, -0.14],
+    ])
+    for (const s of sides) {
+      rod(trim, [s * 0.045, 0.02, 0.3], [s * 0.19, 0.07, 0.25], 0.033, 0.018)
+      if (!archer) rod(trim, [s * 0.27, 0.19, 0], [s * 0.51, 0.58, 0], 0.09, 0.01)
+    }
+    jewel(tint, 0, 0.16, 0.396, 0.085, 0.15, 0.06)
+  })
+  for (const s of sides) {
+    const leg = part(body, 'leg' + s, s * 0.18, 0, 0)
+    paint(leg, ({ rod, oval }) => {
+      rod(steel, [0, 0, 0], [0, -0.7, 0], 0.158, 0.12)
+      oval(coal, 0, -0.71, 0.06, 0.17, 0.15, 0.26)
+    })
+    const arm = part(body, 'arm' + s, s * 0.46, 0.58, 0)
+    paint(arm, ({ rod, oval, jewel }) => {
+      oval(trim, 0, 0, 0, 0.219, 0.186, 0.23)
+      rod(navy, [0, 0, 0], [0, -0.59, 0.12], 0.152, 0.11)
+      oval(steel, 0, -0.53, 0.12, 0.15, 0.16, 0.16)
+      if (s > 0) {
+        if (!archer && !oracle) {
+          oval(navy, 0, -0.4, 0.29, 0.39, 0.55, 0.12)
+          jewel(gold, 0, -0.4, 0.4, 0.26, 0.47, 0.07)
+        }
+      } else if (archer) {
+        rod(leather, [0, -0.23, 0.14], [0, -1.23, 0.14], 0.08)
+        for (const i of sides) {
+          rod(trim, [0, -1.04, 0.14], [i * 0.47, -0.91, 0.14], 0.073, 0.024)
+          rod(white, [i * 0.47, -0.91, 0.14], [0, -0.42, 0.14], 0.008)
+        }
+        rod(tint, [0, -1.1, 0.14], [0, -1.39, 0.14], 0.09, 0.01)
+      } else {
+        rod(bronze, [0, -0.54, -0.72], [0, -0.54, 0.63], 0.06)
+        if (oracle) jewel(tint, 0, -0.54, 0.89, 0.18, 0.19, 0.28)
+        else {
+          rod(gold, [-0.26, -0.54, 0.35], [0.26, -0.54, 0.35], 0.06)
+          rod(white, [0, -0.54, 0.35], [0, -0.54, 1.52], 0.14, 0.01, 4)
+        }
+      }
+    })
+  }
+}
 function creature(root, type) {
   const variant = monsters[type]
+  if (variant?.shape)
+    return ['oracle', 'crossbow', 'paladin'].includes(variant.shape)
+      ? sentinel(root, variant)
+      : wildBeast(root, variant)
   type = variant?.model ?? type
   if (type >= 5) return aquatic(root, type)
   const marmot = type === 0,
@@ -1223,7 +1389,9 @@ export function animate(group, e, t, dt) {
   }
   r.age += dt
   const mob = e.kind === 'mob',
-    four = mob && [1, 2].includes(monsters[e.type]?.model ?? e.type)
+    shape = mob && monsters[e.type]?.shape,
+    four =
+      mob && ([1, 2].includes(monsters[e.type]?.model ?? e.type) || ['stag', 'ram', 'beetle'].includes(shape))
   const walk = anim === 'walk',
     strafe = anim === 'strafe',
     run = anim === 'run' || strafe || anim === 'swim'
@@ -1231,6 +1399,9 @@ export function animate(group, e, t, dt) {
     dead = anim === 'dead',
     hurt = anim === 'hurt'
   const swim = anim === 'swim' || anim === 'float'
+  const crawl = anim === 'swim'
+  const gathering = anim === 'gather'
+  const dig = gathering ? (1 - Math.cos(r.age * 12)) / 2 : 0
   const cast = anim === 'cast',
     attack = anim === 'attack'
   const chopping = anim === 'chop',
@@ -1258,7 +1429,7 @@ export function animate(group, e, t, dt) {
     b.crank.rotation.x += dt * (e.toolSwing ? 20 : 2)
   }
   const strength = Math.sin(pi * Math.min(1, r.age / (cast ? 0.75 : 0.46)))
-  const hit = attack ? strength : 0,
+  const hit = attack ? strength : dig * 0.8,
     spell = cast ? 0.54 + strength * 0.46 : 0
   const pulse = Math.sin(t * 2.7),
     ease = 1 - Math.exp(-dt * (dead ? 6 : 15))
@@ -1316,23 +1487,27 @@ export function animate(group, e, t, dt) {
     dead
       ? 0.244
       : swim
-        ? base - 0.18 + 0.05 * pulse
-        : base + 0.008 * pulse + 0.076 * bounce - 0.151 * stride * stride,
+        ? (crawl ? 0.05 : -0.31) + 0.054 * Math.sin(t * 4)
+        : base - dig * 0.13 + 0.008 * pulse + 0.076 * bounce - 0.151 * stride * stride,
   )
   blend(
     b.body.rotation,
     'x',
     dead
       ? -1.48
-      : fishing
-        ? 0.055 - stroke * 0.2 - backswing * 0.16
-        : reaping
-          ? 0.26 + 0.27 * stroke
-          : chopping
-            ? -0.07 + stroke * 0.31
-            : hurt
-              ? -0.39
-              : hit * 0.285 + r.swing * 0.197,
+      : swim
+        ? crawl
+          ? 1.18
+          : 0.15
+        : fishing
+          ? 0.055 - stroke * 0.2 - backswing * 0.16
+          : reaping
+            ? 0.26 + 0.27 * stroke
+            : chopping
+              ? -0.07 + stroke * 0.31
+              : hurt
+                ? -0.39
+                : hit * 0.285 + r.swing * 0.197,
   )
   blend(b.body.rotation, 'z', dead ? 0.267 : strafe ? -0.157 : stride * 0.061)
   if (!whirl && b.body.rotation.y > pi) b.body.rotation.y -= pi * 2
@@ -1343,6 +1518,8 @@ export function animate(group, e, t, dt) {
   }
   blend(b.head.rotation, 'x', pulse * 0.036 - stride * 0.083 + (air ? 0.112 : 0) + (four ? hit * 0.343 : 0))
   blend(b.head.rotation, 'y', Math.sin(t * 1.57) * 0.091 - (mob ? 0 : hit * 0.76))
+  if (swim) blend(b.head.rotation, 'x', crawl ? -1.05 : -0.2)
+  if (e.kind === 'pet') b.body.position.z = attack ? 0.36 * hit : 0.16 * dig
   if (b.cape) blend(b.cape.rotation, 'x', 0.06 + pulse * 0.044 + r.swing * 0.567 + (air ? 0.483 : 0))
   for (const i of sides) {
     const arm = b['arm' + i].rotation,
@@ -1376,7 +1553,13 @@ export function animate(group, e, t, dt) {
           : i * (0.071 + (air ? 0.812 : 0) + (dead ? 0.344 : 0) + spell * 0.322 + hit * 0.209),
     )
     blend(arm, 'y', i * (hit * 0.47 + spell * 0.433))
-    if (fishing) {
+    if (swim) {
+      const beat = t * (crawl ? 5.2 : 2.4) + (i < 0 ? pi : 0)
+      arm.x = crawl ? -1.65 + 1.45 * Math.cos(beat) : -0.44 + 0.3 * Math.sin(beat)
+      arm.z = i * (crawl ? 0.5 + 0.46 * Math.sin(beat) : 1.15 + 0.19 * Math.sin(beat))
+      arm.y = i * 0.25
+      leg.x = 0.32 * Math.sin(beat * 3) - (crawl ? 0 : 0.2)
+    } else if (fishing) {
       const reel = Math.sin(b.crank.rotation.x)
       arm.x = -1.12 - 0.6 * backswing - 0.36 * stroke + (i > 0 ? 0.12 * reel : pulse * 0.025)
       arm.y = i > 0 ? -0.62 : 0.23
@@ -1397,9 +1580,14 @@ export function animate(group, e, t, dt) {
       leg.x = i * 0.18
       if (i < 0) b.axe.rotation.x = -0.19 + 0.29 * stroke
     }
+    if (shape === 'bat') {
+      arm.z = i * (0.28 + Math.sin(11 * t) * 0.54)
+      b.body.position.y = base + 0.13 * Math.sin(5 * t)
+    }
+    if (shape === 'crossbow' && (attack || cast)) arm.x = -1.53 - hit * 0.2
     const weapon = b['weapon' + i]
     if (weapon) {
-      weapon.visible = !working
+      weapon.visible = !working && !swim
       const mage = e.job === 1,
         rogue = e.job === 2
       const grip = mage ? 0.12 : rogue ? 0.66 : 0.51

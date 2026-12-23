@@ -60,5 +60,12 @@ export function command(sim, c, p, text) {
       return
     }
   }
-  sim.error(p, 'Commandes : /teleport x z, /level 1–' + maxLevel + ', /heal, /spawn 0–7, /time 0–24, /god')
+  sim.error(
+    p,
+    'Commandes : /teleport x z, /level 1–' +
+      maxLevel +
+      ', /heal, /spawn 0–' +
+      (monsters.length - 1) +
+      ', /time 0–24, /god',
+  )
 }

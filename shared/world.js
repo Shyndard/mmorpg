@@ -175,9 +175,8 @@ export function solid(x, z, r = 0.36) {
 }
 export function blocked(x, z, r = 0.36, swim = false, aquatic = false) {
   if (solid(x, z, r)) return true
-  const wet = x > 65 && x < 165 && abs(z) > 1.95 - r && water(x, z) && z > -42
   if (aquatic) return !swimming(x, z)
-  if (!swim && wet) return true
+  if (!swim && swimming(x, z)) return true
   return false
 }
 export function cameraBlocked(x, y, z, ignoreHouse = -1) {
@@ -327,7 +326,7 @@ export function atGuildDoor(p) {
 }
 
 export function canInteract(p, e) {
-  if (p.instance) return false
+  if (p.instance || (economy.fields[e.item]?.trade === 'fish' && swimming(p.x, p.z))) return false
   if (e.kind === 'station')
     return Math.hypot(p.x - e.x, p.y - e.y, p.z - e.z) <= economy.stationRange && clearLine(p, e, 1.38)
   const range =

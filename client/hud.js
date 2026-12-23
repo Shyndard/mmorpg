@@ -1,6 +1,8 @@
 import { itemImage } from './item-art.js'
 import { icon, icons } from './icons.js'
 import game from '../config/game.json' with { type: 'json' }
+import zones from '../config/zones.json' with { type: 'json' }
+import bosses from '../config/bosses.json' with { type: 'json' }
 import raid from '../config/raid.json' with { type: 'json' }
 import social from '../config/social.json' with { type: 'json' }
 import economy from '../config/economy.json' with { type: 'json' }
@@ -244,6 +246,15 @@ export function map(p, entities, angle, hour, allies) {
   ctx.translate(160, 160)
   ctx.scale(3.35, 3.35)
   ctx.translate(-p.x, -p.z)
+  for (let i = zones.length - 1; i >= 0; i--) {
+    const radius = zones[i + 1]?.from ?? 800
+    dot(0, 0, radius, zones[i].color)
+    ctx.strokeStyle = '#e3f2ff'
+    ctx.lineWidth = 0.56
+    ctx.stroke()
+  }
+  ctx.fillStyle = '#bac8d988'
+  ctx.fillRect(p.x - 50, p.z - 50, 100, 100)
   ctx.fillStyle = '#b59577'
   ctx.fillRect(-500, -2, 1000, 4)
   ctx.fillRect(-2, -500, 4, 1000)
@@ -272,6 +283,10 @@ export function map(p, entities, angle, hour, allies) {
   ctx.fillRect(-24, -262, 48, 64)
   ctx.fillStyle = '#84869d'
   ctx.fillRect(-4, -258, 8, 63)
+  for (const boss of [...bosses.variants, raid]) {
+    dot(boss.x, boss.z, 3.8, '#182130')
+    dot(boss.x, boss.z, 2.7, boss === raid ? '#ff785f' : '#ffce67')
+  }
   dot(raid.dungeon.door.x, raid.dungeon.door.z, 2.5, '#be7fff')
   if (p.dungeon) {
     ctx.fillStyle = '#19213f'

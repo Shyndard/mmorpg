@@ -79,9 +79,23 @@ export function snapshot(e, time = 0) {
 export function replicate(sim) {
   if (!sim.players.size) return
   const views = []
+  const viewers = [...sim.players.values()]
   for (const list of [sim.players, sim.guards, sim.npcs, sim.mobs, sim.pets, sim.fields, sim.stations])
     for (const e of list.values()) {
       if (e.kind === 'pet' && e.instance) continue
+      // Cull before quantizing and serializing the expanded wilderness population.
+      if (
+        e.kind === 'mob' &&
+        !e.instance &&
+        !e.mega &&
+        !viewers.some(
+          (p) =>
+            !p.instance &&
+            Math.abs(e.x - p.x) <= game.mobDistance + 0.01 &&
+            Math.abs(e.z - p.z) <= game.mobDistance + 0.01,
+        )
+      )
+        continue
       const current = snapshot(e, sim.time)
       views.push([current, JSON.stringify(current)])
     }

@@ -78,4 +78,41 @@ export async function inspectBag(page, shot) {
     }
   }
   await page.keyboard.press('Escape')
+  await page.keyboard.press('k')
+  const hero = page.locator('.fittingRoom canvas')
+  await hero.waitFor()
+  await page.getByRole('button', { name: 'Tourner à droite' }).click()
+  const head = page.locator('[data-slot=head]')
+  await head.click()
+  await slot('deepstudhood').click()
+  await page.locator('.tryItem').getByText('Équiper', { exact: true }).click()
+  await head.locator('img').waitFor()
+  await page.locator('[data-slot=head][title*=cloutée]').waitFor()
+  await head.click()
+  await slot('fangs').click()
+  for (const [width, height] of [
+    [390, 844],
+    [720, 420],
+    [1280, 840],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await page.waitForTimeout(350)
+    await shot(page, 'wardrobe-' + width)
+    assert(await page.locator('.wardrobe').evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+  }
+  assert(
+    await hero.evaluate(
+      (el) =>
+        el.width > 0 &&
+        el
+          .getContext('2d')
+          .getImageData(0, 0, el.width, el.height)
+          .data.some((value) => value),
+    ),
+  )
+  await page.locator('.tryItem').getByText('Annuler').click()
+  await head.click()
+  await page.locator('.tryItem').getByText('Retirer').click()
+  await head.locator('svg').waitFor()
+  await page.keyboard.press('Escape')
 }

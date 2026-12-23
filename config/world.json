@@ -1,6 +1,7 @@
 {
   "seed": 8774,
   "size": 1000,
+  "population": { "spacing": 27, "separation": 16, "bossClearance": 16 },
   "places": [
     { "name": "Fort-Givre", "x": 0, "z": 0 },
     { "name": "La Forêt des Sapins Ronfleurs", "short": "Forêt", "x": 0, "z": -110 },

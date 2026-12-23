@@ -10,6 +10,21 @@ export function arena(scene, mat, lit) {
   const rock = new Batch(),
     light = new Batch()
   const r = raid.radius
+  const dais = new T.Group()
+  dais.position.copy(cave.position)
+  scene.add(dais)
+  const floor = new Batch()
+  for (let n = 0; n < 72; n++) {
+    const a = (n * Math.PI) / 36
+    const point = (angle, d) => [Math.sin(angle) * d, 0.046, Math.cos(angle) * d]
+    for (const d of [9, r - 1, r]) floor.beam(point(a, d), point(a + 0.084, d), 0.13, 0.03, 0x53789c)
+    if (n % 6) continue
+    const [x, , z] = point(a + 0.26, r + 1)
+    floor.gem(x, 4, z, 0.86, 5, 0x466395)
+    floor.gem(x, 7.65, z, 0.34, 1.64, 0x73ecff)
+    floor.beam(point(a, 9), point(a + Math.PI / 6, 9), 0.26, 0.03, 0xffcb69)
+  }
+  floor.mesh(dais, lit, false)
   const wall = r + 8
   rock.tube(0, -0.8, 0, wall + 3, wall + 3, 0.83, 0x243b59, 80)
   for (let i = 0; i < 48; i++) {
@@ -51,6 +66,7 @@ export function arena(scene, mat, lit) {
   scene.add(portal)
   return (inside, t) => {
     cave.visible = inside
+    dais.visible = !inside
     portal.visible = !inside
     portal.scale.setScalar(1 + 0.045 * Math.sin(t * 3))
     exit.scale.setScalar(1 + 0.05 * Math.sin(t * 4))

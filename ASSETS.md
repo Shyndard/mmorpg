@@ -30,3 +30,9 @@ Le carnet et les conditions de capture s’inspirent du [journal de pêche de Fi
 ## Grotte, équipement et paysages
 
 La grotte, son portail et les surfaces d’attaque sont construits dans `client/world/arena.js`. Les pièces d’armure et les armes sont des géométries procédurales de `client/models.js`. Les cinq variantes des zones extérieures reprennent les squelettes du bestiaire de Frostvale avec des couleurs et des excroissances cristallines. Poulpocalypse reprend le squelette du poulpe impérial et possède une animation de tentacules et une couronne orbitale. Les cèdres, la cascade et le mobilier utilisent les primitives locales de `client/world`. Aucun modèle, texture ou paquet externe supplémentaire.
+
+## Sac, tenue et zones de chasse
+
+Les 111 illustrations du sac sont des dessins vectoriels originaux générés localement dans `client/item-art.js`. Les couleurs des poissons suivent `config/fishing.json`. Les emplacements vides sont dessinés en SVG dans `client/wardrobe.js`. L’essayage utilise le modèle du joueur, ses pièces et le moteur Three.js déjà distribué avec le jeu.
+
+Les dix créatures supplémentaires, leurs armes, leurs animations et la nage sont des créations procédurales de `client/models.js`. Les décors de repaires et les motifs des arènes sont produits par `client/world/landmarks.js` et `client/world/arena.js`. Les références visuelles fournies pour [la disposition des emplacements](https://staticns.ankama.com/comm/news/dofus/devblog/05_2010/inventaire.jpg), [la vue du personnage](https://cdn-wow.mmoui.com/preview/pvw71811.png) et [la variété du bestiaire](https://wowpedia.fandom.com/wiki/Category:Bosses) ont servi d’inspiration. Tous les modèles et les illustrations restent locaux.

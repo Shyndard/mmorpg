@@ -209,3 +209,47 @@
     max-height: 5em;
   }
 }
+.atlasTabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.24em;
+}
+#book .atlasTabs button[aria-pressed='true'] {
+  color: var(--pale);
+  background: #30516b;
+  border-color: #d6ad70;
+}
+#book .atlasList button {
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  background: #0b192c;
+  border: none;
+  box-shadow: none;
+  padding: 0.46em 0.35em;
+  font-size: 0.89em;
+  margin-bottom: 0.17em;
+}
+#book .atlasList button:hover {
+  background: #26435b;
+}
+#book .atlasList button:not(.zoneLine) {
+  display: block;
+}
+#book .mapMega b {
+  color: #ffa58f;
+}
+#book .mapMini b {
+  color: #ffcf74;
+}
+#book .atlasList small,
+.atlasDetails {
+  color: #bad0df;
+  font-size: 0.88em;
+}
+.atlasDetails:empty {
+  display: none;
+}
+.zoneLine:before {
+  flex: none;
+}

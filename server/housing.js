@@ -1,3 +1,4 @@
+import { movePetToInstance } from './familiars.js'
 import rules from '../config/social.json' with { type: 'json' }
 import { guildRank } from '../shared/social.js'
 import { items } from '../shared/items.js'
@@ -53,8 +54,7 @@ function transport(sim, p, index, point, room = null) {
     input: null,
     auto: null,
   })
-  const pet = sim.pets.get(p.pet)
-  if (pet) Object.assign(pet, { instance, x: p.x, z: p.z, y: 0 })
+  movePetToInstance(sim, p)
   for (const other of sim.players.values()) if (other.auto === p.id) other.auto = null
   sim.clients.get(p.id)?.send({ op: 'houseChanged' })
 }

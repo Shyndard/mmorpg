@@ -1,5 +1,6 @@
 import { inventory } from './inventory.js'
-import { stats, gearInfo, setsPanel, fishJournal } from './catalog.js'
+import { wardrobe } from './wardrobe.js'
+import { gearInfo, setsPanel, fishJournal } from './catalog.js'
 import rewards from '../config/rewards.json' with { type: 'json' }
 import { teamPage, partyFrames, chestPage } from './social.js'
 import { atlas } from './atlas.js'
@@ -10,7 +11,7 @@ import { icon, icons } from './icons.js'
 import { canInteract, npcs, atGuildDoor, houseSpot, atDungeonDoor } from '../shared/world.js'
 import { canLearn, rank, activeQuest, points } from '../shared/rules.js'
 import { items, rarity } from '../shared/items.js'
-import { equipment, canWear, gearBonus } from '../shared/equipment.js'
+import { equipment, canWear } from '../shared/equipment.js'
 import { professions, canLearnTrade, knownTrade, unlockedRecipe } from '../shared/professions.js'
 import familiars from '../config/familiars.json' with { type: 'json' }
 import economy from '../config/economy.json' with { type: 'json' }
@@ -56,7 +57,9 @@ function direction(p, dest) {
   )
 }
 
-export function journal(app, send, me, all, portrait) {
+export function journal(app, send, me, all, portrait, renderer) {
+  const fitting = { angle: 0.21, slot: null }
+  let drawHero
   const portraits = new Map()
   const readyFor = (npc) => quests.some((q, i) => q.npc === npc && profile.quests[i] === q.count)
   const content = $('content'),
@@ -128,30 +131,7 @@ export function journal(app, send, me, all, portrait) {
   function gear() {
     const tab = choose('gear', { wear: 'Tenue', sets: 'Panoplies' })
     if (tab === 'sets') return setsPanel(content, profile.gear)
-    const bonus = stats(gearBonus(profile.gear))
-    element(
-      content,
-      'p',
-      bonus || 'Équipez le butin de vos combats ou rendez visite à Haldor, à la forge.',
-      'guide',
-    )
-    const doll = element(content, 'div', '', 'gear')
-    for (const slot of equipment.slots) {
-      const id = profile.gear[slot]
-      const spec = id && items[id]
-      const box = itemRow(doll, id, equipment.slotNames[slot], spec ? spec.name : 'Vide')
-      if (id) gearInfo(box, id)
-      if (id) button(box, 'Retirer', () => action('unequip', { slot }))
-    }
-    element(content, 'h3', 'Dans le sac')
-    const wearable = Object.keys(profile.bag).filter((id) => items[id].slot && canWear(me().job, id))
-    if (!wearable.length) element(content, 'p', 'Aucun équipement compatible dans le sac.')
-    for (const id of wearable) {
-      const spec = items[id]
-      const box = itemRow(content, id, spec.name, equipment.slotNames[spec.slot])
-      gearInfo(box, id, profile.gear)
-      equipButton(box, id)
-    }
+    drawHero = wardrobe(content, renderer, me(), profile, fitting, action)
   }
   function familiar() {
     if (me().instance)
@@ -162,7 +142,7 @@ export function journal(app, send, me, all, portrait) {
         'Les familiers restent dehors pendant la visite. Sortez de l’instance pour retrouver votre compagnon.',
       )
     const pet = [...all.values()].find((e) => e.kind === 'pet' && e.owner === me().id)
-    const out = profile.petOut !== false && !!pet
+    const out = profile.petOut !== false
     const tasks = profile.petTasks || { attack: true, gather: false, guard: true }
     const tab = choose('pet', { pet: 'Compagnon', tasks: 'Tâches', talents: 'Talents' })
     if (tab === 'pet') {
@@ -178,7 +158,7 @@ export function journal(app, send, me, all, portrait) {
         content,
         'fur',
         profile.petName || familiars.kinds[profile.familiar].name,
-        out ? 'Présent à vos côtés' : 'Révoqué',
+        out ? (pet ? 'Présent à vos côtés' : 'En route') : 'Révoqué',
       )
       if (out) button(presence, 'Révoquer', () => action('dismiss'))
       else button(presence, 'Invoquer', () => action('summon', { key: profile.familiar }))
@@ -213,11 +193,35 @@ export function journal(app, send, me, all, portrait) {
     }
     if (tab === 'pet') {
       element(content, 'h3', 'Compagnons')
+      const odds = familiars.dropChance
+      element(
+        content,
+        'p',
+        'Chances par victoire · Créature compatible ' +
+          Math.round(100 * odds.normal) +
+          ' % · Mini-boss ' +
+          Math.round(100 * odds.boss) +
+          ' % · Désastroïde ' +
+          Math.round(100 * odds.mega) +
+          ' %',
+        'guide',
+      )
       for (const key of profile.familiars) {
         const spec = familiars.kinds[key]
         const current = out && key === profile.familiar
         const box = row(content, 'fur', spec.name, current ? 'Invoqué' : 'Disponible')
         if (!current) button(box, 'Invoquer', () => action('summon', { key }))
+      }
+      for (const [key, spec] of Object.entries(familiars.kinds)) {
+        if (profile.familiars.includes(key)) continue
+        row(
+          content,
+          'fur',
+          spec.name,
+          spec.fromMega
+            ? raid.name
+            : monsters[spec.fromBoss].name + ' ou ' + bosses.variants[spec.fromBoss].name,
+        )
       }
       return
     }
@@ -754,6 +758,7 @@ export function journal(app, send, me, all, portrait) {
     activeTab?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     content.replaceChildren()
     drawMap = null
+    drawHero = null
     updateInventory = null
     const guild = () => teamPage(content, 'guild', social, me(), all, send, show, page, profile, choose)
     const chestView = () => {
@@ -953,7 +958,10 @@ export function journal(app, send, me, all, portrait) {
       return allies
     },
     refreshMap() {
-      if (!panel.hidden) drawMap?.()
+      if (!panel.hidden) {
+        drawMap?.()
+        drawHero?.()
+      }
     },
     get profile() {
       return profile
@@ -975,7 +983,8 @@ export function journal(app, send, me, all, portrait) {
       show(readyFor(npc) || npc === 'n3' ? 'quests' : npc === 'n2' ? 'market' : 'buy', npc)
     },
     clear() {
-      profile = lots = level = near = social = drawMap = null
+      fitting.slot = null
+      profile = lots = level = near = social = drawHero = drawMap = null
       allies = []
       partyFrames(allies)
       marketFilter = ''

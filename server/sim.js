@@ -8,9 +8,10 @@ import { chop, stepCut, endCut } from './woodcutting.js'
 import { action, gather, harvest } from './economy.js'
 import { removeListings } from './market.js'
 import { exitHouse as housingExit, housingAction } from './housing.js'
-import { spawnPet, stepPet } from './familiars.js'
+import { spawnPet, stepPet, movePetToInstance } from './familiars.js'
 import { height, npcs, sites, trees, canInteract, cityTree } from '../shared/world.js'
-import { game, server, spawns, races, classes, dt, distance, living, resetPlayer } from './data.js'
+import { game, server, races, classes, dt, distance, living, resetPlayer } from './data.js'
+import { population } from './population.js'
 import { player, creature, stepPlayer, stepMob } from './actors.js'
 import { createGuards, stepGuards } from './guards.js'
 import defense from '../config/defense.json' with { type: 'json' }
@@ -115,7 +116,7 @@ export class Simulation {
         skill: -1,
       })
     }
-    for (const [type, x, z] of spawns) this.spawn(type, x, z)
+    for (const [type, x, z] of population) this.spawn(type, x, z)
     const mega = this.spawn(4, raid.x, raid.z)
     if (mega) awaken(mega)
     bosses.variants.forEach(({ x, z }, type) => this.spawn(type, x, z, true))
@@ -311,8 +312,7 @@ export class Simulation {
       case 'respawn':
         if (!living(p)) {
           resetPlayer(p)
-          const pet = this.pets.get(p.pet)
-          if (pet) Object.assign(pet, { instance: null, x: p.x, z: p.z, y: p.y })
+          movePetToInstance(this, p)
           p.protectedUntil = this.time + defense.respawnProtection
         }
         break
@@ -343,7 +343,22 @@ export class Simulation {
     maintainDungeons(this)
     for (const p of this.players.values()) stepPlayer(this, p)
     for (const pet of this.pets.values()) if (!pet.instance) stepPet(this, pet)
-    for (const m of this.mobs.values()) stepMob(this, m)
+    const nearby = [...this.players.values(), ...this.pets.values()].filter((e) => !e.instance)
+    for (const m of this.mobs.values()) {
+      if (
+        m.hp &&
+        !m.mega &&
+        !m.aggro &&
+        !m.returning &&
+        !m.summon &&
+        !m.intruder &&
+        !nearby.some(
+          (e) => Math.abs(e.x - m.x) < game.mobDistance + 10 && Math.abs(e.z - m.z) < game.mobDistance + 10,
+        )
+      )
+        continue
+      stepMob(this, m)
+    }
     stepGuards(this)
     for (const p of this.players.values())
       if (p.cut) {

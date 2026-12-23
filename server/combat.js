@@ -117,7 +117,7 @@ export function hit(sim, source, target, base, skill = -1) {
   }
   let amount = Math.round(base * scaling * (crit ? game.criticalMultiplier : 1))
   if (victim) {
-    if (victim.cut) endCut(sim, victim, 'Une attaque interrompt la récolte !')
+    if (target === victim && victim.cut) endCut(sim, victim, 'Une attaque interrompt la récolte !')
     victim.recovery = game.recoveryDelay
   }
   if (target.mega) {

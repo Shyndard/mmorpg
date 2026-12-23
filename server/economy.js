@@ -9,7 +9,7 @@ import { activeQuest, canLearn, rank } from '../shared/rules.js'
 import { knownTrade, canLearnTrade, unlockedGather, unlockedRecipe } from '../shared/professions.js'
 import { items, rarity } from '../shared/items.js'
 import { living } from './data.js'
-import { canInteract, cityTree } from '../shared/world.js'
+import { canInteract, cityTree, swimming } from '../shared/world.js'
 import { addItem, grantXp, progress, notify } from './progression.js'
 import { beginCut } from './woodcutting.js'
 import { trade } from './market.js'
@@ -30,6 +30,8 @@ export function gather(sim, p, node) {
   if (!unlockedGather(p.profile, node.item))
     return sim.error(p, 'Débloquez cette ressource dans l’arbre du métier (M).')
   if (!node.hp) return sim.error(p, 'Cette ressource doit repousser.')
+  if (fields[node.item].trade === 'fish' && swimming(p.x, p.z))
+    return sim.error(p, 'Sortez de l’eau pour pêcher depuis la berge.')
   if (!canInteract(p, node)) return sim.error(p, 'Approchez-vous de la ressource.')
   return beginCut(sim, p, node)
 }

@@ -14,7 +14,9 @@ import zones from '../config/zones.json' with { type: 'json' }
 import { hit } from '../server/combat.js'
 import { dt, monsters, server, setLevel } from '../server/data.js'
 import { recordCatch } from '../server/fishing.js'
-import { rewardKill } from '../server/progression.js'
+import familiarRules from '../config/familiars.json' with { type: 'json' }
+import { stepPet } from '../server/familiars.js'
+import { rewardKill, rollFamiliar } from '../server/progression.js'
 import { characterSummary, listCharacters, readSave } from '../server/save.js'
 import { Simulation } from '../server/sim.js'
 import { canWear, gearBonus, equipment } from '../shared/equipment.js'
@@ -110,6 +112,20 @@ test('All shared gathering sites are reachable, deplete for everyone and regrow'
   const a = join(sim),
     b = join(sim)
   for (const node of sim.fields) {
+    if (economy.fields[node.item].trade === 'fish') {
+      a.move(node)
+      assert(!canInteract(a.p, node))
+      const bank = Array.from({ length: 36 }, (_, i) => ({
+        x: node.x + 4 * Math.cos(i),
+        z: node.z + 4 * Math.sin(i),
+        y: 0,
+      }))
+      assert(
+        bank.some((p) => !blocked(p.x, p.z) && canInteract(p, node)),
+        node.id,
+      )
+      continue
+    }
     const spot = { x: node.x + 1, z: node.z }
     assert(!blocked(spot.x, spot.z, 0.36, true))
     a.move(spot)
@@ -626,7 +642,16 @@ test('Guild treasury buys a house and city trees stay protected', () => {
   a.send({ op: 'house', action: 'buy', upgrade: 'roomStorage', room: 0 })
   assert(home.rooms[0].chest)
   a.move(socialRules.house.door)
+  const pet = sim.pets.get(a.p.pet)
+  pet.hp = 16
+  pet.task = { id: 'r0', elapsed: 1 }
   a.send({ op: 'house', action: 'enter', index: 0 })
+  sim.tick()
+  assert.equal(pet.task, null)
+  assert.equal(pet.instance, a.p.instance)
+  assert(!a.client.seen.has(pet.id))
+  a.action('dismiss')
+  assert(a.profile.petOut)
   a.send({ op: 'house', action: 'assign', room: 0, target: a.p.id })
   a.profile.bag.bread = 1
   a.send({ op: 'house', action: 'deposit', room: 0, item: 'bread', quantity: 1 })
@@ -638,6 +663,15 @@ test('Guild treasury buys a house and city trees stay protected', () => {
   a.send({ op: 'house', action: 'deposit', room: 0, item: 'bread', quantity: 1 })
   assert.equal(home.rooms[0].bag.bread, 1)
   a.send({ op: 'house', action: 'exit' })
+  sim.tick()
+  assert.equal(pet.instance, null)
+  assert(a.client.seen.has(pet.id))
+  assert.equal(pet.hp, 16)
+  assert(Math.hypot(pet.x - a.p.x, pet.z - a.p.z) < 1)
+  a.action('dismiss')
+  a.send({ op: 'house', action: 'enter' })
+  a.send({ op: 'house', action: 'exit' })
+  assert(!a.p.pet)
   const city = sim.nodes.get('f0')
   a.move({ x: city.x + 1.5, z: city.z })
   a.send({ op: 'auto', target: city.id })
@@ -1569,5 +1603,157 @@ test('All outer bands supply recipes and every class can forge both legendary br
     assert.equal(upgrades.length, 4)
     for (const [, recipe] of upgrades)
       for (const id of ['resin', 'binding', 'varnish', 'scrap']) assert(recipe.cost[id])
+  }
+})
+
+test('Familiar rolls are individual, respect each configured threshold and never award duplicates', () => {
+  const sim = new Simulation()
+  for (const [source, mob, key] of [
+    ['normal', { type: 0 }, 'boss0'],
+    ['boss', { type: 3, boss: true }, 'boss3'],
+    ['mega', { type: 4, mega: true }, 'vesper'],
+  ]) {
+    const a = join(sim)
+    const threshold = familiarRules.dropChance[source]
+    rollFamiliar(sim, a.p, mob, () => threshold)
+    assert(!a.profile.familiars.includes(key))
+    for (let i = 0; i < 2; i++) rollFamiliar(sim, a.p, mob, () => threshold / 2)
+    assert.equal(a.profile.familiars.filter((id) => id === key).length, threshold > 0 ? 1 : 0)
+  }
+  const b = join(sim)
+  for (const mob of [{ type: 4, dungeon: true, mega: true }, { type: 1, summon: 'mega' }, { type: 5 }]) {
+    rollFamiliar(sim, b.p, mob, () => 0)
+  }
+  assert.deepEqual(b.profile.familiars, [familiarRules.base])
+})
+
+test('Pet runs back over long distances and stays beside a resource for the full harvest', () => {
+  const sim = new Simulation()
+  const a = join(sim)
+  const pet = sim.pets.get(a.p.pet)
+  a.move({ x: 0, z: 49 })
+  a.p.yaw = 0
+  for (let i = 0; i < 110; i++) {
+    const x = pet.x,
+      z = pet.z
+    stepPet(sim, pet)
+    const moved = Math.hypot(pet.x - x, pet.z - z)
+    if (i === 0) assert(moved > dt * 8)
+    assert(moved <= dt * familiarRules.catchUpSpeed + 0.001)
+  }
+  assert(Math.abs(pet.z - 46.4) < 0.4)
+  const node = sim.nodes.get('r0')
+  a.move({ x: node.x + 3, z: node.z })
+  Object.assign(pet, { x: a.p.x, z: a.p.z })
+  a.profile.petLearned.push(1)
+  a.profile.petTasks.gather = true
+  for (let i = 0; i < 40 && pet.anim !== 'gather'; i++) stepPet(sim, pet)
+  assert.equal(pet.anim, 'gather')
+  assert.equal(pet.task.id, node.id)
+  assert(Math.hypot(pet.x - node.x, pet.z - node.z) < 1)
+  a.move({ x: node.x + 8, z: node.z })
+  const start = [pet.x, pet.z]
+  for (let i = 1; i < Math.floor(familiarRules.gatherTime / dt) - 1; i++) {
+    stepPet(sim, pet)
+    assert.deepEqual([pet.x, pet.z], start)
+    assert(node.hp)
+  }
+  for (let i = 0; i < 4; i++) stepPet(sim, pet)
+  assert.equal(node.hp, 0)
+  assert.equal(a.profile.bag.log, 1)
+  assert.equal(pet.task, null)
+})
+
+test('Pet keeps fighting its prey and does not jump to the next one between strikes', () => {
+  const sim = new Simulation(),
+    a = join(sim)
+  const pet = sim.pets.get(a.p.pet)
+  sim.mobs.clear()
+  const first = sim.spawn(0, 0, 13),
+    second = sim.spawn(0, 0, 15)
+  a.p.auto = first.id
+  for (let i = 0; i < 12; i++) stepPet(sim, pet)
+  assert(first.hp < first.maxHp)
+  assert.equal(pet.anim, 'attack')
+  first.z = 14
+  a.p.auto = second.id
+  for (let i = 0; i < 35; i++) stepPet(sim, pet)
+  assert.equal(pet.task.id, first.id)
+  assert(Math.abs(first.z - pet.z) < 1)
+  assert.equal(second.hp, second.maxHp)
+  first.hp = 0
+  stepPet(sim, pet)
+  assert.equal(pet.task.id, second.id)
+})
+
+test('Swimming forbids casting and interrupts a shore cast even before the next movement tick', () => {
+  const sim = new Simulation(),
+    a = join(sim)
+  sim.mobs.clear()
+  const node = sim.fields.find((n) => n.item === 'fish')
+  const cast = () => a.send({ op: 'auto', target: node.id })
+  a.move(node)
+  cast()
+  assert(!a.p.cut)
+  sim.tick()
+  assert.equal(a.p.anim, 'float')
+  a.send({ op: 'move', yaw: 0, x: 0, z: 1 })
+  sim.tick()
+  assert.equal(a.p.anim, 'swim')
+  a.send({ op: 'move', yaw: 0, x: 0, z: 0 })
+  a.move({ x: 81.7, z: 8 })
+  sim.tick()
+  cast()
+  assert(a.p.cut)
+  hit(sim, sim.spawn(0, 0, 39), sim.pets.get(a.p.pet), 2)
+  assert(a.p.cut)
+  a.move(node)
+  sim.tick()
+  assert(!a.p.cut && !node.cutter)
+  assert.equal(a.profile.fishing.total, 0)
+})
+
+test('Every outdoor zone contains both its species across the map, with no ordinary land spawns in the arena', () => {
+  const sim = new Simulation()
+  const wild = [...sim.mobs.values()].filter((m) => !m.mega && !m.boss && !m.aquatic)
+  assert(wild.length > 500)
+  for (const [i, z] of zones.entries()) {
+    const local = wild.filter((m) => m.tier === i)
+    for (const type of z.fauna)
+      assert(
+        local.some((m) => m.type === type),
+        z.name,
+      )
+    assert(
+      local.every((m) => m.level === z.level && z.fauna.includes(m.type)),
+      z.name,
+    )
+    assert.equal(
+      new Set(local.filter((m) => m.x && m.z).map((m) => [Math.sign(m.x), Math.sign(m.z)].join(','))).size,
+      4,
+    )
+  }
+  assert(wild.every((m) => Math.hypot(m.x - raid.x, m.z - raid.z) > raid.radius))
+})
+
+test('High-level sentinels telegraph their projectiles and check range again on impact', () => {
+  for (const [type, escape] of [
+    [20, false],
+    [21, true],
+  ]) {
+    const sim = new Simulation(),
+      a = join(sim)
+    sim.mobs.clear()
+    sim.pets.clear()
+    a.move({ x: 0, z: 365 })
+    const m = sim.spawn(type, 0, 375)
+    sim.tick()
+    assert.equal(m.anim, 'cast')
+    advance(sim, monsters[type].windup)
+    assert(m.shot)
+    assert.equal(a.p.hp, a.p.maxHp)
+    if (escape) a.move({ x: 0, z: 350 })
+    advance(sim, monsters[type].projectile + 0.1)
+    assert.equal(a.p.hp === a.p.maxHp, escape)
   }
 })
