@@ -9,6 +9,7 @@ import { Controls } from './control.js'
 import { connect } from './network.js'
 import { roster } from './entities.js'
 import { $, line, toast, menu, initHUD, updateHUD, map } from './hud.js'
+import { mountGm, showGm, syncGm, receiveGm } from './gm.js'
 import { mobile, mountMobile } from './mobile.js'
 import raid from '../config/raid.json' with { type: 'json' }
 import { bootAntialias, clampProfile, presetProfile, resolveStartup, saveChoice } from './graphics.js'
@@ -201,17 +202,19 @@ const app = {
       return
     }
     if (dialog === 'dead' || dialog === 'lost') return
-    if (dialog) this.open(['settings', 'help', 'confirm', 'gm'].includes(dialog) ? 'pause' : '')
+    if (dialog) this.open(['settings', 'help', 'confirm'].includes(dialog) ? 'pause' : '')
     else if (target) select(null)
     else this.open('pause')
   },
   open(mode) {
+    if (mode === 'gm' && !this.isGm) mode = ''
     if (mode && cutter.active) cutter.cancel()
     controls.stop()
     say.blur()
     dialog = mode
     $('book').hidden = mode !== 'book'
-    menu(mode === 'book' ? '' : mode, app)
+    showGm(mode === 'gm')
+    menu(mode === 'book' || mode === 'gm' ? '' : mode, app)
   },
   revive() {
     send({ op: 'respawn' })
@@ -329,6 +332,7 @@ async function initializeAuthentication() {
 initializeAuthentication()
 say.onfocus = () => controls.stop()
 $('pause').onclick = () => app.open('pause')
+mountGm(app)
 function join(data) {
   if (socket) return
   pendingName = data.name
@@ -388,7 +392,9 @@ function receive(msg) {
         camera.fov = 55
         resize()
         initHUD(p, skill, app.consume)
+        syncGm(!!p.gm)
       }
+      syncGm(!!p.gm)
       if (!p.hp && dialog !== 'dead') app.open('dead')
       if (p.hp && dialog === 'dead') app.open('')
       if (target && (!selected() || (!selected().hp && selected().kind !== 'player'))) target = null
@@ -414,6 +420,9 @@ function receive(msg) {
       break
     case 'chat':
       line(msg.text, msg.name, msg.channel)
+      break
+    case 'gm':
+      receiveGm(msg)
       break
     case 'error':
       if (!id) failed(msg.text)

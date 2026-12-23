@@ -1,0 +1,329 @@
+#gmOpen {
+  position: absolute;
+  bottom: 4.3em;
+  right: 1.5em;
+  color: var(--gold);
+  padding: 0.5em 0.7em;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 0.5em;
+  box-shadow: 0 3px 10px #02102377;
+}
+#gm {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #03112299;
+  pointer-events: auto;
+  z-index: 4;
+  font-size: clamp(13px, 1.7vh, 16px);
+}
+#gm .panel {
+  width: min(96vw, 1060px);
+  height: min(94dvh, 736px);
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  overflow: hidden;
+  background: linear-gradient(140deg, #162e44, #0b1a2c 60%, #102436);
+  border: 1px solid #caac74;
+  border-radius: 12px;
+  box-shadow:
+    inset 0 0 0 3px #0e2133,
+    0 18px 68px #020916ac;
+}
+#gm header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8em;
+  padding: 0.75em 1em;
+  background: linear-gradient(95deg, #223d54, #152a3d);
+  border-bottom: 1px solid #dcb47566;
+}
+#gm h2,
+#gm h3 {
+  margin: 0;
+  font-family: var(--title);
+  font-weight: 500;
+}
+#gm h2 {
+  font-size: 1.15em;
+}
+#gm h3 {
+  font-size: 0.95em;
+  color: #ffe6ac;
+  margin-bottom: 0.55em;
+}
+#gm header button {
+  width: 1.7em;
+  height: 1.7em;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid #856f52;
+}
+#gmTabs {
+  display: flex;
+  gap: 0.35em;
+  padding: 0.6em 0.9em 0;
+}
+#gmTabs button,
+#gm .gmNav button,
+#gm .gmActions button,
+#gm .gmTools button,
+#gm .gmMember button,
+#gm .gmFoot button,
+#gm .gmBagRow button,
+#gm .gmEdit > button {
+  width: auto;
+  margin: 0;
+  padding: 0.38em 0.7em;
+  border: 1px solid #856f52;
+  border-radius: 5px;
+  background: #102138;
+}
+#gmTabs button[aria-pressed='true'],
+#gm .gmNav button[aria-pressed='true'],
+#gm .gmList button[aria-pressed='true'] {
+  border-color: #ffe08a;
+  color: #ffe08a;
+  background: #2a2418;
+}
+#gmBody {
+  overflow: auto;
+  padding: 0.75em 0.9em 0.95em;
+  min-height: 0;
+}
+#gmBody:has(.gmSplit) {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+#gmBody:has(.gmSplit) .gmSplit {
+  flex: 1;
+}
+#gm .gmWorld {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7em;
+}
+#gm .gmCard {
+  position: relative;
+  inset: auto;
+  width: auto;
+  height: auto;
+  padding: 0.7em 0.75em;
+  border: 1px solid #6889a344;
+  border-radius: 8px;
+  background: #071728b5;
+}
+#gm .gmCard .gmField {
+  max-width: 14em;
+}
+#gm .gmRow,
+#gm .gmTools,
+#gm .gmActions,
+#gm .gmMember,
+#gm .gmFoot,
+#gm .gmBagRow,
+#gm .gmQuest,
+#gm .gmFishRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em;
+  align-items: end;
+}
+#gm .gmRow,
+#gm .gmTools,
+#gm .gmActions {
+  margin-bottom: 0.55em;
+}
+#gm .gmTools select,
+#gm .gmRow input {
+  flex: 1 1 10em;
+}
+#gm .gmSide > input {
+  flex: none;
+  width: 100%;
+}
+#gm input,
+#gm select {
+  min-width: 0;
+  font: inherit;
+  padding: 0.35em 0.5em;
+  border: 1px solid #856f52;
+  border-radius: 4px;
+  background: #102138;
+  color: var(--pale);
+}
+#gm .gmSplit {
+  display: grid;
+  grid-template-columns: 13.5em minmax(0, 1fr);
+  gap: 0.8em;
+  height: 100%;
+  min-height: 0;
+}
+#gm .gmSide,
+#gm .gmEdit {
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45em;
+}
+#gm .gmList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3em;
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+}
+#gm .gmList button {
+  width: 100%;
+  margin: 0;
+  text-align: left;
+  padding: 0.45em 0.6em;
+  border: 1px solid #856f5255;
+  border-radius: 5px;
+  background: #102138;
+}
+#gm .gmTitle {
+  margin: 0;
+  color: #ffe6ac;
+}
+#gm .gmNav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3em;
+}
+#gm .gmSheet {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  padding-right: 0.2em;
+}
+#gm .gmGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.8em, 1fr));
+  gap: 0.45em 0.55em;
+  margin-bottom: 0.65em;
+}
+#gm .gmFishBlock .gmGrid {
+  max-width: 12em;
+}
+#gm .gmField {
+  display: grid;
+  gap: 0.2em;
+}
+#gm .gmField span,
+#gm .gmStat span {
+  color: #d7c39a;
+  font-size: 0.86em;
+}
+#gm .gmStats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.2em, 1fr));
+  gap: 0.4em;
+  margin-bottom: 0.55em;
+}
+#gm .gmStat {
+  padding: 0.4em 0.5em;
+  border: 1px solid #6889a344;
+  border-radius: 6px;
+  background: #071728b5;
+}
+#gm .gmStat b {
+  display: block;
+  margin-top: 0.15em;
+  color: #ffe6ac;
+}
+#gm .gmTalents,
+#gm .gmBag,
+#gm .gmQuests,
+#gm .gmFish {
+  display: grid;
+  gap: 0.3em;
+  margin-bottom: 0.65em;
+}
+#gm .gmTalents {
+  grid-template-columns: repeat(auto-fit, minmax(12em, 1fr));
+}
+#gm .gmCheck,
+#gm .gmTalent {
+  display: flex;
+  gap: 0.35em;
+  align-items: center;
+  min-width: 0;
+}
+#gm .gmCheck {
+  overflow-wrap: anywhere;
+}
+#gm .gmBagRow,
+#gm .gmQuest,
+#gm .gmFishRow,
+#gm .gmMember {
+  justify-content: space-between;
+  padding: 0.35em 0.45em;
+  border: 1px solid #6889a333;
+  border-radius: 6px;
+  background: #0b1a2c88;
+}
+#gm .gmBagRow span,
+#gm .gmQuest span,
+#gm .gmFishRow span,
+#gm .gmMember span {
+  flex: 1 1 8em;
+}
+#gm .gmBagRow input,
+#gm .gmQuest input[type='number'],
+#gm .gmFishRow input,
+#gm .gmFishHead span:not(:first-child) {
+  width: 4.6em;
+  flex: none;
+  text-align: center;
+  color: #d7c39a;
+  font-size: 0.86em;
+}
+#gm .gmMemberTools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3em;
+}
+#gm .gmFoot {
+  padding-top: 0.35em;
+  border-top: 1px solid #dcb47544;
+}
+#gm .guide {
+  margin: 0.3em 0;
+  color: #d7c39a;
+}
+@media (max-width: 760px), (max-height: 560px) {
+  #gm .panel {
+    height: min(94dvh, 736px);
+  }
+  #gm .gmWorld,
+  #gm .gmSplit {
+    grid-template-columns: 1fr;
+  }
+  #gmBody:has(.gmSplit) {
+    overflow: auto;
+    display: block;
+  }
+  #gm .gmSplit,
+  #gm .gmSide,
+  #gm .gmEdit {
+    height: auto;
+  }
+  #gm .gmSheet {
+    overflow: visible;
+    flex: none;
+  }
+  #gm .gmList {
+    max-height: 7em;
+    flex: none;
+  }
+  #gmOpen {
+    right: 1.2em;
+  }
+}

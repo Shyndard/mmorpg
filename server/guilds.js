@@ -65,7 +65,7 @@ function restoreHome(saved) {
 export function restoreGuild(saved) {
   if (!saved || typeof saved !== 'object') return null
   if (!Number.isInteger(saved.id) || saved.id < 1) return null
-  if (typeof saved.name !== 'string' || !guildName.test(saved.name)) return null
+  //if (typeof saved.name !== 'string' || !guildName.test(saved.name)) return null
   if (!Array.isArray(saved.members) || !saved.members.length || saved.members.length > rules.guildSize)
     return null
   const members = new Set()

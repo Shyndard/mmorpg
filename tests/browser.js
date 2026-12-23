@@ -165,6 +165,45 @@ try {
   await a.page.keyboard.press('Escape')
   if (await a.page.locator('#overlay').isHidden()) await a.page.keyboard.press('Escape')
   await a.page.waitForSelector('#menu button')
+  assert.equal(await a.page.locator('#menu').getByText('Maître du jeu', { exact: true }).count(), 0)
+  await a.page.keyboard.press('Escape')
+  await a.page.locator('#gmOpen').click()
+  await a.page.locator('#gm').waitFor()
+  await a.page.locator('#gmTabs').getByText('Joueurs', { exact: true }).click()
+  await a.page.locator('#gm .gmList button').first().waitFor()
+  await a.page.locator('#gm .gmList').getByText('Astrid', { exact: false }).click()
+  const goldInput = () =>
+    a.page
+      .locator('#gm .gmField')
+      .filter({ has: a.page.locator('span', { hasText: /^Or$/ }) })
+      .locator('input')
+  const goldBefore = await goldInput().inputValue()
+  const edits = a.page.locator('#feed').getByText('Le maître du jeu a modifié votre fiche.')
+  await goldInput().fill('77')
+  await a.page.locator('#gm').getByRole('button', { name: 'Appliquer', exact: true }).click()
+  await edits.nth(0).waitFor()
+  await a.page.waitForFunction(() => {
+    const field = [...document.querySelectorAll('#gm .gmField')].find(
+      (el) => el.querySelector('span')?.textContent === 'Or',
+    )
+    return field?.querySelector('input')?.value === '77'
+  })
+  await goldInput().fill(goldBefore)
+  await a.page.locator('#gm').getByRole('button', { name: 'Appliquer', exact: true }).click()
+  await edits.nth(1).waitFor()
+  await a.page.waitForFunction((gold) => {
+    const field = [...document.querySelectorAll('#gm .gmField')].find(
+      (el) => el.querySelector('span')?.textContent === 'Or',
+    )
+    return field?.querySelector('input')?.value === gold
+  }, goldBefore)
+  await a.page.locator('#closeGm').click()
+  await a.page.locator('#gmOpen').click()
+  await a.page.locator('#gmTabs').getByText('Monde', { exact: true }).click()
+  await a.page.locator('#closeGm').click()
+  await a.page.keyboard.press('Escape')
+  if (await a.page.locator('#overlay').isHidden()) await a.page.keyboard.press('Escape')
+  await a.page.waitForSelector('#menu button')
   const panelSize = (el) => [el.offsetWidth, el.offsetHeight]
   const menuSize = await a.page.locator('#menu').evaluate(panelSize)
   await a.page.getByText('Graphismes', { exact: true }).dispatchEvent('click')
@@ -207,30 +246,36 @@ try {
   const walkTo = async (peer, x, z) => {
     const name = 'Astrid'
     const opposite = { z: 's', s: 'z', q: 'd', d: 'q' }
-    const arrive = 0.45
+    const arrive = 0.7
+    const here = () => peer.seen.get(name)
+    const step = async (key, hold) => {
+      const before = here()
+      await peer.page.keyboard.down(key)
+      await peer.page.waitForTimeout(hold)
+      await peer.page.keyboard.up(key)
+      for (let i = 0; i < 12; i++) {
+        await peer.page.waitForTimeout(40)
+        const next = here()
+        if (Math.hypot(next.x - before.x, next.z - before.z) > 0.02) return next
+      }
+      return here()
+    }
     for (let n = 0; n < 48; n++) {
-      const here = peer.seen.get(name)
-      const dist = Math.hypot(here.x - x, here.z - z)
+      const start = here()
+      const dist = Math.hypot(start.x - x, start.z - z)
       if (dist < arrive) return
-      const hold = dist < 2.2 ? 70 : 150
+      const hold = dist < 2.2 ? 90 : 160
       let moved = false
       for (const key of ['z', 's', 'q', 'd']) {
-        await peer.page.keyboard.down(key)
-        await peer.page.waitForTimeout(hold)
-        await peer.page.keyboard.up(key)
-        await peer.page.waitForTimeout(70)
-        const next = peer.seen.get(name)
+        const next = await step(key, hold)
         const closer = Math.hypot(next.x - x, next.z - z)
         if (closer < dist - 0.04 || closer < arrive) {
           moved = true
           break
         }
-        await peer.page.keyboard.down(opposite[key])
-        await peer.page.waitForTimeout(hold)
-        await peer.page.keyboard.up(opposite[key])
-        await peer.page.waitForTimeout(70)
+        if (Math.hypot(next.x - start.x, next.z - start.z) > 0.02) await step(opposite[key], hold)
       }
-      if (!moved) throw Error('Cannot walk to ' + x + ' ' + z + ' from ' + here.x + ' ' + here.z)
+      if (!moved) throw Error('Cannot walk to ' + x + ' ' + z + ' from ' + start.x + ' ' + start.z)
     }
     throw Error('Walk timeout ' + x + ' ' + z)
   }
@@ -546,6 +591,7 @@ try {
   await shot(page, 'residence')
   await click(page, 'Retirer')
   await key(page, 'Escape')
+  await page.locator('#book').waitFor({ state: 'hidden' })
   const stairs = houseWorld(socialRules.house.hallSpawn.u, socialRules.house.hallSpawn.v)
   await walkTo(a, stairs.x, stairs.z)
   await page.locator('#near').filter({ hasText: 'Escalier' }).waitFor()

@@ -74,7 +74,7 @@ docker run --rm --init --name frostvale \
   frostvale
 ```
 
-Le processus tourne sous l’utilisateur 10001. Le volume `/app/save` doit être accessible en écriture à cet utilisateur; Docker recopie les droits du répertoire de l’image lors de la première création d’un volume vide. `GET /healthz` répond `ok` sans authentification. Un arrêt `SIGTERM` sauvegarde les joueurs connectés avant la sortie.
+Le processus tourne sous l’utilisateur 10001. Le volume `/app/save` doit être accessible en écriture à cet utilisateur; Docker recopie les droits du répertoire de l’image lors de la première création d’un volume vide. `GET /healthz` répond `ok` sans authentification. Un arrêt `SIGTERM` sauvegarde les joueurs connectés et les guildes avant la sortie.
 
 ### Publication sur GitHub Container Registry et CapRover
 
@@ -190,7 +190,7 @@ Les quatre métiers se pratiquent avec le même héros : bûcheron, paysan, pêc
 
 **Familier (F).** Boule, un poulpe dans une sphère d’eau, vous accompagne dès le départ. Le Poulpe impérial du lac se reconnaît à sa couronne. Il prépare sa frappe puis esquive. Vaincre un mini-boss ou Vesper débloque son familier. Invoquez ou révoquez le compagnon, changez de familier débloqué, puis activez ou désactivez ses tâches. L’attaque du monstre que vous visez est active par défaut. La récolte des ressources est désactivée. La garde s’active une fois apprise. Vous pouvez le renommer et lui apprendre à mordre, cueillir et garder. Il n’apparaît sur la carte que pour son propriétaire. S’il tombe, ramenez-le chez Joël.
 
-**Maître du jeu.** Pour le moment, chaque héros est maître du jeu. Le nom est précédé de ✦. Pour ouvrir le panneau, appuyez sur Échap puis choisissez **Maître du jeu**. Le panneau permet d’annoncer un message, de régler l’heure, de soigner tout le monde, de placer tous les héros connectés au niveau 10, d’activer l’invincibilité, de faire apparaître une créature, de se téléporter, d’amener ou d’exclure un joueur. Le passage au niveau maximum remet l’expérience à zéro et restaure la vie.
+**Maître du jeu.** Pour le moment, chaque héros est maître du jeu. Le nom est précédé de ✦. Le panneau s’ouvre en jeu avec **F4** ou le bouton ✦. Trois onglets regroupent le monde, les joueurs et les guildes. On peut annoncer un message, régler l’heure, soigner, passer tout le monde au niveau 10, apparaître une créature ou se téléporter, y compris vers des coordonnées. Pour un joueur, le maître du jeu modifie la race, la classe, la couleur, la position, le niveau, l’expérience, l’or, la vie, la ressource, le sac, l’équipement, le consommable, les quêtes, les talents, les métiers, le familier et le carnet de pêche, puis peut le soigner, l’amener ou l’exclure. Les dégâts, l’armure et les maxima restent calculés à partir de la classe, du niveau et de l’équipement. Pour une guilde, il règle le nom, le coffre, la renommée, les dons, les commissions, les contrats, les membres, les officiers et la maison, ou dissout la guilde. Le passage au niveau maximum remet l’expérience à zéro et restaure la vie.
 
 **Couper, moissonner, pêcher ou miner.** Appuyez sur E près d’une ressource. Le curseur traverse la jauge trois fois. À chaque passage, appuyez une fois sur Espace ou E. Visez le vert pour réussir et le centre doré pour un geste parfait.
 

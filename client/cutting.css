@@ -1,4 +1,4 @@
-#game.cutting :is(#actions, #near, #crosshair, #tools, #pause) {
+#game.cutting :is(#actions, #near, #crosshair, #tools, #pause, #gmOpen) {
   display: none;
 }
 #cutting {

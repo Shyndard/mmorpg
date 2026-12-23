@@ -255,7 +255,7 @@ export class Simulation {
       if (msg.op === 'join') this.join(c, msg)
       return
     }
-    if (p.instance && ['auto', 'skill', 'gm'].includes(msg.op))
+    if (p.instance && ['auto', 'skill'].includes(msg.op))
       return this.error(p, 'Sortez de la maison pour faire cela.')
     if (p.cut && ['house', 'auto', 'action', 'skill', 'respawn', 'social'].includes(msg.op))
       return this.error(p, 'Terminez la récolte ou annulez avec Échap.')

@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="/client/cutting.css" />
     <link rel="stylesheet" href="/client/adventure.css" />
     <link rel="stylesheet" href="/client/menus.css" />
+    <link rel="stylesheet" href="/client/gm.css" />
     <script type="importmap">
       { "imports": { "three": "/vendor/build/three.module.js", "three/addons/": "/vendor/examples/jsm/" } }
     </script>
@@ -185,7 +186,18 @@
           <button id="touchItem" type="button">5</button>
         </div>
       </div>
+      <button id="gmOpen" hidden aria-label="Maître du jeu" title="Maître du jeu · F4">✦</button>
       <button id="pause" aria-label="Menu" title="Menu · Échap"></button>
+      <div id="gm" hidden>
+        <div class="panel" role="dialog" aria-labelledby="gmTitle">
+          <header>
+            <h2 id="gmTitle">Maître du jeu</h2>
+            <button id="closeGm" aria-label="Fermer">×</button>
+          </header>
+          <nav id="gmTabs"></nav>
+          <div id="gmBody"></div>
+        </div>
+      </div>
       <pre id="debug" hidden></pre>
       <div id="overlay" hidden>
         <div id="menu" class="panel"></div>

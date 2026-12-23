@@ -13,4 +13,4 @@ Le serveur unique, le village, les quatre territoires alentour, les douze combin
 
 ## À envisager après le prototype
 
-Équipement visible sur le modèle, montures, météo, audio spatialisé, nouveaux territoires et persistance des groupes, guildes et du marché restent hors périmètre. Leur introduction demanderait des décisions de conception distinctes.
+Équipement visible sur le modèle, montures, météo, audio spatialisé, nouveaux territoires et persistance des groupes et du marché restent hors périmètre. Leur introduction demanderait des décisions de conception distinctes.

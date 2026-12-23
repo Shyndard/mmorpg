@@ -1,14 +1,43 @@
 import { places, limit, blocked, height } from '../shared/world.js'
-import { monsters, server, resetPlayer, game, place as openGround, setLevel, act } from './data.js'
+import {
+  monsters,
+  server,
+  resetPlayer,
+  game,
+  place as openGround,
+  setLevel,
+  act,
+  classes,
+  races,
+  skills,
+  applyStats,
+} from './data.js'
 import { notify } from './progression.js'
 import { maxLevel } from '../shared/rules.js'
+import { role } from '../shared/social.js'
+import { professions } from '../shared/professions.js'
+import { items } from '../shared/items.js'
+import { emptyGear, canWear, equipment } from '../shared/equipment.js'
+import talents from '../config/talents.json' with { type: 'json' }
+import quests from '../config/quests.json' with { type: 'json' }
+import familiars from '../config/familiars.json' with { type: 'json' }
+import fishing from '../config/fishing.json' with { type: 'json' }
+import social from '../config/social.json' with { type: 'json' }
 import auth from '../config/auth.json' with { type: 'json' }
+import { onlineMember, writeGuilds } from './guilds.js'
+import { dropMember } from './social.js'
+import { refreshPet } from './familiars.js'
+import { exitHouse } from './housing.js'
 
 const fold = (value) =>
   String(value || '')
     .normalize('NFC')
     .trim()
     .toLowerCase()
+
+const guildName = /^[\p{L}\p{N}][\p{L}\p{N} ’_-]{2,23}$/u
+const petName = /^[\p{L}\p{N} _'’\-]{1,18}$/u
+const hexColor = /^#[0-9a-f]{6}$/i
 
 export function isGmAccount(account) {
   if (auth.gmEveryone) return true
@@ -21,13 +50,15 @@ export function displayName(p) {
   return p.gm ? '✦ ' + p.name : p.name
 }
 
+function destination(x, z) {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return null
+  if (Math.max(Math.abs(x), Math.abs(z)) >= limit || blocked(x, z, 0.36, true)) return openGround(x, z, true)
+  return { x, z }
+}
+
 function place(p, x, z) {
-  if (!Number.isFinite(x) || !Number.isFinite(z)) return false
-  let dest = { x, z }
-  if (Math.max(Math.abs(x), Math.abs(z)) >= limit || blocked(x, z, 0.36, true)) {
-    dest = openGround(x, z, true)
-    if (!dest) return false
-  }
+  const dest = destination(x, z)
+  if (!dest) return false
   Object.assign(p, {
     x: dest.x,
     z: dest.z,
@@ -47,9 +78,496 @@ function findPlayer(sim, id) {
   return typeof id === 'string' ? sim.players.get(id) : null
 }
 
+function whole(value, min, max) {
+  return Number.isInteger(value) && value >= min && value <= max ? value : null
+}
+
+function outdoor(sim, p) {
+  if (!p.instance) return true
+  sim.error(p, 'Sortez de la maison pour faire cela.')
+  return false
+}
+
+function learnedOk(level, learned) {
+  if (!Array.isArray(learned) || learned.length > talents.nodes.length) return null
+  const next = []
+  const seen = new Set()
+  for (const id of learned) {
+    if (!Number.isInteger(id) || !talents.nodes[id] || seen.has(id)) return null
+    const node = talents.nodes[id]
+    if (level < node.level) return null
+    if (node.requires && !node.requires.some((need) => learned.includes(need))) return null
+    seen.add(id)
+    next.push(id)
+  }
+  if (next.length > Math.max(0, level - 1)) return null
+  return next
+}
+
+function tradesOk(trades) {
+  if (!trades || typeof trades !== 'object' || Array.isArray(trades)) return null
+  const next = {}
+  for (const key of Object.keys(professions.trades)) {
+    if (!Object.hasOwn(trades, key)) return null
+    const xp = whole(trades[key], 0, 100000)
+    if (xp === null) return null
+    next[key] = xp
+  }
+  return next
+}
+
+function bagOk(bag) {
+  if (!bag || typeof bag !== 'object' || Array.isArray(bag)) return null
+  const next = {}
+  for (const [id, quantity] of Object.entries(bag)) {
+    if (!Object.hasOwn(items, id)) return null
+    const n = whole(quantity, 0, 9999)
+    if (n === null) return null
+    if (n) next[id] = n
+  }
+  return next
+}
+
+function gearOk(job, gear) {
+  if (!gear || typeof gear !== 'object' || Array.isArray(gear)) return null
+  const next = emptyGear()
+  for (const slot of equipment.slots) {
+    const id = gear[slot]
+    if (id == null || id === '') continue
+    if (typeof id !== 'string' || items[id]?.slot !== slot || !canWear(job, id)) return null
+    next[slot] = id
+  }
+  return next
+}
+
+function questsOk(progress) {
+  if (!Array.isArray(progress) || progress.length !== quests.length) return null
+  const next = []
+  for (let i = 0; i < quests.length; i++) {
+    if (progress[i] === -1) next.push(-1)
+    else {
+      const n = whole(progress[i], 0, quests[i].count)
+      if (n === null) return null
+      next.push(n)
+    }
+  }
+  return next
+}
+
+function skillsOk(skills) {
+  if (!skills || typeof skills !== 'object' || Array.isArray(skills)) return null
+  const next = {}
+  for (const [trade, nodes] of Object.entries(professions.nodes)) {
+    const list = skills[trade]
+    if (!Array.isArray(list) || list.length > nodes.length) return null
+    const seen = new Set()
+    const kept = []
+    for (const id of list) {
+      if (!Number.isInteger(id) || !nodes[id] || seen.has(id)) return null
+      seen.add(id)
+      kept.push(id)
+    }
+    next[trade] = kept
+  }
+  return next
+}
+
+function familiarsOk(list) {
+  if (!Array.isArray(list) || !list.length || list.length > Object.keys(familiars.kinds).length) return null
+  const next = []
+  const seen = new Set()
+  for (const key of list) {
+    if (typeof key !== 'string' || !familiars.kinds[key] || seen.has(key)) return null
+    seen.add(key)
+    next.push(key)
+  }
+  if (!next.includes(familiars.base)) next.unshift(familiars.base)
+  return next
+}
+
+function petLearnedOk(learned) {
+  if (!Array.isArray(learned) || learned.length > familiars.nodes.length) return null
+  const next = []
+  const seen = new Set()
+  for (const id of learned) {
+    if (!Number.isInteger(id) || !familiars.nodes[id] || seen.has(id)) return null
+    const node = familiars.nodes[id]
+    if (node.requires && !node.requires.some((need) => learned.includes(need))) return null
+    seen.add(id)
+    next.push(id)
+  }
+  return next
+}
+
+function petTasksOk(tasks) {
+  if (!tasks || typeof tasks !== 'object' || Array.isArray(tasks)) return null
+  return { attack: !!tasks.attack, gather: !!tasks.gather, guard: !!tasks.guard }
+}
+
+function fishingOk(journal) {
+  if (!journal || typeof journal !== 'object' || Array.isArray(journal)) return null
+  const total = whole(journal.total, 0, 1000000)
+  if (total === null || typeof journal.useBait !== 'boolean') return null
+  const records = {}
+  if (journal.records !== undefined) {
+    if (!journal.records || typeof journal.records !== 'object' || Array.isArray(journal.records)) return null
+    for (const [id, entry] of Object.entries(journal.records)) {
+      if (!fishing.species[id] || !entry || typeof entry !== 'object') return null
+      const count = whole(entry.count, 0, 1000000)
+      const best = whole(entry.best, 0, 10000)
+      const trophies = whole(entry.trophies, 0, 1000000)
+      if (count === null || best === null || trophies === null) return null
+      if (count || best || trophies) records[id] = { count, best, trophies }
+    }
+  }
+  return { total, records, useBait: journal.useBait, last: journal.last ?? null }
+}
+
+function countsOk(counts) {
+  if (!Array.isArray(counts) || counts.length !== social.contracts.length) return null
+  const next = []
+  for (let i = 0; i < social.contracts.length; i++) {
+    if (counts[i] === -1) next.push(-1)
+    else {
+      const n = whole(counts[i], 0, social.contracts[i].count)
+      if (n === null) return null
+      next.push(n)
+    }
+  }
+  return next
+}
+
+function homeOk(team, home) {
+  if (!home || typeof home !== 'object' || Array.isArray(home)) return null
+  const stashes = whole(home.stashes, 1, social.upgrades.stash.max)
+  if (stashes === null) return null
+  const stash = bagOk(home.stash || {})
+  if (!stash) return null
+  if (!Array.isArray(home.rooms) || home.rooms.length > social.upgrades.room.max) return null
+  const rooms = []
+  for (const room of home.rooms) {
+    if (!room || typeof room !== 'object') return null
+    const owner = room.owner == null || room.owner === '' ? null : room.owner
+    if (owner !== null && (typeof owner !== 'string' || !team.members.has(owner))) return null
+    const bag = room.chest ? bagOk(room.bag || {}) : {}
+    if (room.chest && !bag) return null
+    rooms.push({ owner, chest: !!room.chest, bag: bag || {} })
+  }
+  return { rooms, stashes, stash }
+}
+
+function playerSheet(hero) {
+  const profile = hero.profile
+  return {
+    id: hero.id,
+    name: hero.name,
+    race: hero.race,
+    job: hero.job,
+    color: hero.color,
+    level: hero.level,
+    xp: hero.xp,
+    nextXp: hero.nextXp,
+    hp: Math.ceil(hero.hp),
+    maxHp: hero.maxHp,
+    resource: Math.floor(hero.resource),
+    maxResource: hero.maxResource,
+    resourceName: classes[hero.job].resource,
+    damage: hero.damage,
+    armor: hero.armor,
+    crit: hero.crit,
+    healPower: hero.healPower,
+    gold: profile.gold,
+    learned: profile.learned.slice(),
+    trades: { ...profile.trades },
+    skills: Object.fromEntries(Object.entries(profile.skills).map(([key, list]) => [key, list.slice()])),
+    bag: { ...profile.bag },
+    gear: { ...profile.gear },
+    consumable: profile.consumable,
+    quests: profile.quests.slice(),
+    familiars: profile.familiars.slice(),
+    familiar: profile.familiar,
+    petName: profile.petName,
+    petLearned: (profile.petLearned || []).slice(),
+    petOut: profile.petOut !== false,
+    petTasks: { ...(profile.petTasks || { attack: true, gather: false, guard: true }) },
+    fishing: {
+      total: profile.fishing.total,
+      useBait: !!profile.fishing.useBait,
+      records: Object.fromEntries(
+        Object.entries(profile.fishing.records || {}).map(([id, entry]) => [id, { ...entry }]),
+      ),
+    },
+    x: Math.round(hero.x * 10) / 10,
+    z: Math.round(hero.z * 10) / 10,
+    instance: hero.instance || '',
+    guild: hero.guild?.name || '',
+    god: !!hero.god,
+  }
+}
+
+function guildSheet(sim, team) {
+  return {
+    id: team.id,
+    name: team.name,
+    gold: team.gold,
+    renown: team.renown,
+    donations: team.donations,
+    commissions: team.commissions,
+    counts: team.counts.slice(),
+    leader: team.leader,
+    homes: team.homes.map((home) => ({
+      stashes: home.stashes,
+      stash: { ...home.stash },
+      rooms: home.rooms.map((room) => ({
+        owner: room.owner,
+        chest: room.chest,
+        bag: { ...room.bag },
+      })),
+    })),
+    members: [...team.members].map((key) => ({
+      key,
+      name: team.names.get(key)?.name || key,
+      role: role(team, key),
+      online: !!onlineMember(sim, key),
+    })),
+  }
+}
+
+export function gmState(sim) {
+  return {
+    hour: sim.hour,
+    players: [...sim.players.values()].map(playerSheet),
+    guilds: [...sim.guilds.values()].map((team) => guildSheet(sim, team)),
+  }
+}
+
+function publish(sim, p) {
+  sim.clients.get(p.id)?.send({ op: 'gm', ...gmState(sim) })
+}
+
+function persistPlayer(sim, hero) {
+  hero.profileDirty = true
+  sim.savePlayer(hero)
+}
+
+function persistGuilds(sim) {
+  writeGuilds(sim)
+}
+
+function findGuild(sim, id) {
+  return Number.isInteger(id) ? sim.guilds.get(id) : null
+}
+
+function wearJob(hero, job) {
+  const bag = hero.profile.bag
+  for (const slot of equipment.slots) {
+    const id = hero.profile.gear[slot]
+    if (!id || canWear(job, id)) continue
+    hero.profile.gear[slot] = null
+    bag[id] = (bag[id] || 0) + 1
+  }
+}
+
+function evictHouse(sim, team) {
+  const prefix = team.id + '/'
+  for (const other of sim.players.values()) {
+    if (other.guild === team && other.instance && String(other.instance).startsWith(prefix)) exitHouse(sim, other)
+  }
+}
+
+function editPlayer(sim, p, msg) {
+  const other = findPlayer(sim, msg.target)
+  if (!other) return sim.error(p, 'Joueur introuvable.')
+  const patch = {}
+  if (msg.level !== undefined) {
+    const level = whole(msg.level, 1, maxLevel)
+    if (level === null) return sim.error(p, 'Niveau invalide.')
+    patch.level = level
+  }
+  if (msg.xp !== undefined) {
+    const xp = whole(msg.xp, 0, 100000)
+    if (xp === null) return sim.error(p, 'Expérience invalide.')
+    patch.xp = xp
+  }
+  if (msg.gold !== undefined) {
+    const gold = whole(msg.gold, 0, 1000000000)
+    if (gold === null) return sim.error(p, 'Or invalide.')
+    patch.gold = gold
+  }
+  if (msg.hp !== undefined) {
+    const hp = whole(msg.hp, 0, 100000)
+    if (hp === null) return sim.error(p, 'Vie invalide.')
+    patch.hp = hp
+  }
+  if (msg.resource !== undefined) {
+    const resource = whole(msg.resource, 0, 100000)
+    if (resource === null) return sim.error(p, 'Ressource invalide.')
+    patch.resource = resource
+  }
+  if (msg.race !== undefined) {
+    const race = whole(msg.race, 0, races.length - 1)
+    if (race === null) return sim.error(p, 'Race invalide.')
+    patch.race = race
+  }
+  if (msg.job !== undefined) {
+    const job = whole(msg.job, 0, classes.length - 1)
+    if (job === null) return sim.error(p, 'Classe invalide.')
+    patch.job = job
+  }
+  if (msg.color !== undefined) {
+    if (typeof msg.color !== 'string' || !hexColor.test(msg.color)) return sim.error(p, 'Couleur invalide.')
+    patch.color = msg.color.toLowerCase()
+  }
+  if (msg.x !== undefined || msg.z !== undefined) {
+    if (!Number.isFinite(msg.x) || !Number.isFinite(msg.z)) return sim.error(p, 'Position invalide.')
+    if (other.instance) return sim.error(p, 'Ce joueur est dans une maison privée.')
+    if (!destination(msg.x, msg.z)) return sim.error(p, 'Position inaccessible.')
+    patch.x = msg.x
+    patch.z = msg.z
+  }
+  const job = patch.job ?? other.job
+  const level = patch.level ?? other.level
+  if (msg.learned !== undefined) {
+    const learned = learnedOk(level, msg.learned)
+    if (!learned) return sim.error(p, 'Talents invalides.')
+    patch.learned = learned
+  }
+  if (msg.trades !== undefined) {
+    const trades = tradesOk(msg.trades)
+    if (!trades) return sim.error(p, 'Métiers invalides.')
+    patch.trades = trades
+  }
+  if (msg.skills !== undefined) {
+    const next = skillsOk(msg.skills)
+    if (!next) return sim.error(p, 'Talents de métier invalides.')
+    patch.skills = next
+  }
+  if (msg.bag !== undefined) {
+    const bag = bagOk(msg.bag)
+    if (!bag) return sim.error(p, 'Sac invalide.')
+    patch.bag = bag
+  }
+  if (msg.gear !== undefined) {
+    const gear = gearOk(job, msg.gear)
+    if (!gear) return sim.error(p, 'Équipement invalide.')
+    patch.gear = gear
+  }
+  if (msg.consumable !== undefined) {
+    if (msg.consumable !== null) {
+      const spec = typeof msg.consumable === 'string' && items[msg.consumable]
+      if (!spec || spec.slot || (!spec.heal && !spec.energy)) return sim.error(p, 'Consommable invalide.')
+    }
+    patch.consumable = msg.consumable
+  }
+  if (msg.quests !== undefined) {
+    const progress = questsOk(msg.quests)
+    if (!progress) return sim.error(p, 'Quêtes invalides.')
+    patch.quests = progress
+  }
+  if (msg.familiars !== undefined) {
+    const list = familiarsOk(msg.familiars)
+    if (!list) return sim.error(p, 'Familiers invalides.')
+    patch.familiars = list
+  }
+  if (msg.familiar !== undefined) {
+    if (typeof msg.familiar !== 'string' || !familiars.kinds[msg.familiar])
+      return sim.error(p, 'Familier invalide.')
+    patch.familiar = msg.familiar
+  }
+  if (patch.familiar) {
+    const owned = patch.familiars || other.profile.familiars
+    if (!owned.includes(patch.familiar) && patch.familiar !== familiars.base)
+      return sim.error(p, 'Familier indisponible.')
+  }
+  if (msg.petName !== undefined) {
+    const name = typeof msg.petName === 'string' ? msg.petName.normalize('NFC').trim() : ''
+    if (!petName.test(name)) return sim.error(p, 'Nom de familier invalide.')
+    patch.petName = name
+  }
+  if (msg.petLearned !== undefined) {
+    const learned = petLearnedOk(msg.petLearned)
+    if (!learned) return sim.error(p, 'Talents de familier invalides.')
+    patch.petLearned = learned
+  }
+  if (msg.petOut !== undefined) {
+    if (typeof msg.petOut !== 'boolean') return sim.error(p, 'Familier invalide.')
+    patch.petOut = msg.petOut
+  }
+  if (msg.petTasks !== undefined) {
+    const tasks = petTasksOk(msg.petTasks)
+    if (!tasks) return sim.error(p, 'Tâches de familier invalides.')
+    patch.petTasks = tasks
+  }
+  if (msg.fishing !== undefined) {
+    const journal = fishingOk({ ...other.profile.fishing, ...msg.fishing, last: other.profile.fishing.last })
+    if (!journal) return sim.error(p, 'Carnet de pêche invalide.')
+    patch.fishing = journal
+  }
+  if (patch.race !== undefined) other.race = patch.race
+  if (patch.color !== undefined) other.color = patch.color
+  if (patch.job !== undefined && patch.job !== other.job) {
+    other.job = patch.job
+    other.cd = skills[other.job].map(() => 0)
+    other.profile.learned = []
+    wearJob(other, other.job)
+  }
+  if (patch.level !== undefined && patch.level !== other.level) {
+    const fallen = !other.hp
+    setLevel(other, patch.level)
+    if (fallen) act(other, 'idle', 0)
+    sim.emit({ op: 'level', id: other.id, level: other.level }, other)
+  }
+  if (patch.xp !== undefined) other.xp = other.nextXp ? Math.min(patch.xp, other.nextXp - 1) : 0
+  else if (other.nextXp) other.xp = Math.min(other.xp, other.nextXp - 1)
+  else other.xp = 0
+  if (patch.learned) other.profile.learned = patch.learned
+  else if (
+    patch.level !== undefined &&
+    other.profile.learned.some((id) => other.level < talents.nodes[id].level)
+  )
+    other.profile.learned = other.profile.learned.filter((id) => other.level >= talents.nodes[id].level)
+  if (patch.trades) other.profile.trades = patch.trades
+  if (patch.skills) other.profile.skills = patch.skills
+  if (patch.bag) other.profile.bag = patch.bag
+  if (patch.gear) other.profile.gear = patch.gear
+  else if (patch.job !== undefined) wearJob(other, other.job)
+  if (patch.consumable !== undefined) other.profile.consumable = patch.consumable
+  if (patch.quests) other.profile.quests = patch.quests
+  if (patch.gold !== undefined) other.profile.gold = patch.gold
+  if (patch.familiars) other.profile.familiars = patch.familiars
+  if (patch.familiar) other.profile.familiar = patch.familiar
+  else if (!other.profile.familiars.includes(other.profile.familiar))
+    other.profile.familiar = other.profile.familiars[0]
+  if (patch.petName) other.profile.petName = patch.petName
+  if (patch.petLearned) other.profile.petLearned = patch.petLearned
+  if (patch.petOut !== undefined) other.profile.petOut = patch.petOut
+  if (patch.petTasks) other.profile.petTasks = patch.petTasks
+  if (patch.fishing) other.profile.fishing = patch.fishing
+  applyStats(other)
+  if (patch.hp !== undefined) {
+    other.hp = Math.min(other.maxHp, patch.hp)
+    if (!other.hp) {
+      act(other, 'dead', 0)
+      other.auto = other.charge = other.input = null
+      other.cast = 0
+      other.vy = 0
+      other.y = height(other.x, other.z)
+    } else if (other.anim === 'dead') act(other, 'idle', 0)
+  } else other.hp = Math.min(other.maxHp, other.hp)
+  if (patch.resource !== undefined) other.resource = Math.min(other.maxResource, patch.resource)
+  else other.resource = Math.min(other.maxResource, other.resource)
+  if (patch.x !== undefined && !place(other, patch.x, patch.z)) return sim.error(p, 'Position inaccessible.')
+  refreshPet(sim, other)
+  persistPlayer(sim, other)
+  notify(sim, other, 'Le maître du jeu a modifié votre fiche.', 'Maître du jeu')
+  if (other !== p) notify(sim, p, other.name + ' a été modifié.', 'Maître du jeu')
+  publish(sim, p)
+}
+
 export function gmAction(sim, p, msg) {
   if (!p.gm) return sim.error(p, 'Action réservée au maître du jeu.')
   const action = msg.action
+  if (action === 'inspect') return publish(sim, p)
   if (action === 'announce') {
     const text =
       typeof msg.text === 'string'
@@ -67,6 +585,7 @@ export function gmAction(sim, p, msg) {
     if (!Number.isFinite(hour) || hour < 0 || hour > 24) return sim.error(p, 'Heure invalide.')
     sim.hour = hour % 24
     notify(sim, p, 'Heure du monde réglée.', 'Maître du jeu')
+    publish(sim, p)
     return
   }
   if (action === 'healAll') {
@@ -75,7 +594,13 @@ export function gmAction(sim, p, msg) {
       other.hp = other.maxHp
       other.resource = other.maxResource
     }
-    sim.emit({ op: 'chat', name: 'Maître du jeu', text: 'Tous les héros ont été soignés.', channel: 'Annonce' })
+    sim.emit({
+      op: 'chat',
+      name: 'Maître du jeu',
+      text: 'Tous les héros ont été soignés.',
+      channel: 'Annonce',
+    })
+    publish(sim, p)
     return
   }
   if (action === 'levelAll') {
@@ -84,6 +609,7 @@ export function gmAction(sim, p, msg) {
       setLevel(other, maxLevel)
       other.xp = 0
       if (fallen) act(other, 'idle', 0)
+      persistPlayer(sim, other)
       sim.emit({ op: 'level', id: other.id, level: other.level }, other)
       notify(sim, other, 'Le maître du jeu vous a placé au niveau ' + maxLevel + '.', 'Maître du jeu')
     }
@@ -93,20 +619,44 @@ export function gmAction(sim, p, msg) {
       text: 'Tous les héros sont au niveau maximum.',
       channel: 'Annonce',
     })
+    publish(sim, p)
     return
   }
   if (action === 'god') {
-    p.god = !p.god
-    notify(sim, p, 'Invincibilité ' + (p.god ? 'activée.' : 'désactivée.'), 'Maître du jeu')
+    const other = msg.target ? findPlayer(sim, msg.target) : p
+    if (!other) return sim.error(p, 'Joueur introuvable.')
+    other.god = !other.god
+    notify(sim, other, 'Invincibilité ' + (other.god ? 'activée.' : 'désactivée.'), 'Maître du jeu')
+    if (other !== p)
+      notify(
+        sim,
+        p,
+        other.name + ' · invincibilité ' + (other.god ? 'activée.' : 'désactivée.'),
+        'Maître du jeu',
+      )
+    publish(sim, p)
     return
   }
   if (action === 'revive') {
+    if (!outdoor(sim, p)) return
     if (p.hp) return sim.error(p, 'Vous êtes déjà debout.')
     resetPlayer(p)
     notify(sim, p, 'Vous revenez à Fort-Givre.', 'Maître du jeu')
     return
   }
+  if (action === 'heal') {
+    const other = findPlayer(sim, msg.target)
+    if (!other) return sim.error(p, 'Joueur introuvable.')
+    if (!other.hp) resetPlayer(other)
+    other.hp = other.maxHp
+    other.resource = other.maxResource
+    notify(sim, other, 'Le maître du jeu vous a soigné.', 'Maître du jeu')
+    publish(sim, p)
+    return
+  }
+  if (action === 'editPlayer') return editPlayer(sim, p, msg)
   if (action === 'spawn') {
+    if (!outdoor(sim, p)) return
     const type = Number(msg.type)
     if (!Number.isInteger(type) || !monsters[type]) return sim.error(p, 'Créature inconnue.')
     if (sim.extra >= server.maxExtraMobs) return sim.error(p, 'Limite de créatures supplémentaires atteinte.')
@@ -126,8 +676,10 @@ export function gmAction(sim, p, msg) {
       sim.emit({ op: 'chat', name: 'Maître du jeu', text: other.name + ' a été exclu.', channel: 'Annonce' })
       if (client?.close) client.close()
       else sim.disconnect(client)
+      publish(sim, p)
       return
     }
+    if (!outdoor(sim, p)) return
     if (other.instance) return sim.error(p, 'Ce joueur est dans une maison privée.')
     if (action === 'goto') {
       if (!place(p, other.x, other.z)) return sim.error(p, 'Position inaccessible.')
@@ -140,10 +692,110 @@ export function gmAction(sim, p, msg) {
     return
   }
   if (action === 'teleport') {
-    const point =
-      Number.isInteger(msg.place) ? (msg.place === 0 ? game.spawn : places[msg.place]) : { x: Number(msg.x), z: Number(msg.z) }
+    if (!outdoor(sim, p)) return
+    const point = Number.isInteger(msg.place)
+      ? msg.place === 0
+        ? game.spawn
+        : places[msg.place]
+      : { x: Number(msg.x), z: Number(msg.z) }
     if (!point || !place(p, point.x, point.z)) return sim.error(p, 'Position inaccessible.')
     notify(sim, p, 'Téléportation effectuée.', 'Maître du jeu')
+    return
+  }
+  if (action === 'guildEdit') {
+    const team = findGuild(sim, msg.id)
+    if (!team) return sim.error(p, 'Guilde introuvable.')
+    if (msg.name !== undefined) {
+      const name = typeof msg.name === 'string' ? msg.name.normalize('NFC').trim() : ''
+      if (!guildName.test(name)) return sim.error(p, 'Nom de guilde invalide.')
+      for (const other of sim.guilds.values())
+        if (other !== team && fold(other.name) === fold(name)) return sim.error(p, 'Ce nom de guilde existe déjà.')
+      team.name = name
+    }
+    if (msg.gold !== undefined) {
+      const gold = whole(msg.gold, 0, 1000000000)
+      if (gold === null) return sim.error(p, 'Or de guilde invalide.')
+      team.gold = gold
+    }
+    if (msg.renown !== undefined) {
+      const renown = whole(msg.renown, 0, 100000)
+      if (renown === null) return sim.error(p, 'Renommée invalide.')
+      team.renown = renown
+    }
+    if (msg.donations !== undefined) {
+      const donations = whole(msg.donations, 0, 1000000000)
+      if (donations === null) return sim.error(p, 'Dons invalides.')
+      team.donations = donations
+    }
+    if (msg.commissions !== undefined) {
+      const commissions = whole(msg.commissions, 0, 1000000000)
+      if (commissions === null) return sim.error(p, 'Commissions invalides.')
+      team.commissions = commissions
+    }
+    if (msg.counts !== undefined) {
+      const counts = countsOk(msg.counts)
+      if (!counts) return sim.error(p, 'Contrats invalides.')
+      team.counts = counts
+    }
+    if (msg.house !== undefined) {
+      if (msg.house === null || msg.house === false) {
+        if (team.homes.length) evictHouse(sim, team)
+        team.homes = []
+      } else {
+        const home = homeOk(team, msg.house === true ? { stashes: 1, stash: {}, rooms: [] } : msg.house)
+        if (!home) return sim.error(p, 'Maison de guilde invalide.')
+        const previous = team.homes[0]
+        team.homes = [home]
+        if (previous && previous.rooms.length > home.rooms.length) evictHouse(sim, team)
+      }
+    }
+    persistGuilds(sim)
+    notify(sim, p, team.name + ' a été modifiée.', 'Maître du jeu')
+    publish(sim, p)
+    return
+  }
+  if (action === 'guildLeader' || action === 'guildKick' || action === 'guildOfficer') {
+    const team = findGuild(sim, msg.id)
+    if (!team) return sim.error(p, 'Guilde introuvable.')
+    if (typeof msg.target !== 'string' || !team.members.has(msg.target))
+      return sim.error(p, 'Membre introuvable.')
+    if (action === 'guildKick') {
+      dropMember(sim, team, msg.target)
+      persistGuilds(sim)
+      notify(sim, p, 'Membre retiré de ' + team.name + '.', 'Maître du jeu')
+      publish(sim, p)
+      return
+    }
+    if (action === 'guildOfficer') {
+      if (team.leader === msg.target) return sim.error(p, 'Le chef n’a pas besoin de ce rang.')
+      if (team.officers.has(msg.target)) team.officers.delete(msg.target)
+      else team.officers.add(msg.target)
+      persistGuilds(sim)
+      notify(sim, p, team.name + ' a été modifiée.', 'Maître du jeu')
+      publish(sim, p)
+      return
+    }
+    team.leader = msg.target
+    team.officers.delete(msg.target)
+    persistGuilds(sim)
+    notify(
+      sim,
+      p,
+      (team.names.get(msg.target)?.name || msg.target) + ' dirige ' + team.name + '.',
+      'Maître du jeu',
+    )
+    publish(sim, p)
+    return
+  }
+  if (action === 'guildDissolve') {
+    const team = findGuild(sim, msg.id)
+    if (!team) return sim.error(p, 'Guilde introuvable.')
+    const name = team.name
+    evictHouse(sim, team)
+    for (const key of [...team.members]) dropMember(sim, team, key)
+    persistGuilds(sim)
+    notify(sim, p, name + ' a été dissoute.', 'Maître du jeu')
+    publish(sim, p)
     return
   }
   sim.error(p, 'Action de maître du jeu inconnue.')

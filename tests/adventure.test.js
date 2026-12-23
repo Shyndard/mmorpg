@@ -718,6 +718,107 @@ test('Every connected hero is a game master for now', () => {
   assert.equal(sim.players.has(guest.p.id), false)
 })
 
+test('Game masters edit a hero and a guild from the live roster', () => {
+  const sim = new Simulation()
+  const gmMessages = []
+  const gmClient = sim.connect((m) => gmMessages.push(m))
+  sim.receive(gmClient, { op: 'join', job: 0, race: 0, name: 'Héros', color: '#112233' })
+  const gm = sim.players.get(gmClient.id)
+  const guest = join(sim)
+  const hall = sim.npcs.get(socialRules.hall)
+  Object.assign(gm, { x: hall.x, z: hall.z, y: height(hall.x, hall.z) })
+  Object.assign(guest.p, { x: hall.x, z: hall.z, y: height(hall.x, hall.z) })
+  sim.receive(gmClient, { op: 'social', kind: 'guild', action: 'create', name: 'Les Veilleurs' })
+  sim.receive(gmClient, { op: 'social', kind: 'guild', action: 'invite', target: guest.p.id })
+  guest.send({ op: 'social', kind: 'guild', action: 'accept', target: gm.id })
+  guest.p.gm = false
+  guest.send({ op: 'gm', action: 'editPlayer', target: gm.id, gold: 9 })
+  assert.equal(guest.messages.at(-1).text, 'Action réservée au maître du jeu.')
+  sim.receive(gmClient, { op: 'gm', action: 'inspect' })
+  const roster = gmMessages.at(-1)
+  assert.equal(roster.op, 'gm')
+  assert.equal(roster.players.length, 2)
+  assert.equal(roster.guilds[0].name, 'Les Veilleurs')
+  assert.equal(roster.players.find((hero) => hero.id === guest.p.id).bag.bread, 1)
+  assert.equal(roster.guilds[0].donations, 0)
+  sim.receive(gmClient, {
+    op: 'gm',
+    action: 'editPlayer',
+    target: guest.p.id,
+    level: 4,
+    xp: 12,
+    gold: 80,
+    hp: 40,
+    resource: 10,
+    learned: [0],
+    trades: { lumber: 10, farm: 4, fish: 0, mine: 0 },
+    race: 1,
+    color: '#306ad0',
+    bag: { bread: 3, log: 2 },
+    quests: [2, 0, 0, 0, 0, 0, 0],
+    skills: { lumber: [0, 2], farm: [0], fish: [0], mine: [0] },
+    petName: 'Flocon',
+    fishing: { total: 4, useBait: true, records: { frost: { count: 2, best: 30, trophies: 1 } } },
+  })
+  assert.equal(guest.p.level, 4)
+  assert.equal(guest.p.xp, 12)
+  assert.equal(guest.p.profile.gold, 80)
+  assert.equal(guest.p.hp, 40)
+  assert.equal(guest.p.resource, 10)
+  assert.deepEqual(guest.p.profile.learned, [0])
+  assert.equal(guest.p.profile.trades.lumber, 10)
+  assert.equal(guest.p.race, 1)
+  assert.equal(guest.p.color, '#306ad0')
+  assert.equal(guest.p.profile.bag.bread, 3)
+  assert.equal(guest.p.profile.bag.log, 2)
+  assert.equal(guest.p.profile.quests[0], 2)
+  assert.deepEqual(guest.p.profile.skills.lumber, [0, 2])
+  assert.equal(guest.p.profile.petName, 'Flocon')
+  assert.equal(guest.p.profile.fishing.total, 4)
+  assert.equal(guest.p.profile.fishing.records.frost.best, 30)
+  sim.receive(gmClient, {
+    op: 'gm',
+    action: 'editPlayer',
+    target: guest.p.id,
+    gear: { head: null, chest: null, legs: null, feet: null, weapon: 'astral' },
+  })
+  assert.equal(gmMessages.at(-1).text, 'Équipement invalide.')
+  sim.receive(gmClient, { op: 'gm', action: 'editPlayer', target: guest.p.id, level: 99 })
+  assert.equal(gmMessages.at(-1).text, 'Niveau invalide.')
+  assert.equal(guest.p.level, 4)
+  const guild = gm.guild
+  sim.receive(gmClient, {
+    op: 'gm',
+    action: 'guildEdit',
+    id: guild.id,
+    gold: 55,
+    renown: 40,
+    donations: 12,
+    commissions: 3,
+    counts: [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    house: { stashes: 2, stash: { log: 4 }, rooms: [{ owner: guest.p.saveKey, chest: true, bag: { fur: 1 } }] },
+  })
+  assert.equal(guild.gold, 55)
+  assert.equal(guild.renown, 40)
+  assert.equal(guild.donations, 12)
+  assert.equal(guild.commissions, 3)
+  assert.equal(guild.counts[0], 2)
+  assert.equal(guild.homes[0].stashes, 2)
+  assert.equal(guild.homes[0].stash.log, 4)
+  assert.equal(guild.homes[0].rooms[0].owner, guest.p.saveKey)
+  assert.equal(guild.homes[0].rooms[0].bag.fur, 1)
+  sim.receive(gmClient, { op: 'gm', action: 'guildOfficer', id: guild.id, target: guest.p.saveKey })
+  assert.equal(guild.officers.has(guest.p.saveKey), true)
+  sim.receive(gmClient, { op: 'gm', action: 'guildLeader', id: guild.id, target: guest.p.saveKey })
+  assert.equal(guild.leader, guest.p.saveKey)
+  sim.receive(gmClient, { op: 'gm', action: 'guildKick', id: guild.id, target: gm.saveKey })
+  assert.equal(gm.guild, null)
+  assert.equal(guild.members.size, 1)
+  sim.receive(gmClient, { op: 'gm', action: 'guildDissolve', id: guild.id })
+  assert.equal(sim.guilds.size, 0)
+  assert.equal(guest.p.guild, null)
+})
+
 test('The action-bar consumable eats the assigned inventory item', () => {
   const sim = new Simulation()
   const { p, profile, action, messages } = join(sim)

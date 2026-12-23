@@ -11,7 +11,6 @@ import classes from '../config/classes.json' with { type: 'json' }
 import skills from '../config/skills.json' with { type: 'json' }
 import limits from '../config/graphics-custom.json' with { type: 'json' }
 import { presets } from './graphics.js'
-import monsters from '../config/monsters.json' with { type: 'json' }
 export const $ = (id) => document.getElementById(id)
 export function line(text, name, channel) {
   const item = document.createElement('div')
@@ -448,10 +447,7 @@ export function menu(mode, app) {
       ],
       [
         'Système',
-        [
-          'Échap · Fermer ou désélectionner  /  F3 · Diagnostic',
-          ...(app.isGm ? ['Échap puis Maître du jeu · Administration'] : []),
-        ],
+        ['Échap · Fermer ou désélectionner  /  F3 · Diagnostic', ...(app.isGm ? ['F4 · Maître du jeu'] : [])],
       ],
     ]) {
       const section = add('details', '')
@@ -578,66 +574,11 @@ export function menu(mode, app) {
     add('p', 'Vous reviendrez à l’écran de votre héros.')
     button('Rester', back)
     button('Quitter la session', app.leave)
-  } else if (mode === 'gm') {
-    if (!app.isGm) return app.open('pause')
-    el.classList.add('gm')
-    add('h2', 'Maître du jeu')
-    add('p', 'Ces actions administrent la partie en cours. Elles sont vérifiées par le serveur.')
-    const announce = add('form')
-    const text = document.createElement('input')
-    Object.assign(text, { maxLength: 180, placeholder: 'Annonce à tout le serveur', required: true })
-    announce.append(text)
-    const sendAnnounce = document.createElement('button')
-    sendAnnounce.textContent = 'Annoncer'
-    announce.append(sendAnnounce)
-    announce.onsubmit = (e) => {
-      e.preventDefault()
-      app.gmAction({ action: 'announce', text: text.value })
-      text.value = ''
-    }
-    const hour = add('form')
-    const clock = document.createElement('input')
-    Object.assign(clock, { type: 'number', min: 0, max: 24, step: 1, value: 12, ariaLabel: 'Heure du monde' })
-    hour.append(clock)
-    const setHour = document.createElement('button')
-    setHour.textContent = 'Régler l’heure'
-    hour.append(setHour)
-    hour.onsubmit = (e) => {
-      e.preventDefault()
-      app.gmAction({ action: 'time', hour: Number(clock.value) })
-    }
-    button('Soigner tout le monde', () => app.gmAction({ action: 'healAll' }))
-    button('Mettre tout le monde au niveau max', () => app.gmAction({ action: 'levelAll' }))
-    button('Invincibilité', () => app.gmAction({ action: 'god' }))
-    button('Revenir à Fort-Givre', () => app.gmAction({ action: 'revive' }))
-    add('h3', 'Faire apparaître')
-    monsters.forEach((mob, type) => button(mob.name, () => app.gmAction({ action: 'spawn', type })))
-    add('h3', 'Joueurs')
-    const self = app.self?.id
-    for (const peer of app.roster) {
-      const line = add('div', peer.name + ' · Niv. ' + peer.level)
-      line.className = 'gmPeer'
-      if (peer.id === self) continue
-      const row = add('div', '')
-      row.className = 'gmActions'
-      for (const [label, action] of [
-        ['Aller', 'goto'],
-        ['Amener', 'bring'],
-        ['Exclure', 'kick'],
-      ]) {
-        const b = document.createElement('button')
-        b.textContent = label
-        b.onclick = () => app.gmAction({ action, target: peer.id })
-        row.append(b)
-      }
-    }
-    button('Retour', back)
   } else {
     add('h2', 'Frostvale')
     button('Reprendre', () => app.open('')).className = 'primary'
     button('Graphismes', () => app.open('settings'))
     button('Commandes', () => app.open('help'))
-    if (app.isGm) button('Maître du jeu', () => app.open('gm'))
     button('Changer de héros', () => app.open('confirm'))
     add('p', 'Le monde multijoueur reste actif.')
   }

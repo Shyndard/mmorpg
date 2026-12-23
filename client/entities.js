@@ -76,7 +76,19 @@ export function roster(scene, camera, controls, replaceFir) {
         if (e.kind === 'node' && e.hp && !data.hp) e.fall = 0
         if (data.kind === 'node' && e.cutter !== data.cutter) e.label.firstChild.nodeValue = resourceLabel(data)
         const previousType = e.type
+        const previousLook = e.kind === 'player' ? e.race + ':' + e.job + ':' + e.color : ''
         Object.assign(e, data)
+        if (e.kind === 'player') {
+          e.label.firstChild.nodeValue = caption(e, party)
+          const look = e.race + ':' + e.job + ':' + e.color
+          if (previousLook !== look) {
+            scene.remove(e.obj)
+            e.obj = model(e)
+            e.obj.position.set(e.x, e.y, e.z)
+            e.obj.rotation.y = e.yaw
+            scene.add(e.obj)
+          }
+        }
         if (e.kind === 'pet') {
           e.label.firstChild.nodeValue = e.name
           if (previousType !== e.type) {

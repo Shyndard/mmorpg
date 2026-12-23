@@ -55,8 +55,16 @@ export class Controls {
         !e.ctrlKey &&
         !e.altKey
       ) {
-        if (!e.target.matches('input,select,textarea') && ['i', 'j', 't', 'm', 'g', 'u', 'c', 'k', 'f', 'l'].includes(k))
+        if (
+          !e.target.matches('input,select,textarea') &&
+          ['i', 'j', 't', 'm', 'g', 'u', 'c', 'k', 'f', 'l'].includes(k)
+        )
           return app.book(k)
+      }
+      if (e.code === 'F4' && app.isGm && !app.typing) {
+        e.preventDefault()
+        app.open(app.menu === 'gm' ? '' : 'gm')
+        return
       }
       if (app.menu) return
       if (e.key === 'Enter') {
@@ -65,7 +73,7 @@ export class Controls {
         return
       }
       if (app.typing || e.ctrlKey || e.metaKey || e.altKey) return
-      if (['Space', 'Tab', 'F3', 'NumLock'].includes(e.code)) e.preventDefault()
+      if (['Space', 'Tab', 'F3', 'F4', 'NumLock'].includes(e.code)) e.preventDefault()
       if (e.repeat) return
       if (k === 'e') app.interact()
       if (k === 'v') {
@@ -198,7 +206,8 @@ export class Controls {
     this.viewAngle = az
     const farm = this.cropYaw !== null
     const pitch = this.pitch + ((farm ? 0.32 : 0.24) - this.pitch) * weight
-    const zoom = this.zoom + ((this.lineLength ? 4.3 + this.lineLength * 0.46 : farm ? 3.65 : 4.85) - this.zoom) * weight
+    const zoom =
+      this.zoom + ((this.lineLength ? 4.3 + this.lineLength * 0.46 : farm ? 3.65 : 4.85) - this.zoom) * weight
     const target = new Vector3(p.x, p.y + Math.min(1.62, height * 0.68), p.z)
     if (farm) {
       const offset = this.lineLength ? Math.max(1, this.lineLength / 2) : 0.6
@@ -214,7 +223,9 @@ export class Controls {
     )
     let distance = zoom
     for (let d = 0.2; d < zoom; d += 0.14) {
-      if (cameraBlocked(focus.x + d * back.x, focus.y + d * back.y, focus.z + d * back.z, houseAt(p.x, p.z))) {
+      if (
+        cameraBlocked(focus.x + d * back.x, focus.y + d * back.y, focus.z + d * back.z, houseAt(p.x, p.z))
+      ) {
         distance = Math.max(0.24, d - 0.17)
         break
       }

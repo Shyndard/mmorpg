@@ -75,7 +75,7 @@ function leave(sim, p, kind) {
     announce(sim, team, successorName(sim, team, guild) + ' prend la direction.', origin(kind), guild)
   }
 }
-function dropMember(sim, team, key) {
+export function dropMember(sim, team, key) {
   const live = onlineMember(sim, key)
   if (live) return leave(sim, live, 'guild')
   for (const home of team.homes) for (const room of home.rooms) if (room.owner === key) room.owner = null
