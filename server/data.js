@@ -66,6 +66,7 @@ export function resetPlayer(p) {
     y: height(game.spawn.x, game.spawn.z),
     instance: null,
     homeIndex: null,
+    room: null,
     vy: 0,
     speed: game.speed,
     input: null,

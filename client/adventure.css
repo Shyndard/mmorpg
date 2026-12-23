@@ -43,7 +43,9 @@
     [data-section='g'],
     [data-section='u'],
     [data-section='k'],
-    [data-section='f']
+    [data-section='f'],
+    [data-section='chest'],
+    [data-section='roomChest']
   )
   .panel {
   width: min(95vw, 52em);

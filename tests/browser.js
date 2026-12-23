@@ -5,7 +5,8 @@ import { once } from 'node:events'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { blocked, clearLine } from '../shared/world.js'
+import { blocked, clearLine, houseWorld } from '../shared/world.js'
+import socialRules from '../config/social.json' with { type: 'json' }
 import bosses from '../config/bosses.json' with { type: 'json' }
 const server = spawn(process.execPath, ['server/index.js'], {
   env: {
@@ -202,6 +203,36 @@ try {
   const go = async (peer, x, z) => {
     await say(peer.page, '/teleport ' + x + ' ' + z)
     await peer.page.waitForSelector('#near')
+  }
+  const walkTo = async (peer, x, z) => {
+    const name = 'Astrid'
+    const opposite = { z: 's', s: 'z', q: 'd', d: 'q' }
+    const arrive = 0.45
+    for (let n = 0; n < 48; n++) {
+      const here = peer.seen.get(name)
+      const dist = Math.hypot(here.x - x, here.z - z)
+      if (dist < arrive) return
+      const hold = dist < 2.2 ? 70 : 150
+      let moved = false
+      for (const key of ['z', 's', 'q', 'd']) {
+        await peer.page.keyboard.down(key)
+        await peer.page.waitForTimeout(hold)
+        await peer.page.keyboard.up(key)
+        await peer.page.waitForTimeout(70)
+        const next = peer.seen.get(name)
+        const closer = Math.hypot(next.x - x, next.z - z)
+        if (closer < dist - 0.04 || closer < arrive) {
+          moved = true
+          break
+        }
+        await peer.page.keyboard.down(opposite[key])
+        await peer.page.waitForTimeout(hold)
+        await peer.page.keyboard.up(opposite[key])
+        await peer.page.waitForTimeout(70)
+      }
+      if (!moved) throw Error('Cannot walk to ' + x + ' ' + z + ' from ' + here.x + ' ' + here.z)
+    }
+    throw Error('Walk timeout ' + x + ' ' + z)
   }
   const click = async (page, text) =>
     page.locator('#book').getByRole('button', { name: text, exact: true }).click()
@@ -501,15 +532,31 @@ try {
   await key(page, 'e')
   await wait(() => a.seen.get('Astrid').instance)
   assert.equal(await page.locator('#book').isHidden(), true)
-  await page.locator('#near').filter({ hasText: 'Coffres' }).waitFor()
+  await page.locator('#near').filter({ hasText: 'Sortir' }).waitFor()
   await page.waitForTimeout(500)
   await shot(page, 'interior')
+  const chest = houseWorld(socialRules.house.chests[1].u, socialRules.house.chests[1].v + 0.95)
+  await walkTo(a, chest.x, chest.z)
+  await page.locator('#near').filter({ hasText: 'Coffre de guilde' }).waitFor()
   await key(page, 'e')
+  await page.locator('#bookTitle').filter({ hasText: 'Coffre de guilde' }).waitFor()
+  assert.equal(await page.locator('#pages').getByRole('button', { name: 'Guilde' }).count(), 0)
   await click(page, 'Déposer')
   await page.locator('#content').getByText('Stockage', { exact: true }).waitFor()
   await shot(page, 'residence')
   await click(page, 'Retirer')
-  await click(page, 'Sortir')
+  await key(page, 'Escape')
+  const stairs = houseWorld(socialRules.house.hallSpawn.u, socialRules.house.hallSpawn.v)
+  await walkTo(a, stairs.x, stairs.z)
+  await page.locator('#near').filter({ hasText: 'Escalier' }).waitFor()
+  await key(page, 'e')
+  await page.locator('#menu').getByText('Demandez au chef de guilde').waitFor()
+  await shot(page, 'stairs')
+  await page.locator('#menu').getByRole('button', { name: 'Fermer', exact: true }).click()
+  const exit = houseWorld(socialRules.house.exit.u, socialRules.house.exit.v)
+  await walkTo(a, exit.x, exit.z)
+  await page.locator('#near').filter({ hasText: 'Sortir' }).waitFor()
+  await key(page, 'e')
   await wait(() => !a.seen.get('Astrid').instance)
   await key(page, 'u')
   await b.page.locator('#gold').filter({ hasText: '15 or' }).waitFor()

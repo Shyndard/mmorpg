@@ -1,6 +1,6 @@
 # Architecture de Frostvale
 
-Le navigateur et le serveur utilisent des modules JavaScript ES. Node.js sert les modules et les données sur le même port que WebSocket. Three.js est lu depuis le paquet installé. Chaque joueur est enregistré dans `save/`. En l’absence de configuration Authentik, le nom du héros identifie le fichier de sauvegarde. L’image Docker écoute sur le port 8080, répond à `GET /healthz` et, lorsque `FROSTVALE_PRODUCTION=1`, refuse de démarrer sans Authentik et une URI de redirection HTTPS. Le workflow GitHub publie cette image sur GHCR puis la déploie sur CapRover. Une seule instance est prévue. Le volume `/app/save` conserve les héros; le monde, les groupes, les guildes et le marché restent en mémoire.
+Le navigateur et le serveur utilisent des modules JavaScript ES. Node.js sert les modules et les données sur le même port que WebSocket. Three.js est lu depuis le paquet installé. Chaque joueur est enregistré dans `save/`. En l’absence de configuration Authentik, le nom du héros identifie le fichier de sauvegarde. L’image Docker écoute sur le port 8080, répond à `GET /healthz` et, lorsque `FROSTVALE_PRODUCTION=1`, refuse de démarrer sans Authentik et une URI de redirection HTTPS. Le workflow GitHub publie cette image sur GHCR puis la déploie sur CapRover. Une seule instance est prévue. Le volume `/app/save` conserve les héros et `guilds.json`; le monde, les groupes et le marché restent en mémoire.
 
 ## Flux de jeu
 
@@ -9,55 +9,55 @@ Le navigateur et le serveur utilisent des modules JavaScript ES. Node.js sert le
 3. À chaque pas de 40 ms, le serveur applique déplacements, gravité, nage et collisions. Il vérifie portée, visibilité, ressource, temps de recharge et état de vie, simule les monstres puis distribue les gains. Le temps du monde avance à ce même rythme. Les créatures aquatiques restent dans l’eau.
 4. Le serveur compare les états publics quantifiés avec le dernier envoi à chaque destinataire. Il transmet les entités modifiées dans un rayon de 130 m, les identifiants sortis du rayon, l’heure et les compteurs. Les événements ponctuels indiquent dégâts, effets et niveaux. Le chat est global par défaut et s’affiche avec le nom du joueur. Les commandes `/p` et `/g` limitent les destinataires au groupe ou à la guilde; ces messages, ainsi que les annonces du maître du jeu, portent alors `[Groupe]`, `[Guilde]` ou `[Annonce]`. Les messages système, quêtes comprises, arrivent par `log` avec un canal d’origine tel que `Quête`, `Sac` ou `Maître du jeu`, affiché en préfixe.
 5. Le client rejoue jusqu’à 200 ms d’entrées non acquittées pour le héros local, corrige sa position vers celle du serveur et lisse les entités distantes. La caméra teste le segment entre son point de visée et sa position souhaitée. Le moteur mesure l’aller-retour par messages ping et pong.
-6. La fermeture d’une connexion sauvegarde le personnage dans `save/`, puis le retire du monde. Toutes les minutes, le serveur réécrit aussi les joueurs connectés. À la connexion suivante, le fichier correspondant au compte Authentik, ou au nom du héros sans Authentik, restaure l’apparence, le niveau, l’expérience, la vie, la position et le profil. Le monde continue tant que le processus reste actif. Un redémarrage recrée le terrain avec la même graine; les groupes, les guildes et le marché repartent à zéro.
+6. La fermeture d’une connexion sauvegarde le personnage dans `save/`, puis le retire du monde. La guilde, elle, conserve le membre hors ligne. Toutes les minutes, le serveur réécrit aussi les joueurs connectés et `guilds.json`. À la connexion suivante, le fichier correspondant au compte Authentik, ou au nom du héros sans Authentik, restaure l’apparence, le niveau, l’expérience, la vie, la position et le profil, puis rattache le héros à sa guilde. Le monde continue tant que le processus reste actif. Un redémarrage recrée le terrain avec la même graine; les groupes et le marché repartent à zéro, tandis que les guildes, leurs rangs, leur coffre et leur maison sont relus.
 
 ## Modules
 
-| Fichier ou dossier | Rôle |
-| --- | --- |
-| server/index.js, http.js, auth.js, save.js | Connexions, origine, sessions OIDC Authentik facultatives, résumé du héros sauvegardé, fichiers autorisés et sauvegardes joueur |
-| server/sim.js, data.js | Cycle du monde, validation des intentions, création et statistiques |
-| server/actors.js, combat.js | Gravité, mouvement, poursuite, attaque, compétences, attribution d’XP |
-| server/woodcutting.js, client/cutting.js | Réservation des ressources, cadence, validation des gestes et affichage de la jauge |
-| server/progression.js, economy.js, fishing.js, market.js, gear.js | Profils de session, récompenses, transactions, équipement et lots des joueurs |
-| server/social.js, housing.js, shared/social.js | Invitations, droits, contrats, coffre, maison de guilde et états privés |
-| server/familiars.js, raid.js, gm.js | Familiers, soins chez Joël, méga-boss, phases d’attaque et maître du jeu |
-| client/social.js, atlas.js, ui.js, adventure.css, mobile.js | Fiches du groupe, guilde, carte, carnet et commandes tactiles |
-| shared/rules.js, items.js, equipment.js, professions.js, harvest.js, raid.js | Niveau maximal, XP, talents, objets, équipement, métiers, qualité de récolte et zones du méga-boss |
-| client/book.js, catalog.js, book.css, menus.css, world/resources.js | Carnet, ateliers, équipement, familiers, récoltes et alertes de boss |
-| server/commands.js, gm.js, replication.js | Commandes de développement, actions du maître du jeu, culling des entités lointaines et sérialisation |
-| shared/world.js | Relief, génération déterministe, grille spatiale et collisions partagées |
-| client/world.js, client/world/ | Découpage en secteurs, géométrie, maisons, transparence du bâtiment occupé, points de repère et éclairages locaux |
-| client/models.js, entities.js | Modèles articulés, animation, interpolation, sélection et effets |
-| client/control.js, network.js | Entrées, prédiction, caméra et connexion WebSocket |
-| client/creation.js, hud.js, icons.js | Création ou fiche du héros existant, portraits, mini-carte, interface et menu |
-| client/main.js, sky.js, graphics.js | Boucle graphique, états de session, ciel, neige, cycle lumineux et profil graphique actif |
-| Dockerfile, compose.yaml, .github/workflows/caprover.yml | Image de production, tests au build, publication GHCR et déploiement CapRover |
+| Fichier ou dossier                                                           | Rôle                                                                                                                            |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| server/index.js, http.js, auth.js, save.js, guilds.js                        | Connexions, origine, sessions OIDC Authentik facultatives, résumé du héros sauvegardé, fichiers autorisés et sauvegardes joueur et guilde |
+| server/sim.js, data.js                                                       | Cycle du monde, validation des intentions, création et statistiques                                                             |
+| server/actors.js, combat.js                                                  | Gravité, mouvement, poursuite, attaque, compétences, attribution d’XP                                                           |
+| server/woodcutting.js, client/cutting.js                                     | Réservation des ressources, cadence, validation des gestes et affichage de la jauge                                             |
+| server/progression.js, economy.js, fishing.js, market.js, gear.js            | Profils de session, récompenses, transactions, équipement et lots des joueurs                                                   |
+| server/social.js, housing.js, shared/social.js                               | Invitations, droits, contrats, coffre, maison de guilde et états privés                                                         |
+| server/familiars.js, raid.js, gm.js                                          | Familiers, soins chez Joël, méga-boss, phases d’attaque et maître du jeu                                                        |
+| client/social.js, atlas.js, ui.js, adventure.css, mobile.js                  | Fiches du groupe, guilde, carte, carnet et commandes tactiles                                                                   |
+| shared/rules.js, items.js, equipment.js, professions.js, harvest.js, raid.js | Niveau maximal, XP, talents, objets, équipement, métiers, qualité de récolte et zones du méga-boss                              |
+| client/book.js, catalog.js, book.css, menus.css, world/resources.js          | Carnet, ateliers, équipement, familiers, récoltes et alertes de boss                                                            |
+| server/commands.js, gm.js, replication.js                                    | Commandes de développement, actions du maître du jeu, culling des entités lointaines et sérialisation                           |
+| shared/world.js                                                              | Relief, génération déterministe, grille spatiale et collisions partagées                                                        |
+| client/world.js, client/world/                                               | Découpage en secteurs, géométrie, maisons, transparence du bâtiment occupé, points de repère et éclairages locaux               |
+| client/models.js, entities.js                                                | Modèles articulés, animation, interpolation, sélection et effets                                                                |
+| client/control.js, network.js                                                | Entrées, prédiction, caméra et connexion WebSocket                                                                              |
+| client/creation.js, hud.js, icons.js                                         | Création ou fiche du héros existant, portraits, mini-carte, interface et menu                                                   |
+| client/main.js, sky.js, graphics.js                                          | Boucle graphique, états de session, ciel, neige, cycle lumineux et profil graphique actif                                       |
+| Dockerfile, compose.yaml, .github/workflows/caprover.yml                     | Image de production, tests au build, publication GHCR et déploiement CapRover                                                   |
 
 ## Réglages
 
 Modifiez les JSON dans `config/`, puis redémarrez le serveur et rechargez les clients. Les distances sont en mètres, les durées en secondes et les orientations en radians. X pointe vers l’est et Z vers le sud. Les indices de tableaux commencent à zéro.
 
-| Fichier | Principaux paramètres |
-| --- | --- |
-| game.json | Lieu de départ, mouvement, nage, gravité, critiques, poursuite, régénération et horloge |
-| server.json | Port, cadence, capacité, portée de réplication, débit des messages, dossier et intervalle de sauvegarde |
-| fishing.json, rewards.json | Espèces, habitats, poids, tailles, paliers, raretés, chances de butin, recyclage et bonus de panoplie |
-| social.json | Tailles des groupes et guildes, portée du partage, expiration des invitations, hall, contrats, rangs et améliorations de maison |
-| zones.json | Seuils radiaux croissants depuis la fontaine, niveaux minimaux, multiplicateurs et couleurs |
-| world.json | Taille, graine, régions, positions des bâtiments, habitants, arbres et feux |
-| races.json, classes.json | Libellés, points de vie, ressources et attaque de base |
-| skills.json | Quatre entrées par classe, coût, dégâts, portée, recharge et effets |
-| monsters.json, spawns.json | Profils des espèces et triplets [espèce, X, Z] |
-| experience.json | Neuf seuils d’expérience, soit un niveau maximal de 10, plus les gains de PV, de ressource et de dégâts |
-| talents.json | Dix nœuds par classe, prérequis jusqu’au niveau 10 et sept passifs par classe |
-| bosses.json, raid.json | Mini-boss, méga-boss, phases, motifs d’attaque et retours |
-| woodcutting.json | Durée des passages, fenêtre de réussite, précision, portée, bonus jaune et rendement partiel |
-| economy.json, professions.json, equipment.json, familiars.json | Prix, ateliers, arbres de métiers, équipement, recettes de forge et familiers |
-| quests.json | Événements, étapes préalables, objectifs, récompenses et habitants |
-| graphics.json | Quatre profils de résolution, profondeur de vue, neige, ombres, éclairages locaux et détail des arbres |
-| graphics-custom.json | Bornes du profil Personnalisé : résolution, vue, flocons, lumières et détail des arbres |
-| auth.json | Durée des sessions et des états OIDC, délai des requêtes Authentik, compte maître du jeu et accès temporaire ouvert à tous |
+| Fichier                                                        | Principaux paramètres                                                                                                           |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| game.json                                                      | Lieu de départ, mouvement, nage, gravité, critiques, poursuite, régénération et horloge                                         |
+| server.json                                                    | Port, cadence, capacité, portée de réplication, débit des messages, dossier et intervalle de sauvegarde                         |
+| fishing.json, rewards.json                                     | Espèces, habitats, poids, tailles, paliers, raretés, chances de butin, recyclage et bonus de panoplie                           |
+| social.json                                                    | Tailles des groupes et guildes, portée du partage, expiration des invitations, hall, contrats, rangs et améliorations de maison |
+| zones.json                                                     | Seuils radiaux croissants depuis la fontaine, niveaux minimaux, multiplicateurs et couleurs                                     |
+| world.json                                                     | Taille, graine, régions, positions des bâtiments, habitants, arbres et feux                                                     |
+| races.json, classes.json                                       | Libellés, points de vie, ressources et attaque de base                                                                          |
+| skills.json                                                    | Quatre entrées par classe, coût, dégâts, portée, recharge et effets                                                             |
+| monsters.json, spawns.json                                     | Profils des espèces et triplets [espèce, X, Z]                                                                                  |
+| experience.json                                                | Neuf seuils d’expérience, soit un niveau maximal de 10, plus les gains de PV, de ressource et de dégâts                         |
+| talents.json                                                   | Dix nœuds par classe, prérequis jusqu’au niveau 10 et sept passifs par classe                                                   |
+| bosses.json, raid.json                                         | Mini-boss, méga-boss, phases, motifs d’attaque et retours                                                                       |
+| woodcutting.json                                               | Durée des passages, fenêtre de réussite, précision, portée, bonus jaune et rendement partiel                                    |
+| economy.json, professions.json, equipment.json, familiars.json | Prix, ateliers, arbres de métiers, équipement, recettes de forge et familiers                                                   |
+| quests.json                                                    | Événements, étapes préalables, objectifs, récompenses et habitants                                                              |
+| graphics.json                                                  | Quatre profils de résolution, profondeur de vue, neige, ombres, éclairages locaux et détail des arbres                          |
+| graphics-custom.json                                           | Bornes du profil Personnalisé : résolution, vue, flocons, lumières et détail des arbres                                         |
+| auth.json                                                      | Durée des sessions et des états OIDC, délai des requêtes Authentik, compte maître du jeu et accès temporaire ouvert à tous      |
 
 Le fournisseur OIDC, l’identifiant, le secret et l’URI de retour Authentik sont fournis par variables d’environnement documentées dans README.md. Les secrets ne sont pas enregistrés en configuration.
 
@@ -73,9 +73,9 @@ La frontière de Fort-Givre est partagée avec les cartes via `inTown` et `cityR
 
 Le serveur traite `social` pour `party` et `guild`. Une invitation désigne un émetteur et une équipe précise. À l’acceptation, le serveur revérifie les droits, la capacité et le délai. La fondation et la validation des contrats exigent une interaction possible avec Solveig. L’état `social` regroupe le répertoire public et les affiliations et invitations du destinataire. Seuls les partenaires du groupe reçoivent les positions et jauges distantes dans `allies`. Les deux états sont envoyés sur changement.
 
-À la mort du monstre, deux ensembles distincts dédupliquent les bénéficiaires d’XP et les guildes participantes. Les gains individuels et la progression des quêtes personnelles restent liés à la participation directe. Les contrats comptent les événements validés par le serveur. Une valeur de −1 marque un contrat payé. La disparition du dernier membre supprime l’équipe.
+À la mort du monstre, deux ensembles distincts dédupliquent les bénéficiaires d’XP et les guildes participantes. Les gains individuels et la progression des quêtes personnelles restent liés à la participation directe. Les contrats comptent les événements validés par le serveur. Une valeur de −1 marque un contrat payé. La disparition du dernier membre supprime l’équipe. Une guilde identifie ses membres par la clé de sauvegarde du héros, conserve les membres hors ligne et se relit depuis `save/guilds.json`.
 
-Le message `house` gère les dons, les achats, les affectations, les transferts et l’entrée dans la maison. Chaque guilde n’achète qu’une maison. Le serveur dérive la clé d’instance de l’identifiant de guilde. Chaque maison réutilise la même géométrie et les mêmes collisions. Seule la porte extérieure autorise l’entrée. Au portail, **E** envoie directement le héros dans la maison de sa guilde. La distance entre instances est infinie pour la réplication, le combat et l’XP. La carte des alliés indique la porte lorsqu’un membre se trouve dans la maison de guilde. Les sorties et exclusions ramènent le héros à la porte. Seuls les occupants autorisés reçoivent le contenu des coffres. Le dernier départ de la guilde libère sa maison.
+Le message `house` gère les dons, les achats, les affectations, les transferts, l’entrée dans la maison et le passage vers une chambre. Chaque guilde n’achète qu’une maison. Le serveur dérive la clé d’instance de l’identifiant de guilde; une chambre ajoute `/r` et son numéro. Le hall et les chambres réutilisent la même géométrie et les mêmes collisions, y compris l’escalier. Seule la porte extérieure autorise l’entrée. Au portail, **E** envoie directement le héros dans la maison de sa guilde. Dans le hall, **E** près d’un coffre ouvre l’interface dédiée du coffre, **E** près de l’escalier ouvre le mini-menu des chambres, et **E** près de la porte fait sortir. Un transfert de réserve exige d’être dans le hall près d’un coffre. Un transfert de chambre exige d’être dans cette chambre près de son coffre. La distance entre instances est infinie pour la réplication, le combat et l’XP. La carte des alliés indique la porte lorsqu’un membre se trouve dans la maison de guilde. Les sorties et exclusions ramènent le héros à la porte. Seuls les occupants autorisés reçoivent le contenu des coffres. Le dernier départ de la guilde libère sa maison.
 
 La fonction partagée `dangerTier` classe la position d’apparition dans un anneau de difficulté. Le serveur calcule le niveau, la vie et les dégâts, puis réplique le palier pour que le client utilise le même calcul d’XP. La carte et la mini-carte utilisent les mêmes seuils. Si le niveau de la zone dépasse celui du héros d’au moins 4, `tooDangerous` affiche un bandeau « Trop dangereux » et marque le secteur sur la carte. Les maisons de guilde n’affichent pas cet avertissement.
 
@@ -102,4 +102,4 @@ Le champ public `lots` est transmis à la connexion et à chaque changement du m
 - Remplacer un héros par un modèle glTF dans `model` et adapter `animate`. Conserver l’origine aux pieds, la face vers +Z et la hauteur dans `userData.height`. Le serveur traite uniquement des données logiques.
 - Pour une classe ou une espèce, fournir les données JSON, les règles particulières du combat ou de l’IA, puis associer visuels et icônes. Les modèles et certaines mécaniques spécifiques utilisent actuellement les indices des tableaux.
 - Pour une région, synchroniser relief et obstacles dans le module partagé, puis intégrer les nouveaux décors dans les secteurs du client. Vérifier les trajets avec des entrées normales.
-- Le groupe, la guilde, l’équipement, les familiers et la maison de guilde sont déjà traités par le serveur. La progression individuelle est déjà écrite dans `save/`. Les groupes, les guildes et le marché restent en mémoire. Filtrer les champs publics dans `replication.js` et tester les nouvelles règles avant de les exposer dans l’interface.
+- Le groupe, la guilde, l’équipement, les familiers et la maison de guilde sont déjà traités par le serveur. La progression individuelle et les guildes sont déjà écrites dans `save/`. Les groupes et le marché restent en mémoire. Filtrer les champs publics dans `replication.js` et tester les nouvelles règles avant de les exposer dans l’interface.

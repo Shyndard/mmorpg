@@ -42,6 +42,7 @@ export function snapshot(e, time = 0) {
       auto: e.auto,
       instance: e.instance,
       homeIndex: e.homeIndex,
+      room: e.room,
       wanted: Math.max(0, Math.ceil(e.wantedUntil - time)),
       protected: e.protectedUntil > time,
       seq: e.seq,

@@ -222,7 +222,9 @@ function warnDanger(p) {
 }
 export function map(p, entities, angle, hour, allies) {
   const ring = zones[dangerTier(p.x, p.z)]
-  $('location').textContent = p.instance ? p.guild + ' · Maison' : zone(p.x, p.z) + ' · Niv. ' + ring.level
+  $('location').textContent = p.instance
+    ? p.guild + (p.room == null ? ' · Maison' : ' · Chambre ' + (p.room + 1))
+    : zone(p.x, p.z) + ' · Niv. ' + ring.level
   warnDanger(p)
   $('time').textContent = [Math.floor(hour), Math.floor((hour % 1) * 60)]
     .map((n) => ('0' + n).slice(-2))
@@ -375,6 +377,34 @@ export function menu(mode, app) {
     add('h2', 'Connexion perdue')
     add('p', 'La session multijoueur est terminée.')
     button('Retour', app.leave)
+  } else if (mode === 'stairs') {
+    const p = app.self
+    const guild = app.guild
+    const home = guild?.homes[p?.homeIndex ?? 0]
+    add('h2', 'Escalier')
+    if (p?.room != null) {
+      add('p', 'Revenez au hall de la maison de guilde.')
+      button('Retour au hall', () => app.visitRoom(null)).className = 'primary'
+    } else {
+      const manager =
+        guild && (guild.leader === p.id || guild.members.some((m) => m.id === p.id && m.role === 'Officier'))
+      const rooms = (home?.rooms || [])
+        .map((slot, index) => ({ slot, index }))
+        .filter(({ slot }) => manager || slot.owner === p.id)
+      if (!rooms.length)
+        add(
+          'p',
+          home?.rooms.length
+            ? 'Aucune chambre ne vous est attribuée. Demandez au chef de guilde.'
+            : 'Aucune chambre n’est encore disponible. Demandez au chef de guilde.',
+        )
+      else {
+        add('p', manager ? 'Choisissez une chambre.' : 'Rejoignez votre chambre.')
+        for (const { index } of rooms)
+          button('Chambre ' + (index + 1), () => app.visitRoom(index)).className = 'primary'
+      }
+    }
+    button('Fermer', () => app.open(''))
   } else if (mode === 'help') {
     add('h2', 'Commandes')
     for (const [title, lines] of [
@@ -411,7 +441,7 @@ export function menu(mode, app) {
         'Groupe, guilde et carte',
         [
           'G · Groupe  /  U · Guilde  /  C · Carte du monde',
-          'Maison · Appuyez sur E au portail rose au sud-est de la place.',
+          'Maison · E au portail, près d’un coffre, de l’escalier ou de la porte.',
           'Zones · Un bandeau prévient si le secteur a 5 niveaux de plus que vous.',
           'Entrée · Chat  /  /p · Groupe  /  /g · Guilde',
         ],

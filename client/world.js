@@ -132,13 +132,13 @@ export function buildWorld(scene) {
     chunks: 0,
     replaceFir: ctx.replaceFir,
     houses: ctx.houses,
-    update(x, z, t, dt, daylight, profile, camera, instance) {
+    update(x, z, t, dt, daylight, profile, camera, instance, room) {
       const dist = Math.hypot(x, z),
         { far, lights: lightCount } = profile,
         key = profileKey(profile)
       const inside = houseAt(x, z)
       const visiting = !!instance && inside === ctx.guildRoom.index
-      ctx.guildRoom.update(visiting, camera)
+      ctx.guildRoom.update(visiting, camera, room)
       ctx.houses?.forEach((group, i) => {
         group.visible = dist < far + 33 && !(visiting && i === inside)
       })

@@ -82,6 +82,49 @@ export function houseAt(x, z) {
   }
   return -1
 }
+export const guildHall = houses.findIndex((house) => house[3] === 'guildhall')
+export function houseWorld(u, v, i = guildHall) {
+  const [hx, hz, q] = houses[i]
+  const a = (q * Math.PI) / 2,
+    c = Math.round(cos(a)),
+    s = Math.round(sin(a))
+  return { x: hx + c * u + s * v, z: hz + c * v - s * u }
+}
+export function nearHousePoint(p, point, reach = social.house.reach) {
+  if (!p.instance || !point) return false
+  const { u, v } = houseLocal(p.x, p.z, guildHall)
+  return Math.hypot(u - point.u, v - point.v) <= reach
+}
+export function nearHallChest(p) {
+  return social.house.chests.some((chest) => nearHousePoint(p, chest))
+}
+export function houseSpot(p) {
+  if (!p.instance) return null
+  const { reach, chests, stairs, exit, roomChest } = social.house
+  const { u, v } = houseLocal(p.x, p.z, guildHall)
+  const spots =
+    p.room == null
+      ? [
+          ['chest', chests[0]],
+          ['chest', chests[1]],
+          ['stairs', stairs],
+          ['exit', exit],
+        ]
+      : [
+          ['stairs', stairs],
+          ['roomChest', roomChest],
+        ]
+  let best = null,
+    bestD = reach
+  for (const [kind, spot] of spots) {
+    const d = Math.hypot(u - spot.u, v - spot.v)
+    if (d <= bestD) {
+      bestD = d
+      best = kind
+    }
+  }
+  return best
+}
 export const obstacles = [],
   trees = [],
   rocks = [],
@@ -173,6 +216,10 @@ for (const [index, [x, z, q, kind]] of data.houses.entries()) {
   wall(0, 3.35, 1.17, 0.23, 1.55, 3.05)
   wall(0, -2.2, 2.8, 0.5, 1.12)
   if (kind === 'forge') wall(2.2, 4.6, 0.68, 0.53, 1.2)
+  if (kind === 'guildhall') {
+    const { stairs } = social.house
+    wall(stairs.u, stairs.v, stairs.w, stairs.d, stairs.h)
+  }
 }
 for (const { x, z } of Object.values(economy.stations)) obstacle(x, z, 1.05, 0.52, 1.35)
 for (const [x, z] of data.lamps) circle(x, z, 0.18, 3.5)

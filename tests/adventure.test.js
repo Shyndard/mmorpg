@@ -17,7 +17,7 @@ import { Simulation } from '../server/sim.js'
 import { canWear, gearBonus } from '../shared/equipment.js'
 import { items, rarity } from '../shared/items.js'
 import { activeQuest, dangerTier, killXp, maxLevel, rank, tooDangerous, zoneGap } from '../shared/rules.js'
-import { blocked, canInteract, height, random, trees } from '../shared/world.js'
+import { blocked, canInteract, height, houseWorld, random, trees } from '../shared/world.js'
 
 function join(sim, job = 0) {
   const messages = []
@@ -504,7 +504,7 @@ test('Guild rights, hall checks, shared contracts, renown bonuses and succession
   assert.equal(c.messages.at(-1).channel, 'Guilde')
   assert.notEqual(d.messages.at(-1).text, 'Retour au hall')
   sim.disconnect(a.client)
-  assert.equal(guild.leader, b.p.id)
+  assert.equal(guild.leader, b.p.saveKey)
   social(b, 'guild', 'kick', c)
   assert(!c.p.guild)
   social(b, 'guild', 'leave')
@@ -624,6 +624,12 @@ test('Guild treasury buys a house and city trees stay protected', () => {
   a.send({ op: 'house', action: 'assign', room: 0, target: a.p.id })
   a.profile.bag.bread = 1
   a.send({ op: 'house', action: 'deposit', room: 0, item: 'bread', quantity: 1 })
+  assert.equal(home.rooms[0].bag.bread, undefined)
+  a.move(houseWorld(socialRules.house.hallSpawn.u, socialRules.house.hallSpawn.v))
+  a.send({ op: 'house', action: 'visit', room: 0 })
+  assert.equal(a.p.room, 0)
+  a.move(houseWorld(socialRules.house.roomChest.u, socialRules.house.roomChest.v - 0.95))
+  a.send({ op: 'house', action: 'deposit', room: 0, item: 'bread', quantity: 1 })
   assert.equal(home.rooms[0].bag.bread, 1)
   a.send({ op: 'house', action: 'exit' })
   const city = sim.nodes.get('f0')
@@ -664,10 +670,10 @@ test('Familiars can be summoned, dismissed, retasked and swapped after a boss un
 test('Every connected hero is a game master for now', () => {
   const sim = new Simulation()
   sim.mobs.clear()
-  const named = sim.connect(() => { })
+  const named = sim.connect(() => {})
   sim.receive(named, { op: 'join', job: 0, race: 0, name: 'Maître', color: '#112233' })
   assert.equal(sim.players.get(named.id).gm, true)
-  const other = sim.connect(() => { }, false, undefined, 'otheruser')
+  const other = sim.connect(() => {}, false, undefined, 'otheruser')
   sim.receive(other, { op: 'join', job: 0, race: 0, name: 'akadmin', color: '#112233' })
   assert.equal(sim.players.get(other.id).gm, true)
   const gmMessages = []
@@ -885,6 +891,10 @@ test('Guild homes isolate occupants, storage and interactions even at identical 
   house(a, 'enter')
   house(c, 'enter')
   house(a, 'depositStash', 0, { item: 'bread' })
+  assert.equal(a.p.guild.homes[0].stash.bread, undefined)
+  const chest = houseWorld(socialRules.house.chests[1].u, socialRules.house.chests[1].v + 0.95)
+  a.move(chest)
+  house(a, 'depositStash', 0, { item: 'bread' })
   const take = { item: 'bread' }
   house(b, 'withdrawStash', 0, take)
   house(c, 'withdrawStash', 0, take)
@@ -900,6 +910,7 @@ test('Guild homes isolate occupants, storage and interactions even at identical 
   assert(b.client.seen.has(a.p.id))
   assert(a.client.seen.has(b.p.id))
   assert(!a.client.seen.has(c.p.id))
+  b.move(chest)
   for (const quantity of [0, -1, '1', null, 1.1, 2]) house(b, 'withdrawStash', 0, { ...take, quantity })
   assert.equal(b.profile.bag.bread, 1)
   house(b, 'withdrawStash', 0, take)
@@ -909,6 +920,49 @@ test('Guild homes isolate occupants, storage and interactions even at identical 
   assert.equal(b.p.z, socialRules.house.door.z)
   house(b, 'enter')
   assert(!b.p.instance)
+})
+
+test('Guild stairs open assigned rooms and chests stay next to the furniture', () => {
+  const sim = new Simulation()
+  const a = join(sim),
+    b = join(sim)
+  a.visit(socialRules.hall)
+  social(a, 'guild', 'create', null, { name: 'Les chambres' })
+  recruit(a, b, 'guild')
+  a.p.guild.gold = 200
+  a.send({ op: 'house', action: 'buy', upgrade: 'house' })
+  a.send({ op: 'house', action: 'buy', upgrade: 'room' })
+  a.send({ op: 'house', action: 'buy', upgrade: 'roomStorage', room: 0 })
+  for (const u of [a, b]) {
+    u.move(socialRules.house.door)
+    u.send({ op: 'house', action: 'enter', index: 0 })
+  }
+  const stairs = houseWorld(socialRules.house.hallSpawn.u, socialRules.house.hallSpawn.v)
+  b.send({ op: 'house', action: 'visit', room: 0 })
+  assert.equal(b.p.room, null)
+  b.move(stairs)
+  b.send({ op: 'house', action: 'visit', room: 0 })
+  assert.equal(b.p.room, null)
+  a.send({ op: 'house', action: 'assign', room: 0, target: b.p.id })
+  b.send({ op: 'house', action: 'visit', room: 0 })
+  assert.equal(b.p.room, 0)
+  assert.equal(b.p.instance, a.p.guild.id + '/0/r0')
+  sim.tick()
+  assert(!a.client.seen.has(b.p.id))
+  a.move(stairs)
+  a.send({ op: 'house', action: 'visit', room: 0 })
+  assert.equal(a.p.room, 0)
+  sim.tick()
+  assert(a.client.seen.has(b.p.id))
+  b.profile.bag.bread = 1
+  b.send({ op: 'house', action: 'deposit', room: 0, item: 'bread', quantity: 1 })
+  assert.equal(a.p.guild.homes[0].rooms[0].bag.bread, undefined)
+  b.move(houseWorld(socialRules.house.roomChest.u, socialRules.house.roomChest.v + 0.95))
+  b.send({ op: 'house', action: 'deposit', room: 0, item: 'bread', quantity: 1 })
+  assert.equal(a.p.guild.homes[0].rooms[0].bag.bread, 1)
+  a.send({ op: 'house', action: 'visit', room: null })
+  assert.equal(a.p.room, null)
+  assert.equal(a.p.instance, a.p.guild.id + '/0')
 })
 
 test('Guild donations, merchant commissions and craft contracts use verified amounts', () => {
@@ -1038,7 +1092,7 @@ test('Player saves reload after disconnect and keep progression', () => {
   assert.equal(saved.level, 4)
   assert.equal(saved.profile.gold, 81)
   const again = new Simulation({ saveDir })
-  const client = again.connect(() => { })
+  const client = again.connect(() => {})
   again.receive(client, { op: 'join', job: 1, race: 1, name: a.p.name, color: '#abcdef' })
   const loaded = again.players.get(client.id)
   assert.equal(loaded.level, 4)
@@ -1051,17 +1105,96 @@ test('Player saves reload after disconnect and keep progression', () => {
   assert.equal(loaded.z, z)
   assert.equal(loaded.hp, hp)
   writeFileSync(joinPath(saveDir, 'name-casse.json'), '{')
-  const broken = again.connect(() => { })
+  const broken = again.connect(() => {})
   const errors = []
   again.clients.get(broken.id).send = (msg) => errors.push(msg)
   again.receive(broken, { op: 'join', job: 0, race: 0, name: 'casse', color: '#112233' })
   assert.equal(errors.at(-1).text, 'Sauvegarde illisible.')
 })
 
+test('Guilds reload after restart and keep members, gold and house storage', () => {
+  const saveDir = mkdtempSync(joinPath(tmpdir(), 'frostvale-guild-'))
+  const enter = (sim, name) => {
+    const messages = []
+    const client = sim.connect((m) => messages.push(m))
+    sim.receive(client, { op: 'join', job: 0, race: 0, name, color: '#112233' })
+    const p = sim.players.get(client.id)
+    return {
+      client,
+      p,
+      messages,
+      send: (msg) => sim.receive(client, msg),
+      visit: (target) => {
+        const npc = sim.npcs.get(target)
+        Object.assign(p, { x: npc.x, z: npc.z, y: height(npc.x, npc.z) })
+      },
+    }
+  }
+  const sim = new Simulation({ saveDir, saveSeconds: 60 })
+  const a = enter(sim, 'Astrid')
+  const b = enter(sim, 'Borin')
+  a.visit(socialRules.hall)
+  b.visit(socialRules.hall)
+  a.send({ op: 'social', kind: 'guild', action: 'create', name: 'Les Combles' })
+  a.send({ op: 'social', kind: 'guild', action: 'invite', target: b.p.id })
+  b.send({ op: 'social', kind: 'guild', action: 'accept', target: a.p.id })
+  a.p.profile.gold = 100
+  a.send({ op: 'house', action: 'donate', quantity: 90 })
+  a.send({ op: 'house', action: 'buy', upgrade: 'house' })
+  a.send({ op: 'house', action: 'buy', upgrade: 'room' })
+  a.send({ op: 'house', action: 'buy', upgrade: 'roomStorage', room: 0 })
+  Object.assign(a.p, socialRules.house.door)
+  a.send({ op: 'house', action: 'enter', index: 0 })
+  a.send({ op: 'house', action: 'assign', room: 0, target: b.p.id })
+  assert.equal(a.p.guild.homes[0].rooms[0].owner, b.p.saveKey)
+  const chest = houseWorld(socialRules.house.chests[1].u, socialRules.house.chests[1].v + 0.95)
+  Object.assign(a.p, chest, { y: height(chest.x, chest.z) })
+  a.send({ op: 'house', action: 'depositStash', index: 0, item: 'bread', quantity: 1 })
+  assert.equal(a.p.guild.homes[0].stash.bread, 1)
+  const gold = a.p.guild.gold
+  const owner = b.p.saveKey
+  sim.savedAt = 0
+  sim.saveSeconds = 0
+  sim.tick()
+  const saved = JSON.parse(readFileSync(joinPath(saveDir, 'guilds.json'), 'utf8'))
+  assert.equal(saved.guilds[0].name, 'Les Combles')
+  assert.equal(saved.guilds[0].gold, gold)
+  assert.equal(saved.guilds[0].homes[0].stash.bread, 1)
+  sim.disconnect(b.client)
+  assert.equal(a.p.guild.members.size, 2)
+  sim.tick()
+  const roster = a.messages.at(-1).social.guild.members
+  assert.equal(roster.find((m) => m.name === 'Borin').online, false)
+  sim.disconnect(a.client)
+  const again = new Simulation({ saveDir })
+  const leader = enter(again, 'Astrid')
+  const mate = enter(again, 'Borin')
+  assert.equal(leader.p.guild.name, 'Les Combles')
+  assert.equal(mate.p.guild, leader.p.guild)
+  assert.equal(leader.p.guild.gold, gold)
+  assert.equal(leader.p.guild.homes[0].stash.bread, 1)
+  assert.equal(leader.p.guild.homes[0].rooms[0].owner, owner)
+  assert.equal(leader.p.guild.homes[0].rooms[0].chest, true)
+  const rival = enter(again, 'Cadet')
+  rival.visit(socialRules.hall)
+  rival.send({ op: 'social', kind: 'guild', action: 'create', name: 'Les Combles' })
+  assert(!rival.p.guild)
+  leader.send({ op: 'social', kind: 'guild', action: 'leave' })
+  mate.send({ op: 'social', kind: 'guild', action: 'leave' })
+  again.saveAll()
+  const empty = new Simulation({ saveDir })
+  const founder = enter(empty, 'Dahlia')
+  founder.visit(socialRules.hall)
+  founder.send({ op: 'social', kind: 'guild', action: 'create', name: 'Les Combles' })
+  assert.equal(founder.p.guild.name, 'Les Combles')
+  writeFileSync(joinPath(saveDir, 'guilds.json'), '{')
+  assert.throws(() => new Simulation({ saveDir }), /guildes illisible/)
+})
+
 test('Saved account keeps its hero name, appearance and summary', () => {
   const saveDir = mkdtempSync(joinPath(tmpdir(), 'frostvale-save-'))
   const sim = new Simulation({ saveDir })
-  const client = sim.connect(() => { }, false, undefined, 'akadmin')
+  const client = sim.connect(() => {}, false, undefined, 'akadmin')
   sim.receive(client, { op: 'join', job: 2, race: 1, name: 'Givre', color: '#18a086' })
   const hero = sim.players.get(client.id)
   setLevel(hero, 3)
@@ -1077,7 +1210,7 @@ test('Saved account keeps its hero name, appearance and summary', () => {
     gold: 44,
   })
   const again = new Simulation({ saveDir })
-  const next = again.connect(() => { }, false, undefined, 'akadmin')
+  const next = again.connect(() => {}, false, undefined, 'akadmin')
   again.receive(next, { op: 'join', job: 0, race: 0, name: 'AutreNom', color: '#abcdef' })
   const loaded = again.players.get(next.id)
   assert.equal(loaded.name, 'Givre')

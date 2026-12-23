@@ -2,13 +2,18 @@ import rules from '../config/social.json' with { type: 'json' }
 import { guildRank } from '../shared/social.js'
 import { items } from '../shared/items.js'
 import { addItem, notify } from './progression.js'
-import { atGuildDoor } from '../shared/world.js'
+import { atGuildDoor, houseWorld, nearHallChest, nearHousePoint } from '../shared/world.js'
 import { living } from './data.js'
+import { guildKey } from './guilds.js'
 
-const manager = (team, id) => team.leader === id || team.officers.has(id)
-const access = (p, room) => room.owner === p.id || manager(p.guild, p.id)
-const instanceKey = (team, index) => team.id + '/' + index
+const manager = (team, p) => team.leader === p.saveKey || team.officers.has(p.saveKey)
+const access = (p, room) => room.owner === p.saveKey || manager(p.guild, p)
+const hallKey = (team, index) => team.id + '/' + index
+const roomKey = (team, index, room) => hallKey(team, index) + '/r' + room
 const limits = rules.house
+const insideHome = (p, team, index) =>
+  p.instance === hallKey(team, index) ||
+  (Number.isInteger(p.room) && p.instance === roomKey(team, index, p.room))
 
 // Only occupants receive the contents of the chests they can open.
 export function houseState(team, p) {
@@ -16,25 +21,30 @@ export function houseState(team, p) {
     donations: team.donations,
     commissions: team.commissions,
     homes: team.homes.map((home, index) => {
-      const inside = p.instance === instanceKey(team, index)
+      const hall = p.instance === hallKey(team, index)
       return {
         stashes: home.stashes,
-        stash: inside ? { ...home.stash } : undefined,
-        rooms: home.rooms.map((room) => ({
+        stash: hall ? { ...home.stash } : undefined,
+        rooms: home.rooms.map((room, slot) => ({
           owner: room.owner,
           chest: room.chest,
-          bag: inside && room.chest && access(p, room) ? { ...room.bag } : undefined,
+          bag:
+            p.instance === roomKey(team, index, slot) && room.chest && access(p, room)
+              ? { ...room.bag }
+              : undefined,
         })),
       }
     }),
   }
 }
 
-function transport(sim, p, index, point) {
-  const instance = index === null ? null : instanceKey(p.guild, index)
+function transport(sim, p, index, point, room = null) {
+  const instance =
+    index === null ? null : room === null ? hallKey(p.guild, index) : roomKey(p.guild, index, room)
   Object.assign(p, {
     instance,
     homeIndex: index,
+    room,
     x: point.x,
     z: point.z,
     y: 0,
@@ -51,6 +61,19 @@ function transport(sim, p, index, point) {
 
 export function exitHouse(sim, p) {
   transport(sim, p, null, limits.door)
+}
+
+function hallPoint(spot) {
+  return houseWorld(spot.u, spot.v)
+}
+
+function sendHome(sim, team, room) {
+  for (const other of sim.players.values()) {
+    if (other.guild !== team || other.room !== room) continue
+    const slot = team.homes[other.homeIndex]?.rooms[room]
+    if (slot && access(other, slot)) continue
+    transport(sim, other, other.homeIndex, hallPoint(limits.hallSpawn), null)
+  }
 }
 
 export function housingAction(sim, p, msg) {
@@ -76,11 +99,11 @@ export function housingAction(sim, p, msg) {
     if (!atGuildDoor(p)) return error('Rejoignez le portail des guildes au sud-est.')
     if (p.wantedUntil > sim.time || p.recovery || p.cast || p.charge || p.auto || p.vy)
       return error('Attendez la fin du combat et de toute poursuite.')
-    return transport(sim, p, index, limits)
+    return transport(sim, p, index, hallPoint(limits.spawn), null)
   }
   const slot = Number.isInteger(room) && home?.rooms[room]
   if (action === 'buy') {
-    if (!manager(team, p.id)) return error('Droits insuffisants.')
+    if (!manager(team, p)) return error('Droits insuffisants.')
     const spec =
       typeof upgrade === 'string' && Object.hasOwn(rules.upgrades, upgrade) && rules.upgrades[upgrade]
     if (!spec || guildRank(team.renown) < spec.rank) return error('Amélioration indisponible.')
@@ -105,12 +128,20 @@ export function housingAction(sim, p, msg) {
     team.gold -= spec.cost
     return notify(sim, p, spec.name + ' · −' + spec.cost + ' or de guilde', 'Maison')
   }
-  if (!home || p.instance !== instanceKey(team, index)) return error('Entrez dans cette maison.')
+  if (!home || !insideHome(p, team, index)) return error('Entrez dans cette maison.')
+  if (action === 'visit') {
+    if (!nearHousePoint(p, limits.stairs)) return error('Approchez-vous de l’escalier.')
+    if (room == null) return transport(sim, p, index, hallPoint(limits.hallSpawn), null)
+    if (!slot) return error('Chambre inconnue.')
+    if (!access(p, slot)) return error('Cette chambre ne vous est pas attribuée.')
+    return transport(sim, p, index, hallPoint(limits.hallSpawn), room)
+  }
   if (action === 'assign') {
-    if (!manager(team, p.id) || !slot || (target != null && !team.members.has(target)))
-      return error('Attribution impossible.')
+    const owner = target == null ? null : guildKey(sim, team, target)
+    if (!manager(team, p) || !slot || (target != null && !owner)) return error('Attribution impossible.')
     if (Object.keys(slot.bag).length) return error('Videz le coffre avant de changer son propriétaire.')
-    slot.owner = target ?? null
+    slot.owner = owner
+    sendHome(sim, team, room)
     return
   }
   if (
@@ -122,6 +153,14 @@ export function housingAction(sim, p, msg) {
   )
     return error('Transfert invalide.')
   const shared = action.endsWith('Stash')
+  if (shared) {
+    if (p.instance !== hallKey(team, index) || !nearHallChest(p)) return error('Approchez-vous du coffre.')
+  } else if (
+    p.room !== room ||
+    p.instance !== roomKey(team, index, room) ||
+    !nearHousePoint(p, limits.roomChest)
+  )
+    return error('Entrez dans cette chambre et approchez-vous du coffre.')
   const store = shared ? home.stash : slot?.chest && access(p, slot) ? slot.bag : null
   if (!store) return error('Stockage indisponible.')
   if (action.startsWith('deposit')) {

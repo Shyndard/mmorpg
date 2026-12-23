@@ -4,20 +4,31 @@ import { guildRank, role } from '../shared/social.js'
 import { canInteract } from '../shared/world.js'
 import { living } from './data.js'
 import { displayName } from './gm.js'
+import { guildKey, liveGuildId, onlineMember, rememberMember } from './guilds.js'
 
 const label = { party: 'groupe', guild: 'guilde' }
 const manager = (team, id) => team.leader === id || team.officers.has(id)
+const seat = (kind, p) => (kind === 'guild' ? p.saveKey : p.id)
 function tell(sim, id, text, channel = 'Système') {
   sim.clients.get(id)?.send({ op: 'log', text, channel })
 }
-function announce(sim, team, text, channel = 'Système') {
-  for (const id of team.members) tell(sim, id, text, channel)
+function announce(sim, team, text, channel = 'Système', guild = false) {
+  if (!guild) {
+    for (const id of team.members) tell(sim, id, text, channel)
+    return
+  }
+  for (const key of team.members) {
+    const live = onlineMember(sim, key)
+    if (live) tell(sim, live.id, text, channel)
+  }
 }
 const origin = (kind) => (kind === 'guild' ? 'Guilde' : 'Groupe')
 function create(sim, p, kind, name) {
-  p[kind] = { id: ++sim.serial, name, leader: p.id, members: new Set([p.id]), officers: new Set() }
-  if (kind === 'guild')
+  const id = seat(kind, p)
+  p[kind] = { id: ++sim.serial, name, leader: id, members: new Set([id]), officers: new Set() }
+  if (kind === 'guild') {
     Object.assign(p.guild, {
+      names: new Map(),
       renown: 0,
       gold: 0,
       counts: rules.contracts.map(() => 0),
@@ -25,34 +36,74 @@ function create(sim, p, kind, name) {
       donations: 0,
       commissions: 0,
     })
+    rememberMember(p.guild, p)
+    sim.guilds.set(p.guild.id, p.guild)
+  }
   delete p.invites[kind]
+}
+function successorName(sim, team, guild) {
+  if (!guild) return sim.players.get(team.leader).name
+  return onlineMember(sim, team.leader)?.name || team.names.get(team.leader)?.name || team.leader
 }
 function leave(sim, p, kind) {
   const team = p[kind]
   if (!team) return
-  if (kind === 'guild') {
+  const guild = kind === 'guild'
+  const id = seat(kind, p)
+  if (guild) {
     if (p.instance) exitHouse(sim, p)
-    for (const home of team.homes) for (const room of home.rooms) if (room.owner === p.id) room.owner = null
+    for (const home of team.homes) for (const room of home.rooms) if (room.owner === id) room.owner = null
   }
-  team.members.delete(p.id)
-  team.officers.delete(p.id)
+  team.members.delete(id)
+  team.officers.delete(id)
+  if (guild) team.names.delete(id)
   p[kind] = null
-  announce(sim, team, p.name + ' quitte ' + (kind === 'party' ? 'le groupe.' : 'la guilde.'), origin(kind))
-  if (team.members.size && team.leader === p.id) {
+  announce(
+    sim,
+    team,
+    p.name + ' quitte ' + (kind === 'party' ? 'le groupe.' : 'la guilde.'),
+    origin(kind),
+    guild,
+  )
+  if (!team.members.size) {
+    if (guild) sim.guilds.delete(team.id)
+    return
+  }
+  if (team.leader === id) {
     team.leader = team.officers.values().next().value ?? team.members.values().next().value
     team.officers.delete(team.leader)
-    announce(sim, team, sim.players.get(team.leader).name + ' prend la direction.', origin(kind))
+    announce(sim, team, successorName(sim, team, guild) + ' prend la direction.', origin(kind), guild)
   }
 }
-export function leaveTeams(sim, p) {
+function dropMember(sim, team, key) {
+  const live = onlineMember(sim, key)
+  if (live) return leave(sim, live, 'guild')
+  for (const home of team.homes) for (const room of home.rooms) if (room.owner === key) room.owner = null
+  const name = team.names.get(key)?.name || key
+  team.members.delete(key)
+  team.officers.delete(key)
+  team.names.delete(key)
+  announce(sim, team, name + ' quitte la guilde.', 'Guilde', true)
+  if (!team.members.size) return sim.guilds.delete(team.id)
+  if (team.leader === key) {
+    team.leader = team.officers.values().next().value ?? team.members.values().next().value
+    team.officers.delete(team.leader)
+    announce(sim, team, successorName(sim, team, true) + ' prend la direction.', 'Guilde', true)
+  }
+}
+export function leaveTeams(sim, p, only) {
   if (!p) return
-  for (const kind of ['party', 'guild']) leave(sim, p, kind)
+  for (const kind of ['party', 'guild']) if (!only || kind === only) leave(sim, p, kind)
 }
 function invitation(sim, p, kind) {
   const invite = p.invites[kind]
   if (!invite) return
   const sender = sim.players.get(invite.from)
-  if (invite.expires <= sim.time || sender?.[kind]?.id !== invite.team || !manager(sender[kind], sender.id)) {
+  if (
+    invite.expires <= sim.time ||
+    sender?.[kind]?.id !== invite.team ||
+    !manager(sender[kind], seat(kind, sender))
+  ) {
     delete p.invites[kind]
     return
   }
@@ -63,7 +114,8 @@ export function contribute(sim, team, event) {
   const rank = guildRank(team.renown)
   rules.contracts.forEach((q, i) => {
     if (q.event !== event || q.rank > rank || team.counts[i] < 0 || team.counts[i] >= q.count) return
-    if (++team.counts[i] === q.count) announce(sim, team, q.name + ' · Contrat accompli ! Retournez au hall.', 'Guilde')
+    if (++team.counts[i] === q.count)
+      announce(sim, team, q.name + ' · Contrat accompli ! Retournez au hall.', 'Guilde', true)
   })
 }
 export function socialAction(sim, p, { kind, action, target, name, index }) {
@@ -80,8 +132,8 @@ export function socialAction(sim, p, { kind, action, target, name, index }) {
       name = typeof name === 'string' ? name.normalize('NFC').trim() : ''
       if (!/^[\p{L}\p{N}][\p{L}\p{N} ’_-]{2,23}$/u.test(name))
         return error('Nom de guilde invalide · 3 à 24 caractères.')
-      for (const player of sim.players.values())
-        if (player.guild?.name.toLowerCase() === name.toLowerCase()) return error('Ce nom est déjà pris.')
+      for (const guildTeam of sim.guilds.values())
+        if (guildTeam.name.toLowerCase() === name.toLowerCase()) return error('Ce nom est déjà pris.')
     }
     create(sim, p, kind, guild ? name : 'Groupe')
     return
@@ -94,11 +146,18 @@ export function socialAction(sim, p, { kind, action, target, name, index }) {
     if (action === 'decline') return tell(sim, from.id, p.name + ' a décliné votre invitation.', origin(kind))
     if (full(from[kind])) return error('Effectif complet.')
     p[kind] = from[kind]
-    p[kind].members.add(p.id)
-    return announce(sim, p[kind], p.name + ' rejoint ' + (guild ? p.guild.name : 'le groupe') + '.', origin(kind))
+    p[kind].members.add(seat(kind, p))
+    if (guild) rememberMember(p.guild, p)
+    return announce(
+      sim,
+      p[kind],
+      p.name + ' rejoint ' + (guild ? p.guild.name : 'le groupe') + '.',
+      origin(kind),
+      guild,
+    )
   }
   if (action === 'leave') return leave(sim, p, kind)
-  if (!manager(team, p.id)) return error('Droits insuffisants.')
+  if (!manager(team, seat(kind, p))) return error('Droits insuffisants.')
   if (guild && action === 'claim') {
     const q = Number.isInteger(index) && rules.contracts[index]
     if (!atHall()) return error('Rejoignez le hall des aventuriers.')
@@ -106,16 +165,49 @@ export function socialAction(sim, p, { kind, action, target, name, index }) {
     team.counts[index] = -1
     team.gold += q.gold
     team.renown += q.renown
-    return announce(sim, team, q.name + ' · +' + q.gold + ' or de guilde · +' + q.renown + ' de renommée', 'Guilde')
+    return announce(
+      sim,
+      team,
+      q.name + ' · +' + q.gold + ' or de guilde · +' + q.renown + ' de renommée',
+      'Guilde',
+      true,
+    )
   }
-  if (!other || other === p) return error('Aventurier indisponible.')
   if (action === 'invite') {
+    if (!other || other === p) return error('Aventurier indisponible.')
     if (full(team) || other[kind]) return error('Invitation impossible.')
     if (invitation(sim, other, kind)) return error('Une invitation est déjà en attente.')
     other.invites[kind] = { from: p.id, team: team.id, expires: sim.time + rules.inviteSeconds }
     tell(sim, p.id, 'Invitation envoyée à ' + other.name + '.', origin(kind))
-    return tell(sim, target, p.name + ' vous invite · ' + (guild ? team.name + ' (U)' : 'Groupe (G)'), origin(kind))
+    return tell(
+      sim,
+      target,
+      p.name + ' vous invite · ' + (guild ? team.name + ' (U)' : 'Groupe (G)'),
+      origin(kind),
+    )
   }
+  if (guild) {
+    const mate = guildKey(sim, team, target)
+    if (!mate || mate === p.saveKey || team.leader !== p.saveKey) return error('Action réservée au chef.')
+    const peer = onlineMember(sim, mate)
+    if (action === 'kick') {
+      dropMember(sim, team, mate)
+      if (peer) tell(sim, peer.id, 'Vous avez été exclu · ' + team.name, 'Guilde')
+    } else if (action === 'transfer') {
+      team.leader = mate
+      team.officers.delete(mate)
+      announce(
+        sim,
+        team,
+        (peer?.name || team.names.get(mate)?.name || mate) + ' prend la direction.',
+        'Guilde',
+        true,
+      )
+    } else if (action === 'promote') team.officers.add(mate)
+    else if (action === 'demote') team.officers.delete(mate)
+    return
+  }
+  if (!other || other === p) return error('Aventurier indisponible.')
   if (other[kind] !== team || team.leader !== p.id) return error('Action réservée au chef.')
   if (action === 'kick') {
     leave(sim, other, kind)
@@ -124,16 +216,19 @@ export function socialAction(sim, p, { kind, action, target, name, index }) {
     team.leader = target
     team.officers.delete(target)
     announce(sim, team, other.name + ' prend la direction.', origin(kind))
-  } else if (guild && action === 'promote') team.officers.add(target)
-  else if (guild && action === 'demote') team.officers.delete(target)
+  }
 }
 
 export function teamChat(sim, p, kind, text) {
   const team = p[kind]
   if (!team) return sim.error(p, 'Aucun canal de ' + label[kind] + '.')
   if (!text) return
-  for (const id of team.members)
-    sim.clients.get(id).send({
+  const recipients =
+    kind === 'guild'
+      ? [...team.members].map((key) => onlineMember(sim, key)?.id).filter(Boolean)
+      : team.members
+  for (const id of recipients)
+    sim.clients.get(id)?.send({
       op: 'chat',
       name: displayName(p),
       text,
@@ -160,8 +255,21 @@ export function socialState(sim, p, c, changes) {
     if (team)
       info[kind] = {
         name: team.name,
-        leader: team.leader,
-        members: Array.from(team.members, (id) => ({ id, role: role(team, id) })),
+        leader: kind === 'guild' ? liveGuildId(sim, team.leader) : team.leader,
+        members: Array.from(team.members, (id) => {
+          if (kind !== 'guild') return { id, role: role(team, id) }
+          const live = onlineMember(sim, id)
+          const saved = team.names.get(id) || {}
+          return {
+            id: live?.id || id,
+            key: id,
+            name: live?.name || saved.name || id,
+            role: role(team, id),
+            job: live?.job ?? saved.job ?? 0,
+            level: live?.level ?? saved.level ?? 1,
+            online: !!live,
+          }
+        }),
         renown: team.renown,
         counts: team.counts?.slice(),
         gold: team.gold,

@@ -1,12 +1,12 @@
 import { stats, gearInfo, setsPanel, fishJournal } from './catalog.js'
 import rewards from '../config/rewards.json' with { type: 'json' }
-import { teamPage, partyFrames } from './social.js'
+import { teamPage, partyFrames, chestPage } from './social.js'
 import { atlas } from './atlas.js'
 import { element, button, row, symbol } from './ui.js'
 import socialRules from '../config/social.json' with { type: 'json' }
 import { $, toast } from './hud.js'
 import { icon, icons } from './icons.js'
-import { canInteract, npcs, atGuildDoor } from '../shared/world.js'
+import { canInteract, npcs, atGuildDoor, houseSpot } from '../shared/world.js'
 import { canLearn, rank, activeQuest, points } from '../shared/rules.js'
 import { items, rarity } from '../shared/items.js'
 import { equipment, canWear, gearBonus } from '../shared/equipment.js'
@@ -645,28 +645,40 @@ export function journal(app, send, me, all, portrait) {
     $('gold').textContent = profile.gold + ' or'
     const shopInfo = shops[merchant]
     const station = stations[merchant]
-    const title = station ? station.name : merchant ? npcName(merchant) : pages[page] || 'Guilde'
+    const chest = page === 'chest' || page === 'roomChest'
+    const title = station
+      ? station.name
+      : merchant
+        ? npcName(merchant)
+        : page === 'chest'
+          ? 'Coffre de guilde'
+          : page === 'roomChest'
+            ? 'Coffre de chambre'
+            : pages[page] || 'Guilde'
     $('bookTitle').textContent = title
     $('bookSection').textContent = station
       ? trades[station.trade].name + ' · Atelier'
       : merchant
         ? shopInfo.name + ' · Fort-Givre'
-        : classes[me().job].name + ' · Niveau ' + level
+        : chest
+          ? 'Maison de guilde'
+          : classes[me().job].name + ' · Niveau ' + level
     $('resident').hidden = !merchant || !!station
     if (merchant && !station) {
       if (!portraits.has(merchant)) portraits.set(merchant, portrait(npcs[Number(merchant.slice(1))]))
       $('resident').src = portraits.get(merchant)
     }
-    const tabs = station
-      ? {}
-      : !merchant
-        ? pages
-        : {
-            quests: 'Quêtes',
-            buy: 'Boutique',
-            ...(merchant === 'n2' ? { market: 'Hôtel des ventes', reset: 'Talents' } : {}),
-            ...(merchant === 'n5' ? { familiar: 'Familier' } : {}),
-          }
+    const tabs =
+      station || chest
+        ? {}
+        : !merchant
+          ? pages
+          : {
+              quests: 'Quêtes',
+              buy: 'Boutique',
+              ...(merchant === 'n2' ? { market: 'Hôtel des ventes', reset: 'Talents' } : {}),
+              ...(merchant === 'n5' ? { familiar: 'Familier' } : {}),
+            }
     const section = ['contracts', 'home', 'treasury'].includes(page)
       ? 'u'
       : page === 'sell'
@@ -675,7 +687,7 @@ export function journal(app, send, me, all, portrait) {
           ? 'market'
           : page
     panel.dataset.section = section
-    panel.classList.toggle('journal', !merchant)
+    panel.classList.toggle('journal', !merchant && !chest)
     $('pages').replaceChildren()
     const symbols = {
       ...tools,
@@ -699,11 +711,20 @@ export function journal(app, send, me, all, portrait) {
     content.replaceChildren()
     drawMap = null
     const guild = () => teamPage(content, 'guild', social, me(), all, send, show, page, profile, choose)
+    const chestView = () => {
+      const team = social?.guild
+      const manager =
+        team &&
+        (team.leader === me().id || team.members.some((m) => m.id === me().id && m.role === 'Officier'))
+      if (team) chestPage(content, team, me(), send, manager, profile)
+    }
     const draw = {
       g: () => teamPage(content, 'party', social, me(), all, send, show, page, profile),
       u: guild,
       contracts: guild,
       treasury: guild,
+      chest: chestView,
+      roomChest: chestView,
       l: () => fishJournal(content, profile, choose, action),
       c: () => {
         drawMap = atlas(content, me, () => allies, all, mapTarget)
@@ -777,7 +798,7 @@ export function journal(app, send, me, all, portrait) {
         }
     }
     if (!panel.hidden) {
-      const teamView = ['u', 'g', 'contracts', 'home', 'treasury'].includes(page)
+      const teamView = ['u', 'g', 'contracts', 'home', 'treasury', 'chest', 'roomChest'].includes(page)
       if (page === 'c') {
         if (msg.social && msg.allies) render()
       } else if (teamView) {
@@ -794,11 +815,33 @@ export function journal(app, send, me, all, portrait) {
         }
       } else if (msg.profile || changed || (msg.lots && page === 'market')) render()
     }
-    if (p.instance || atGuildDoor(p)) {
+    if (atGuildDoor(p)) {
       near = { kind: 'door' }
       $('near').hidden = !!app.menu || !p.hp
       $('near').disabled = false
-      $('near').textContent = p.instance ? 'E · Maison · Coffres et sortie' : 'E · Maison de guilde'
+      $('near').textContent = 'E · Maison de guilde'
+      return
+    }
+    if (p.instance) {
+      let spot = houseSpot(p)
+      if (spot === 'roomChest') {
+        const slot = social?.guild?.homes[p.homeIndex]?.rooms[p.room]
+        const manager =
+          social?.guild &&
+          (social.guild.leader === p.id ||
+            social.guild.members.some((m) => m.id === p.id && m.role === 'Officier'))
+        if (!slot?.chest || !(slot.owner === p.id || manager)) spot = null
+      }
+      near = spot ? { kind: spot } : null
+      $('near').hidden = !near || !!app.menu || !p.hp
+      $('near').disabled = false
+      if (near)
+        $('near').textContent = {
+          chest: 'E · Coffre de guilde',
+          roomChest: 'E · Coffre de chambre',
+          stairs: 'E · Escalier',
+          exit: 'E · Sortir',
+        }[spot]
       return
     }
     near = null
@@ -830,10 +873,11 @@ export function journal(app, send, me, all, portrait) {
     if (near && $('near').disabled) return
     if (near) {
       app.stopMoving()
-      if (near.kind === 'door') {
-        if (me().instance) return show('home')
-        return send({ op: 'house', action: 'enter', index: 0 })
-      }
+      if (near.kind === 'door') return send({ op: 'house', action: 'enter', index: 0 })
+      if (near.kind === 'exit') return send({ op: 'house', action: 'exit' })
+      if (near.kind === 'chest') return show('chest')
+      if (near.kind === 'roomChest') return show('roomChest')
+      if (near.kind === 'stairs') return app.open('stairs')
       send({ op: 'auto', target: near.id })
     } else toast('Approchez-vous d’un habitant ou d’une ressource.')
   }
@@ -849,6 +893,9 @@ export function journal(app, send, me, all, portrait) {
     },
     get profile() {
       return profile
+    },
+    get social() {
+      return social
     },
     get players() {
       return social?.players || []

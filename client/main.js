@@ -173,6 +173,12 @@ const app = {
   get self() {
     return me()
   },
+  get guild() {
+    return book.social?.guild
+  },
+  visitRoom(room) {
+    send({ op: 'house', action: 'visit', room })
+  },
   next,
   togglePvp,
   rotate: creator.rotate,
@@ -397,7 +403,7 @@ function receive(msg) {
     case 'houseChanged':
       target = null
       controls.stop()
-      if (dialog === 'book') app.open('')
+      if (dialog === 'book' || dialog === 'stairs') app.open('')
       break
     case 'shop':
       book.visit(msg.target)
@@ -472,6 +478,7 @@ function frame(now) {
     profile,
     camera.position,
     playing && p?.instance,
+    p?.room,
   )
   renderer.render(scene, camera)
   if (software) {

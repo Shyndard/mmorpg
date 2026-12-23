@@ -6,7 +6,7 @@ import bosses from '../config/bosses.json' with { type: 'json' }
 import { chop, stepCut, endCut } from './woodcutting.js'
 import { action, gather, harvest } from './economy.js'
 import { removeListings } from './market.js'
-import { housingAction } from './housing.js'
+import { exitHouse as housingExit, housingAction } from './housing.js'
 import { spawnPet, stepPet } from './familiars.js'
 import { height, npcs, sites, trees, canInteract, cityTree } from '../shared/world.js'
 import { game, server, spawns, races, classes, dt, distance, living, resetPlayer } from './data.js'
@@ -18,6 +18,7 @@ import { replicate } from './replication.js'
 import { command } from './commands.js'
 import { displayName, gmAction, isGmAccount } from './gm.js'
 import { applySave, readSave, saveKey, writeSave } from './save.js'
+import { attachGuild, readGuilds, rememberMember, writeGuilds } from './guilds.js'
 import { mkdirSync } from 'node:fs'
 
 const forestKey = (x, z) => Math.floor(x / server.treeRange) + ',' + Math.floor(z / server.treeRange)
@@ -64,6 +65,7 @@ export class Simulation {
       ]),
     )
     this.lots = new Map()
+    this.guilds = new Map()
     this.marketVersion = 0
     this.nodes = new Map(
       sites.map((s, i) => [
@@ -116,6 +118,11 @@ export class Simulation {
     const mega = this.spawn(4, raid.x, raid.z)
     if (mega) awaken(mega)
     bosses.variants.forEach(({ x, z }, type) => this.spawn(type, x, z, true))
+    if (this.saveDir)
+      for (const team of readGuilds(this.saveDir)) {
+        this.guilds.set(team.id, team)
+        this.serial = Math.max(this.serial, team.id)
+      }
   }
 
   // Only trees within picking range need to replace their static forest instance.
@@ -160,6 +167,7 @@ export class Simulation {
   saveAll() {
     if (!this.saveDir) return
     for (const p of this.players.values()) this.savePlayer(p)
+    writeGuilds(this)
     this.savedAt = Date.now()
   }
 
@@ -167,7 +175,12 @@ export class Simulation {
     const p = this.players.get(c.id)
     removeListings(this, c.id)
     if (p) this.savePlayer(p)
-    leaveTeams(this, p)
+    if (this.saveDir && p?.guild) rememberMember(p.guild, p)
+    if (this.saveDir) {
+      if (p?.party) leaveTeams(this, p, 'party')
+      if (p?.instance) housingExit(this, p)
+    } else leaveTeams(this, p)
+    if (this.saveDir) writeGuilds(this)
     endCut(this, p)
     this.clients.delete(c.id)
     const pet = p?.pet
@@ -230,6 +243,7 @@ export class Simulation {
       }
     this.players.set(c.id, p)
     spawnPet(this, p)
+    attachGuild(this, p)
     c.send({ op: 'welcome', id: c.id })
   }
 

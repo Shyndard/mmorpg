@@ -118,28 +118,17 @@ function housePage(content, guild, p, send, manager, info, profile, show, choose
     return
   }
   const team = guild.homes[index]
-  const header = row(
+  row(content, 'guild', 'Maison de guilde', 'Seuls les membres de votre guilde peuvent entrer.')
+  element(
     content,
-    'guild',
-    'Maison de guilde',
-    'Seuls les membres de votre guilde peuvent entrer.',
+    'p',
+    'Les coffres s’ouvrent à côté des meubles. L’escalier mène aux chambres. La porte du hall permet de sortir.',
+    'guide',
   )
-  button(header, 'Sortir', () => house('exit'))
-  if (choose('rooms', { common: 'Réserve', personal: 'Chambres' }) === 'common') {
-    const capacity = team.stashes * rules.house.slots
-    element(content, 'h3', 'Réserve commune · ' + Object.keys(team.stash).length + ' / ' + capacity)
-    storage(content, profile, team.stash, house)
-    const spec = rules.upgrades.stash
-    if (manager && team.stashes < spec.max)
-      button(
-        content,
-        'Agrandir · ' + spec.cost + ' or',
-        () => house('buy', { upgrade: 'stash' }),
-        guild.gold >= spec.cost,
-      )
-    return
-  }
-  const named = (id) => info.players.find((m) => m.id === id)?.name || id
+  const named = (id) =>
+    guild.members.find((m) => m.key === id || m.id === id)?.name ||
+    info.players.find((m) => m.id === id)?.name ||
+    id
   if (manager) {
     const room = rules.upgrades.room
     button(
@@ -165,12 +154,34 @@ function housePage(content, guild, p, send, manager, info, profile, show, choose
       const select = element(box, 'select')
       select.ariaLabel = 'Attribuer la chambre ' + (index + 1)
       select.add(new Option('Libre', ''))
-      for (const member of guild.members) select.add(new Option(named(member.id), member.id))
+      for (const member of guild.members) select.add(new Option(member.name, member.key))
       select.value = slot.owner || ''
       select.onchange = () => house('assign', { room: index, target: select.value || null })
     }
-    if (slot.chest && (slot.owner === p.id || manager)) storage(content, profile, slot.bag, house, index)
   })
+}
+export function chestPage(content, guild, p, send, manager, profile) {
+  const index = p.homeIndex
+  const house = (action, data = {}) => send({ op: 'house', action, index, ...data })
+  const team = guild.homes[index]
+  if (p.room == null) {
+    const capacity = team.stashes * rules.house.slots
+    element(content, 'h3', 'Réserve commune · ' + Object.keys(team.stash || {}).length + ' / ' + capacity)
+    storage(content, profile, team.stash, house)
+    const spec = rules.upgrades.stash
+    if (manager && team.stashes < spec.max)
+      button(
+        content,
+        'Agrandir · ' + spec.cost + ' or',
+        () => house('buy', { upgrade: 'stash' }),
+        guild.gold >= spec.cost,
+      )
+    return
+  }
+  const slot = team.rooms[p.room]
+  element(content, 'h3', 'Chambre ' + (p.room + 1))
+  if (!slot?.chest) return element(content, 'p', 'Cette chambre n’a pas encore de coffre.', 'guide')
+  storage(content, profile, slot.bag, house, p.room)
 }
 function storage(content, profile, bag, house, room) {
   const stash = room === undefined
@@ -353,7 +364,9 @@ export function teamPage(content, kind, info, p, all, send, show, section, profi
     element(
       content,
       'p',
-      'Les invitations apparaissent ici. La déconnexion met fin à votre participation.',
+      guild
+        ? 'Les invitations apparaissent ici. La guilde est conservée après une déconnexion.'
+        : 'Les invitations apparaissent ici. La déconnexion met fin à votre participation.',
       'guide',
     )
     return
@@ -363,18 +376,25 @@ export function teamPage(content, kind, info, p, all, send, show, section, profi
     'h3',
     copy + ' · ' + team.members.length + ' / ' + size + ' · Chat ' + (guild ? '/g' : '/p'),
   )
-  for (const { id, role } of team.members) {
-    const member = info.players.find((m) => m.id === id)
+  for (const entry of team.members) {
+    const member = guild ? entry : info.players.find((m) => m.id === entry.id)
+    const id = guild ? entry.key : entry.id
     const box = row(
       content,
-      role === 'Chef' ? 'crown' : 'group',
-      member.name + (p.id === id ? ' (vous)' : ''),
-      role + ' · ' + classes[member.job].name + ' · Niv. ' + member.level,
+      entry.role === 'Chef' ? 'crown' : 'group',
+      member.name + ((guild ? entry.id === p.id : id === p.id) ? ' (vous)' : ''),
+      entry.role +
+        ' · ' +
+        classes[member.job].name +
+        ' · Niv. ' +
+        member.level +
+        (guild && !entry.online ? ' · Hors ligne' : ''),
     )
-    if (master && id !== p.id) {
+    const self = guild ? entry.id === p.id : id === p.id
+    if (master && !self) {
       const actions = element(box, 'div', '', 'memberActions')
       const cmd = (text, key) => button(actions, text, () => act(key, { target: id }))
-      if (guild) role === 'Officier' ? cmd('Rétrograder', 'demote') : cmd('Promouvoir', 'promote')
+      if (guild) entry.role === 'Officier' ? cmd('Rétrograder', 'demote') : cmd('Promouvoir', 'promote')
       cmd('Nommer chef', 'transfer')
       cmd('Exclure', 'kick')
     }
@@ -404,7 +424,7 @@ export function teamPage(content, kind, info, p, all, send, show, section, profi
     element(
       content,
       'p',
-      'Un officier peut inviter et valider des contrats. Si le chef part, un officier ou le membre le plus ancien lui succède. Le dernier départ dissout la guilde.',
+      'Un officier peut inviter et valider des contrats. Si le chef quitte la guilde, un officier ou le membre le plus ancien lui succède. Le dernier départ dissout la guilde. Une déconnexion conserve la place du membre.',
       'guide',
     )
 }

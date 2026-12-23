@@ -72,7 +72,7 @@
   height: 1.65em;
   border-radius: 50%;
 }
-#game #book[data-section='craft'] .panel {
+#game #book:is([data-section='craft'], [data-section='chest'], [data-section='roomChest']) .panel {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-areas: 'head' 'body' 'foot';

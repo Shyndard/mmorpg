@@ -1,6 +1,6 @@
 # Frostvale
 
-Prototype de jeu de rôle 3D multijoueur pour navigateur. Un serveur autoritaire réunit jusqu’à dix personnes dans la même vallée. Chaque joueur est sauvegardé dans le dossier `save/` toutes les minutes et à la déconnexion, puis rechargé à la connexion. L’authentification externe Authentik reste facultative.
+Prototype de jeu de rôle 3D multijoueur pour navigateur. Un serveur autoritaire réunit jusqu’à dix personnes dans la même vallée. Chaque joueur et chaque guilde sont sauvegardés dans le dossier `save/` toutes les minutes et à la déconnexion, puis rechargés à la connexion. L’authentification externe Authentik reste facultative.
 
 ## Démarrer une partie
 
@@ -18,7 +18,7 @@ La première commande télécharge les dépendances. Laissez le terminal ouvert 
 3. S’il n’existe pas encore de héros, choisissez un pseudonyme, une race, une classe et une couleur, puis cliquez sur « Entrer dans le monde ». Si un personnage est déjà sauvegardé, l’écran affiche son nom, sa race, sa classe, son niveau et son or, sans redemander ces choix. Le premier joueur peut explorer pendant que les autres arrivent. Pour un essai sur une machine, utilisez deux fenêtres côte à côte avec des noms différents.
 4. Appuyez sur Entrée pour vous parler. Les personnages apparaissent côte à côte près de la fontaine. Chaque joueur voit le même cycle de 12 minutes et les mêmes ennemis.
 
-Une actualisation ou une coupure de connexion sauvegarde le héros. À la reconnexion avec le même nom, ou avec le même compte Authentik, le niveau, le sac, les quêtes, l’équipement et la position sont restaurés. L’écran d’entrée retrouve alors ce héros et n’affiche plus la création. Sans Authentik, le nom du héros identifie la sauvegarde; le navigateur retient le dernier nom utilisé pour le retrouver. La mort permet de revenir au village en conservant le niveau. Arrêtez le serveur avec Ctrl+C : les joueurs encore connectés sont sauvegardés, tandis que le monde, les groupes, les guildes et le marché repartent à zéro.
+Une actualisation ou une coupure de connexion sauvegarde le héros. À la reconnexion avec le même nom, ou avec le même compte Authentik, le niveau, le sac, les quêtes, l’équipement et la position sont restaurés. L’écran d’entrée retrouve alors ce héros et n’affiche plus la création. Sans Authentik, le nom du héros identifie la sauvegarde; le navigateur retient le dernier nom utilisé pour le retrouver. La mort permet de revenir au village en conservant le niveau. Arrêtez le serveur avec Ctrl+C : les joueurs encore connectés et les guildes sont sauvegardés, tandis que le monde, les groupes et le marché repartent à zéro. Une déconnexion conserve la place dans la guilde; à la reconnexion, le héros retrouve son rang, la maison et les coffres.
 
 Le port TCP 3000 doit être joignable sur le réseau privé. Sans configuration Authentik, le prototype n’exige pas d’authentification : réservez-le à un réseau de confiance. `HOST` et `PORT` permettent de changer l’adresse d’écoute et le port.
 
@@ -44,7 +44,7 @@ Le fournisseur doit autoriser les scopes `openid`, `profile` et `email`. Le nom 
 
 ## Déploiement derrière un reverse proxy
 
-Prérequis : Docker Engine et Docker Compose v2. Le proxy externe termine TLS. L’image écoute sur le port 8080, exige Authentik en HTTPS et refuse de démarrer sans les quatre variables Authentik. Une seule instance : le monde, les groupes, les guildes et le marché restent en mémoire. Les sauvegardes des joueurs doivent vivre dans un volume monté sur `/app/save`.
+Prérequis : Docker Engine et Docker Compose v2. Le proxy externe termine TLS. L’image écoute sur le port 8080, exige Authentik en HTTPS et refuse de démarrer sans les quatre variables Authentik. Une seule instance : le monde, les groupes et le marché restent en mémoire. Les sauvegardes des joueurs et des guildes doivent vivre dans un volume monté sur `/app/save`.
 
 ```sh
 cp .env.example .env
@@ -90,7 +90,7 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-Suivre le déploiement dans Actions, puis vérifier `https://frostvale.example.org/healthz`. Le redémarrage invalide les sessions Authentik en mémoire; les héros sont relus depuis le volume de sauvegarde. Les groupes, les guildes et le marché repartent à zéro.
+Suivre le déploiement dans Actions, puis vérifier `https://frostvale.example.org/healthz`. Le redémarrage invalide les sessions Authentik en mémoire; les héros et les guildes sont relus depuis le volume de sauvegarde. Les groupes et le marché repartent à zéro.
 
 Dans **App Configs → Service Update Override**, intégrer `caprover.override.yml` sans supprimer le montage `/app/save`. Le profil demande une racine en lecture seule, un `/tmp` en mémoire, aucune capacité Linux, 768 Mio de RAM, 1 CPU et 128 tâches. Après déploiement, contrôler les limites et le montage :
 
@@ -122,12 +122,12 @@ Les seuils d’expérience sont 60, 125, 210, 315, 440, 590, 765, 965 puis 1 190
 
 Les compétences contre un monstre restent grisées tant qu’aucun ennemi n’est sélectionné ou que la cible est trop loin. La touche 5 utilise le consommable assigné depuis le sac.
 
-| Classe | Ressource | Rôle | Touche 1 | Touche 2 | Touche 3 | Touche 4 |
-| --- | --- | --- | --- | --- | --- | --- |
-| Guerrier | Rage | Défense | Frappe brutale | Charge | Tourbillon | Verdict du nord |
-| Mage | Mana | Dégâts | Projectile incandescent | Éclat de givre | Onde glaciale | Comète boréale |
-| Voleur | Énergie | Assaut | Entaille rapide | Coup sournois | Sprint | Danse des ombres |
-| Prêtre | Mana | Soutien | Lueur | Grâce | Chœur de l’aube | Sanctuaire |
+| Classe   | Ressource | Rôle    | Touche 1                | Touche 2       | Touche 3        | Touche 4         |
+| -------- | --------- | ------- | ----------------------- | -------------- | --------------- | ---------------- |
+| Guerrier | Rage      | Défense | Frappe brutale          | Charge         | Tourbillon      | Verdict du nord  |
+| Mage     | Mana      | Dégâts  | Projectile incandescent | Éclat de givre | Onde glaciale   | Comète boréale   |
+| Voleur   | Énergie   | Assaut  | Entaille rapide         | Coup sournois  | Sprint          | Danse des ombres |
+| Prêtre   | Mana      | Soutien | Lueur                   | Grâce          | Chœur de l’aube | Sanctuaire       |
 
 Le prêtre soigne un allié, ou lui-même sans cible, et inflige peu de dégâts. Les attaques de zone affichent un anneau au sol et une animation dédiée.
 
@@ -143,13 +143,13 @@ Appuyez sur **C** ou cliquez sur la mini-carte. Glissez la grande carte pour exp
 
 Les zones de difficulté forment cinq cercles autour de la fontaine de Fort-Givre. La mini-carte indique le niveau minimal du secteur. Si ce niveau dépasse le vôtre d’au moins 4, un bandeau indique que la zone est trop dangereuse, et la carte marque le secteur. Les adversaires conservent au moins le niveau de leur espèce. Leur puissance dépend de leur point d’apparition, même si vous les attirez dans une autre zone.
 
-| Zone | Distance du centre | Niveau minimal | PV | Dégâts | XP avant écart de niveau |
-| --- | --- | --- | --- | --- | --- |
-| Lisière | Moins de 55 m | 1 | ×1 | ×1 | ×1 |
-| Bois sauvages | 55 à moins de 95 m | 2 | ×1,12 | ×1,08 | ×1,12 |
-| Terres gelées | 95 à moins de 140 m | 3 | ×1,25 | ×1,16 | ×1,25 |
-| Hautes neiges | 140 à moins de 200 m | 4 | ×1,38 | ×1,24 | ×1,40 |
-| Confins | Dès 200 m | 5 | ×1,55 | ×1,32 | ×1,60 |
+| Zone          | Distance du centre   | Niveau minimal | PV    | Dégâts | XP avant écart de niveau |
+| ------------- | -------------------- | -------------- | ----- | ------ | ------------------------ |
+| Lisière       | Moins de 55 m        | 1              | ×1    | ×1     | ×1                       |
+| Bois sauvages | 55 à moins de 95 m   | 2              | ×1,12 | ×1,08  | ×1,12                    |
+| Terres gelées | 95 à moins de 140 m  | 3              | ×1,25 | ×1,16  | ×1,25                    |
+| Hautes neiges | 140 à moins de 200 m | 4              | ×1,38 | ×1,24  | ×1,40                    |
+| Confins       | Dès 200 m            | 5              | ×1,55 | ×1,32  | ×1,60                    |
 
 ## Groupes et guildes
 
@@ -164,7 +164,7 @@ Si un membre obtient le butin d’un combat, ses alliés vivants à 15 m ou moin
 - Chaque contrat rapporte de l’or au coffre de guilde et de la renommée. Au rang Gardiens (40 points), le butin rapporte 1 or supplémentaire par victoire. Au rang Légendes (100 points), le bonus passe à 2 or.
 - Dans **U → Trésorerie**, chaque membre peut donner de l’or. Les marchands versent aussi à la guilde 15 % du montant de chaque vente au PNJ, arrondis à l’entier inférieur avec un minimum de 1 or. Le vendeur garde la totalité du prix. Les enchères entre joueurs sont exclues.
 - Dans **U → Maison**, le chef ou un officier peut acheter la maison de guilde pour 45 or. Chaque guilde n’en possède qu’une. Choisissez **Voir la carte** pour centrer le plan sur le portail rose ⌂, au sud-est de la place, vers (18, 14). Rejoignez les deux bannières puis appuyez sur **E** pour entrer directement dans la maison. Une poursuite ou un combat en cours bloque l’entrée.
-- La maison a sa propre réserve commune de 12 emplacements. À l’intérieur, **E** donne accès aux coffres et au bouton **Sortir**. Pour 20 or par extension, la réserve passe à 24 puis 36 emplacements. Le chef ou un officier peut acheter et attribuer jusqu’à dix chambres à 25 or chacune. Un coffre de chambre coûte 15 or. Le titulaire, le chef et les officiers peuvent y accéder. Videz le coffre avant de réattribuer la chambre.
+- La maison a sa propre réserve commune de 12 emplacements. À l’intérieur, approchez-vous d’un coffre et appuyez sur **E** pour ouvrir l’interface du coffre, distincte du menu de guilde. La porte du hall permet de sortir avec **E**. Pour 20 or par extension, la réserve passe à 24 puis 36 emplacements. Le chef ou un officier peut acheter et attribuer jusqu’à dix chambres à 25 or chacune, depuis **U → Maison**. Un escalier dans le hall ouvre un mini-menu : le titulaire rejoint sa chambre, sinon un message demande de s’adresser au chef de guilde. Un coffre de chambre coûte 15 or. Le titulaire, le chef et les officiers peuvent y accéder une fois dans la chambre. Videz le coffre avant de réattribuer la chambre.
 - Votre départ ou votre déconnexion libère votre place. Si le chef part, un officier ou le premier membre restant prend la relève. Le dernier départ dissout le groupe ou la guilde et efface sa progression.
 - Le nom de guilde s’affiche sous le nom du joueur. Les messages de groupe, de guilde et les annonces du maître du jeu portent leur origine en préfixe, `[Groupe]`, `[Guilde]` ou `[Annonce]`. Le chat global s’affiche avec le nom du joueur. Chaque message système porte aussi son origine, par exemple `[Quête]`, `[Sac]`, `[Aide]` ou `[Maître du jeu]`.
 
@@ -172,17 +172,17 @@ Si un membre obtient le butin d’un combat, ses alliés vivants à 15 m ou moin
 
 Les quatre métiers se pratiquent avec le même héros : bûcheron, paysan, pêcheur et mineur. Chaque récolte et chaque fabrication donnent un point dans le métier. L’arbre de métier (M) débloque les ressources à récolter et les recettes. Les rangs 2, 3 et 4 demandent 4, 10 puis 18 points. Au dernier rang, chaque récolte donne une unité supplémentaire. Les ressources sont partagées et repoussent après 32 secondes. Les arbres du village ne peuvent pas être coupés.
 
-| Où aller | Que faire |
-| --- | --- |
-| Forêt, hors du village | Les triangles verts signalent les sapins d’argent et les cèdres rouges. |
-| Établi, devant la forge | Polissez deux bois de sapin en une planche, puis fabriquez manches, cadres, luge ou totem. |
-| Champs et lisières | Le blé pousse à l’est, le seigle à l’ouest, les simples plus loin. |
-| Four, devant l’auberge | Cuisez du pain, une infusion ou une tourte. |
-| Lac et rivière | Pêchez les truites puis les ombles, et cuisinez au ponton. |
-| Mine, au nord | Extrayez cuivre, fer et éclats, puis fondez les lingots à l’enclume. |
-| Haldor, à la forge | Achetez l’équipement de base, ou forgez les pièces de maître avec les crafts des métiers. |
-| Veilleur, route du nord | Achetez ou revendez du duvet, des défenses et des rouages. |
-| Ilwen, au nord-ouest de la fontaine | Commerce de cristaux et de runes, rachat des couronnes et hôtel des ventes entre joueurs. |
+| Où aller                            | Que faire                                                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------------------------ |
+| Forêt, hors du village              | Les triangles verts signalent les sapins d’argent et les cèdres rouges.                    |
+| Établi, devant la forge             | Polissez deux bois de sapin en une planche, puis fabriquez manches, cadres, luge ou totem. |
+| Champs et lisières                  | Le blé pousse à l’est, le seigle à l’ouest, les simples plus loin.                         |
+| Four, devant l’auberge              | Cuisez du pain, une infusion ou une tourte.                                                |
+| Lac et rivière                      | Pêchez les truites puis les ombles, et cuisinez au ponton.                                 |
+| Mine, au nord                       | Extrayez cuivre, fer et éclats, puis fondez les lingots à l’enclume.                       |
+| Haldor, à la forge                  | Achetez l’équipement de base, ou forgez les pièces de maître avec les crafts des métiers.  |
+| Veilleur, route du nord             | Achetez ou revendez du duvet, des défenses et des rouages.                                 |
+| Ilwen, au nord-ouest de la fontaine | Commerce de cristaux et de runes, rachat des couronnes et hôtel des ventes entre joueurs.  |
 
 **Équipement (K).** Cinq emplacements : tête, torse, jambes, pieds et arme. L’arme doit convenir à la classe : épée ou hache pour le guerrier, baguette, bâton ou sceptre pour le mage, dague pour le voleur, masse, bâton ou sceptre pour le prêtre. L’onglet Tenue compare les pièces du sac à celles que vous portez. Panoplies indique les bonus de deux et quatre pièces.
 
@@ -212,27 +212,27 @@ L’auberge est à l’ouest de la place, au point (-10, -8). Son entrée donne 
 
 ## Commandes
 
-| Action | Commande |
-| --- | --- |
-| Avancer, se décaler, reculer | Z, Q, D, S ou W, A, D, S |
-| Marcher, sauter, course automatique | Maj maintenue, Espace, Verr Num |
-| Tourner en suivant la souris, libérer le curseur | V, puis V ou Échap pour sortir |
-| Regarder autour du héros | Glisser avec le bouton gauche |
-| Orienter le héros | Glisser avec le bouton droit |
-| Avancer à la souris | Maintenir les deux boutons |
-| Zoom | Molette |
-| Sélectionner une cible | Clic gauche |
-| Cibler le monstre vivant le plus proche à 34 m ou moins | Tab |
-| Attaquer le joueur ciblé ou arrêter l’attaque automatique | P ou bouton JcJ |
-| Attaquer, parler ou récolter | Clic droit |
-| Parler ou récolter à proximité | E |
-| Inventaire, équipement, quêtes, talents, métiers, familier | I, K, J, T, M, F |
-| Collection de poissons | L |
-| Groupe, guilde, carte du monde | G, U, C |
-| Compétences, consommable | 1, 2, 3, 4, 5 ou icônes de la barre |
-| Ouvrir le chat puis envoyer | Entrée |
-| Fermer, annuler le ciblage, ouvrir le menu | Échap |
-| Mesures de rendu et de réseau | F3 |
+| Action                                                     | Commande                            |
+| ---------------------------------------------------------- | ----------------------------------- |
+| Avancer, se décaler, reculer                               | Z, Q, D, S ou W, A, D, S            |
+| Marcher, sauter, course automatique                        | Maj maintenue, Espace, Verr Num     |
+| Tourner en suivant la souris, libérer le curseur           | V, puis V ou Échap pour sortir      |
+| Regarder autour du héros                                   | Glisser avec le bouton gauche       |
+| Orienter le héros                                          | Glisser avec le bouton droit        |
+| Avancer à la souris                                        | Maintenir les deux boutons          |
+| Zoom                                                       | Molette                             |
+| Sélectionner une cible                                     | Clic gauche                         |
+| Cibler le monstre vivant le plus proche à 34 m ou moins    | Tab                                 |
+| Attaquer le joueur ciblé ou arrêter l’attaque automatique  | P ou bouton JcJ                     |
+| Attaquer, parler ou récolter                               | Clic droit                          |
+| Parler ou récolter à proximité                             | E                                   |
+| Inventaire, équipement, quêtes, talents, métiers, familier | I, K, J, T, M, F                    |
+| Collection de poissons                                     | L                                   |
+| Groupe, guilde, carte du monde                             | G, U, C                             |
+| Compétences, consommable                                   | 1, 2, 3, 4, 5 ou icônes de la barre |
+| Ouvrir le chat puis envoyer                                | Entrée                              |
+| Fermer, annuler le ciblage, ouvrir le menu                 | Échap                               |
+| Mesures de rendu et de réseau                              | F3                                  |
 
 Le journal, les boutiques, les ateliers, la carte et les menus système utilisent une fenêtre de mêmes dimensions. Les rubriques sont à gauche sur grand écran et en haut sur petit écran. Le menu permet de régler les graphismes et de retrouver les commandes. Ouvrez [le profil faible](http://localhost:3000/?quality=0) pour démarrer avec une résolution réduite et sans anticrénelage. Les profils 1 et 2 activent respectivement les réglages moyen et élevé. Le paramètre d’adresse reste prioritaire pour ce chargement. Le menu laisse la partie en cours.
 
@@ -246,15 +246,15 @@ Sur un téléphone ou une tablette, un joystick et des boutons remplacent le cla
 
 Sur la machine hôte, avec une connexion directe à localhost ou 127.0.0.1, entrez ces commandes dans le chat. Fixez la variable d’environnement `FROSTVALE_DEV` à `0` avant le démarrage pour les désactiver.
 
-| Commande | Effet |
-| --- | --- |
-| `/teleport 0` à `/teleport 4` | Village, forêt, lac, ruines, mine |
-| `/teleport -10 -8` | Aller aux coordonnées X et Z si elles sont accessibles |
-| `/level 10` | Choisir le niveau, de 1 à 10 |
-| `/heal` | Restaurer la vie et la ressource |
-| `/spawn 0` à `/spawn 6` | Faire apparaître un monstre, de la marmotte au poulpe |
-| `/time 22` | Régler l’heure de tous les joueurs |
-| `/god` | Basculer l’invincibilité du personnage local |
+| Commande                      | Effet                                                  |
+| ----------------------------- | ------------------------------------------------------ |
+| `/teleport 0` à `/teleport 4` | Village, forêt, lac, ruines, mine                      |
+| `/teleport -10 -8`            | Aller aux coordonnées X et Z si elles sont accessibles |
+| `/level 10`                   | Choisir le niveau, de 1 à 10                           |
+| `/heal`                       | Restaurer la vie et la ressource                       |
+| `/spawn 0` à `/spawn 6`       | Faire apparaître un monstre, de la marmotte au poulpe  |
+| `/time 22`                    | Régler l’heure de tous les joueurs                     |
+| `/god`                        | Basculer l’invincibilité du personnage local           |
 
 ## Tests
 

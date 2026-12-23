@@ -2,14 +2,14 @@
 
 Les héros, habits, armes, monstres, maisons, végétaux, symboles, particules, paysages et animations ont été créés pour Frostvale en géométrie procédurale, SVG, CSS et shaders. Le projet contient leurs sources modifiables. Aucun modèle, son ou personnage extrait d’un autre jeu n’est inclus.
 
-| Ressource | Provenance | Licence |
-| --- | --- | --- |
-| Cinzel Bold latin | [Cinzel Project Authors](https://github.com/NDISCOVER/Cinzel), paquet @fontsource/cinzel 5.3.1 | SIL OFL 1.1, assets/cinzel-LICENSE.txt |
-| Lato Bold latin | Łukasz Dziedzic, paquet [@fontsource/lato](https://www.npmjs.com/package/@fontsource/lato) 5.3.1 | SIL OFL 1.1, assets/lato-LICENSE.txt |
-| Three.js | [three](https://www.npmjs.com/package/three) | MIT |
-| WebSocket pour Node.js | [ws](https://www.npmjs.com/package/ws) | MIT |
-| Tests de navigateur | [Playwright](https://www.npmjs.com/package/playwright) | Apache-2.0 |
-| Formatage | [Prettier](https://www.npmjs.com/package/prettier) | MIT |
+| Ressource              | Provenance                                                                                       | Licence                                |
+| ---------------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------- |
+| Cinzel Bold latin      | [Cinzel Project Authors](https://github.com/NDISCOVER/Cinzel), paquet @fontsource/cinzel 5.3.1   | SIL OFL 1.1, assets/cinzel-LICENSE.txt |
+| Lato Bold latin        | Łukasz Dziedzic, paquet [@fontsource/lato](https://www.npmjs.com/package/@fontsource/lato) 5.3.1 | SIL OFL 1.1, assets/lato-LICENSE.txt   |
+| Three.js               | [three](https://www.npmjs.com/package/three)                                                     | MIT                                    |
+| WebSocket pour Node.js | [ws](https://www.npmjs.com/package/ws)                                                           | MIT                                    |
+| Tests de navigateur    | [Playwright](https://www.npmjs.com/package/playwright)                                           | Apache-2.0                             |
+| Formatage              | [Prettier](https://www.npmjs.com/package/prettier)                                               | MIT                                    |
 
 Les deux fichiers WOFF2 latins en graisse 700 sont copiés localement sans modification. Les licences des paquets npm sont disponibles avec leurs distributions après installation. Aucune ressource graphique ne dépend d’un CDN.
 
@@ -23,6 +23,6 @@ Les filons, simples, meubles d’atelier, poissons, poulpes, poulpe familier dan
 
 Les gardes reprennent le squelette du guerrier avec un casque à panache et un bouclier créés pour Frostvale. Le ponton, la canne articulée et le moulinet sont générés dans `client/models.js`. Les bancs de truites et d’ombles, la ligne, le flotteur et les cercles à la surface de l’eau sont créés dans `client/world/fishing.js`. Les éclaboussures sont générées dans `client/world/resources.js` et le pictogramme de poisson est dessiné dans `client/icons.js`. Ces ajouts utilisent uniquement les primitives et les matériaux locaux.
 
-Les silhouettes du carnet sont dessinées en SVG dans `client/catalog.js`. Les tentacules, la couronne, la sphère, la surface d’eau et les bulles sont des modèles animés originaux de `client/models.js`. Les bannières, les murs, les coffres et les tapis des maisons de guilde sont construits dans `client/world/village.js`. Ces ajouts utilisent uniquement les bibliothèques et polices locales du projet.
+Les silhouettes du carnet sont dessinées en SVG dans `client/catalog.js`. Les tentacules, la couronne, la sphère, la surface d’eau et les bulles sont des modèles animés originaux de `client/models.js`. Les bannières, les murs, les coffres, l’escalier, le lit et les tapis des maisons de guilde sont construits dans `client/world/village.js`. Ces ajouts utilisent uniquement les bibliothèques et polices locales du projet.
 
 Le carnet et les conditions de capture s’inspirent du [journal de pêche de Final Fantasy XIV](https://na.finalfantasyxiv.com/lodestone/topics/detail/197e9c8b2f04efdecffe26bebe43b40551d1e3e8) et de [la pêche de Sea of Thieves](https://www.seaofthieves.com/news/fishing-in-sea-of-thieves). Les espèces, illustrations, valeurs et récompenses ont été conçues pour Frostvale.

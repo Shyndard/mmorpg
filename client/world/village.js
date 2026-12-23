@@ -1,5 +1,6 @@
 import * as T from 'three'
 import data from '../../config/world.json' with { type: 'json' }
+import social from '../../config/social.json' with { type: 'json' }
 import { height, random } from '../../shared/world.js'
 import { Batch, tint, snow, ice, beam, wood, gold, iron, stone } from './geometry.js'
 
@@ -237,33 +238,25 @@ function tower({ b, l, shadow }) {
   b.pose()
   l.pose()
 }
-// The near walls open to the camera. The exterior shell remains intact outside.
-function guildInterior({ scene, mat, lit }, [x, z, q]) {
-  const room = new T.Group()
-  room.position.set(x, 0, z)
-  room.rotation.y = (q * Math.PI) / 2
-  scene.add(room)
-  const floor = new Batch()
-  for (let i = -6; i <= 6; i++) floor.box(i * 0.55, 0, 0, 0.546, 0.045, 6.8, i % 2 ? 0xa66642 : 0x975937)
-  for (const [w, h, color] of [
-    [4.5, 0.034, 0x762447],
-    [4.32, 0.048, gold],
-    [4.2, 0.062, 0x4e244d],
-  ]) {
-    floor.box(0, h, 0, w, 0.014, w - 1, color)
+function guildChest(floor, u, v) {
+  floor.box(u, 0.51, v, 2.4, 1, 1, beam)
+  floor.box(u, 0.65, v, 2.27, 0.86, 1.03, 0x813546)
+  for (const side of [-0.91, 0.91]) floor.box(u + side, 0.62, v, 0.105, 1.03, 1.09, gold)
+  floor.box(u, 0.78, v, 2.34, 0.09, 1.08, gold)
+  floor.box(u, 0.69, v + 0.56, 0.31, 0.37, 0.1, gold)
+  floor.gem(u, 0.69, v + 0.62, 0.085, 0.21, 0x37edff)
+}
+function guildStairs(floor) {
+  const { u, v, w, d } = social.house.stairs
+  for (let i = 0; i < 6; i++) {
+    floor.box(u, 0.1 + i * 0.18, v - d + 0.16 + i * 0.26, w * 2, 0.16, 0.28, i % 2 ? wood : 0xa66642)
   }
-  for (const s of [-1, 1]) {
-    floor.beam([s * 0.95, 0.08, 0], [0, 0.08, 1.2], 0.07, 0.03, gold)
-    floor.beam([s * 0.95, 0.08, 0], [0, 0.08, -1.2], 0.07, 0.03, gold)
-    const u = s * 1.38
-    floor.box(u, 0.51, -2.2, 2.4, 1, 1, beam)
-    floor.box(u, 0.65, -2.2, 2.27, 0.86, 1.03, 0x813546)
-    for (const v of [-0.91, 0.91]) floor.box(u + v, 0.62, -2.2, 0.105, 1.03, 1.09, gold)
-    floor.box(u, 0.78, -2.2, 2.34, 0.09, 1.08, gold)
-    floor.box(u, 0.69, -1.64, 0.31, 0.37, 0.1, gold)
-    floor.gem(u, 0.69, -1.58, 0.085, 0.21, 0x37edff)
+  for (const side of [-1, 1]) {
+    floor.box(u + side * (w + 0.06), 0.78, v, 0.08, 1.28, d * 2, beam)
+    floor.beam([u + side * (w + 0.06), 1.38, v - d], [u + side * (w + 0.06), 1.38, v + d], 0.07, 0.07, gold)
   }
-  floor.mesh(room, mat)
+}
+function guildWalls(room, mat, lit) {
   const walls = []
   for (let i = 0; i < 4; i++) {
     const wall = new T.Group()
@@ -291,13 +284,58 @@ function guildInterior({ scene, mat, lit }, [x, z, q]) {
     l.mesh(wall, lit, false)
     walls.push({ wall, d })
   }
+  return walls
+}
+function guildShell(scene, [x, z, q]) {
+  const room = new T.Group()
+  room.position.set(x, 0, z)
+  room.rotation.y = (q * Math.PI) / 2
+  scene.add(room)
+  return room
+}
+// The near walls open to the camera. The exterior shell remains intact outside.
+function guildInterior({ scene, mat, lit }, house) {
+  const hall = guildShell(scene, house)
+  const bedroom = guildShell(scene, house)
+  const hallFloor = new Batch()
+  for (let i = -6; i <= 6; i++) hallFloor.box(i * 0.55, 0, 0, 0.546, 0.045, 6.8, i % 2 ? 0xa66642 : 0x975937)
+  for (const [w, h, color] of [
+    [4.5, 0.034, 0x762447],
+    [4.32, 0.048, gold],
+    [4.2, 0.062, 0x4e244d],
+  ]) {
+    hallFloor.box(0, h, 0, w, 0.014, w - 1, color)
+  }
+  for (const s of [-1, 1]) {
+    hallFloor.beam([s * 0.95, 0.08, 0], [0, 0.08, 1.2], 0.07, 0.03, gold)
+    hallFloor.beam([s * 0.95, 0.08, 0], [0, 0.08, -1.2], 0.07, 0.03, gold)
+  }
+  for (const chest of social.house.chests) guildChest(hallFloor, chest.u, chest.v)
+  guildStairs(hallFloor)
+  hallFloor.mesh(hall, mat)
+  const roomFloor = new Batch()
+  for (let i = -6; i <= 6; i++) roomFloor.box(i * 0.55, 0, 0, 0.546, 0.045, 6.8, i % 2 ? 0x8d5a3c : 0x7d4d34)
+  roomFloor.box(0.2, 0.04, 0.3, 3.4, 0.02, 2.6, 0x5a2d4a)
+  roomFloor.box(1.55, 0.28, -0.35, 1.7, 0.36, 2.15, wood)
+  roomFloor.box(1.55, 0.5, -0.35, 1.58, 0.16, 2.02, 0xc9b48a)
+  roomFloor.box(1.55, 0.72, -1.32, 1.7, 0.7, 0.16, beam)
+  roomFloor.box(1.55, 0.58, 0.55, 0.7, 0.18, 0.42, 0xefe2c4)
+  guildChest(roomFloor, social.house.roomChest.u, social.house.roomChest.v)
+  guildStairs(roomFloor)
+  roomFloor.mesh(bedroom, mat)
+  const hallWalls = guildWalls(hall, mat, lit)
+  const roomWalls = guildWalls(bedroom, mat, lit)
   const eye = new T.Vector3()
-  return (visible, camera) => {
-    room.visible = visible
-    if (visible && camera)
-      for (const { wall, d } of walls) {
-        wall.visible = wall.worldToLocal(eye.copy(camera)).z > -d + 0.48
-      }
+  const hide = (walls, camera) => {
+    for (const { wall, d } of walls) wall.visible = wall.worldToLocal(eye.copy(camera)).z > -d + 0.48
+  }
+  return (visible, camera, room) => {
+    const inHall = visible && room == null
+    const inRoom = visible && room != null
+    hall.visible = inHall
+    bedroom.visible = inRoom
+    if (camera && inHall) hide(hallWalls, camera)
+    if (camera && inRoom) hide(roomWalls, camera)
   }
 }
 export function village(ctx) {
