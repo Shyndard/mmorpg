@@ -318,6 +318,7 @@ export class Simulation {
   }
 
   tick() {
+    if (!this.players.size) return
     this.time += dt
     this.hour = (this.hour + (24 * dt) / game.daySeconds) % 24
     for (const p of this.players.values()) stepPlayer(this, p)

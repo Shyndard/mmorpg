@@ -269,6 +269,37 @@ test('Live WebSocket synchronization, combat and saved player restore', { timeou
   assert.equal(fresh.entities.get(fresh.id).xp, 0)
 })
 
+test('The world pauses while nobody is connected', { timeout: 10000 }, async (t) => {
+  const { port } = await launch(t)
+  const enter = async (name) => {
+    const ws = new WebSocket('ws://127.0.0.1:' + port)
+    t.after(() => ws.terminate())
+    let hour
+    ws.on('message', (data) => {
+      const msg = JSON.parse(data)
+      if (msg.op === 'state') hour = msg.hour
+    })
+    await once(ws, 'open')
+    ws.send(JSON.stringify({ op: 'join', name, race: 0, job: 0, color: '#abcdef' }))
+    await until(() => hour !== undefined)
+    return {
+      ws,
+      get hour() {
+        return hour
+      },
+    }
+  }
+  const first = await enter('Pause')
+  const start = first.hour
+  await until(() => first.hour > start)
+  const frozen = first.hour
+  first.ws.close()
+  await once(first.ws, 'close')
+  await new Promise((resolve) => setTimeout(resolve, 700))
+  const second = await enter('Pause')
+  assert.ok(Math.abs(second.hour - frozen) < 0.01)
+})
+
 test('Saved character summary is available before joining', { timeout: 10000 }, async (t) => {
   const { port } = await launch(t)
   const base = 'http://127.0.0.1:' + port

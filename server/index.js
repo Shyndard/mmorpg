@@ -162,7 +162,10 @@ sockets.on('connection', (ws, req) => {
     ws.alive = true
   })
   ws.on('error', () => ws.terminate())
-  ws.on('close', () => sim.disconnect(client))
+  ws.on('close', () => {
+    sim.disconnect(client)
+    syncWorld()
+  })
   ws.on('message', (data, binary) => {
     if (!auth.validSession(authToken)) return ws.close(1008, 'Session expirée')
     const now = Date.now()
@@ -178,6 +181,7 @@ sockets.on('connection', (ws, req) => {
       return ws.close(1007)
     }
     sim.receive(client, msg)
+    syncWorld()
   })
 })
 
@@ -191,7 +195,15 @@ setInterval(() => {
     }
   }
 }, server.heartbeatSeconds * 1000)
-setInterval(() => sim.tick(), 1000 / server.tickRate)
+let worldTimer = null
+function syncWorld() {
+  if (sim.players.size) {
+    if (!worldTimer) worldTimer = setInterval(() => sim.tick(), 1000 / server.tickRate)
+  } else if (worldTimer) {
+    clearInterval(worldTimer)
+    worldTimer = null
+  }
+}
 const shutdown = () => {
   sim.saveAll()
   process.exit(0)
