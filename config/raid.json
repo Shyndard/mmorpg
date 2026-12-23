@@ -1,5 +1,5 @@
 {
-  "name": "Vesper, le Brise-Astre",
+  "name": "Désastroïde, le caillou de trop",
   "arena": "Cirque des aurores",
   "x": 0,
   "z": 230,
@@ -160,7 +160,7 @@
   "perPlayer": 0.62,
   "transition": 2.2,
   "dungeon": {
-    "name": "Néréos, roi des abysses",
+    "name": "Poulpocalypse, le huitième fléau",
     "arena": "Grotte des marées",
     "door": {
       "x": 119,

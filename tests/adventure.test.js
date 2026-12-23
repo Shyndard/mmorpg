@@ -1389,7 +1389,7 @@ test('The waterfall is walkable and each group owns an isolated, temporary encou
   assert([...sim.mobs.values()].some((m) => m.instance === c.p.instance))
 })
 
-test('Vesper preserves each opening and only hits inside marked sectors and rings', () => {
+test('Désastroïde preserves each opening and only hits inside marked sectors and rings', () => {
   const cast = { key: 'cleave', marks: [{ x: 0, z: 0, yaw: Math.PI / 2 }] }
   assert(threatened({ x: 10, z: 0 }, cast))
   assert(!threatened({ x: -10, z: 0 }, cast))

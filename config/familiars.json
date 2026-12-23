@@ -18,7 +18,7 @@
     "boss2": { "name": "Aurore", "fromBoss": 2, "hp": 76, "damage": 7, "speed": 5.2, "range": 1.9, "period": 1.4, "scale": 0.66 },
     "boss3": { "name": "Grelot", "fromBoss": 3, "hp": 88, "damage": 8, "speed": 4.8, "range": 1.9, "period": 1.5, "scale": 0.7 },
     "boss4": { "name": "Écho", "fromBoss": 4, "hp": 110, "damage": 9, "speed": 3.6, "range": 2.2, "period": 1.8, "scale": 0.62 },
-    "vesper": { "name": "Éclat de Vesper", "fromMega": true, "hp": 130, "damage": 10, "speed": 4.2, "range": 2.4, "period": 1.7, "scale": 0.55 }
+    "vesper": { "name": "Éclat de Désastroïde", "fromMega": true, "hp": 130, "damage": 10, "speed": 4.2, "range": 2.4, "period": 1.7, "scale": 0.55 }
   },
   "nodes": [
     { "skill": "nibble", "level": 1, "name": "Morsure", "description": "Le familier attaque les monstres faibles près de vous." },

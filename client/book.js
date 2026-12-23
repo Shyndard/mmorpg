@@ -551,9 +551,9 @@ export function journal(app, send, me, all, portrait) {
           const special = {
             scale: 'Spécimen au ponton',
             scrap: 'Recyclage à la forge',
-            ink: 'Néréos sous la cascade',
+            ink: 'Poulpocalypse sous la cascade',
             crown: 'Mini-boss',
-            star: 'Vesper, collection de pêche ou fusion à la forge',
+            star: 'Désastroïde, collection de pêche ou fusion à la forge',
           }
           const source =
             special[id] ||
