@@ -23,6 +23,8 @@ import { applySave, snapshot, characterSummary, listCharacters, readSave } from 
 import { Simulation } from '../server/sim.js'
 import { canWear, gearBonus, equipment } from '../shared/equipment.js'
 import { items, rarity } from '../shared/items.js'
+import { professions, unlockedGather, unlockedRecipe } from '../shared/professions.js'
+import talents from '../config/talents.json' with { type: 'json' }
 import { activeQuest, dangerTier, killXp, maxLevel, rank, tooDangerous, zoneGap } from '../shared/rules.js'
 import { blocked, canInteract, height, houseWorld, random, trees } from '../shared/world.js'
 
@@ -77,6 +79,41 @@ function unlockSled(profile) {
 function unlockPie(profile) {
   profile.trades.farm = 10
   if (!profile.skills.farm.includes(5)) profile.skills.farm.push(5)
+}
+const tradeStation = { lumber: 'bench', farm: 'oven', fish: 'dock', mine: 'forge' }
+function learnAllTrades(user) {
+  for (const trade of Object.keys(professions.nodes)) {
+    user.profile.trades[trade] = 18
+    let progressed = true
+    while (progressed) {
+      progressed = false
+      for (const node of professions.nodes[trade]) {
+        if (user.profile.skills[trade].includes(node.id)) continue
+        user.action('learnTrade', { trade, index: node.id })
+        if (user.profile.skills[trade].includes(node.id)) progressed = true
+      }
+    }
+    assert.equal(user.profile.skills[trade].length, professions.nodes[trade].length)
+  }
+}
+function harvestSpot(node) {
+  if (economy.fields[node.item]?.trade === 'fish') {
+    for (let i = 0; i < 48; i++) {
+      const x = node.x + 4 * Math.cos((i * Math.PI) / 12),
+        z = node.z + 4 * Math.sin((i * Math.PI) / 12),
+        y = height(x, z)
+      if (!blocked(x, z) && canInteract({ x, y, z }, node)) return { x, z }
+    }
+    assert.fail(node.id)
+  }
+  return { x: node.x + (node.tree ? 1.57 : 1), z: node.z }
+}
+function harvest(sim, user, node) {
+  user.move(harvestSpot(node))
+  user.send({ op: 'auto', target: node.id })
+  assert(user.p.cut, node.id)
+  playCut(sim, user, cutting.rounds)
+  advance(sim, economy.gatherDelay + dt)
 }
 
 test('Market holds lots, checks funds and ownership, and pays for a single sale only', () => {
@@ -2257,4 +2294,276 @@ test('Harvesting wheat, baking bread and eating it restores health', () => {
   user.action('eat', { item: 'bread' })
   assert(user.p.hp > 10)
   assert.equal(user.profile.bag.bread, 1)
+})
+
+test('Every trade node can be learned and unlocks its gather or recipe', () => {
+  const sim = new Simulation()
+  const user = join(sim)
+  const { profile, action } = user
+  action('learnTrade', { trade: 'lumber', index: 1 })
+  assert(!profile.skills.lumber.includes(1))
+  assert.equal(user.messages.filter((m) => m.op === 'error').at(-1).text, 'Talent de métier indisponible.')
+  for (const [trade, nodes] of Object.entries(professions.nodes)) {
+    profile.trades[trade] = 18
+    for (const node of nodes) {
+      if (profile.skills[trade].includes(node.id)) continue
+      if (node.requires && !node.requires.some((id) => profile.skills[trade].includes(id))) {
+        action('learnTrade', { trade, index: node.id })
+        assert(!profile.skills[trade].includes(node.id), trade + ':' + node.id)
+      }
+    }
+  }
+  learnAllTrades(user)
+  for (const item of Object.keys(economy.fields)) assert(unlockedGather(profile, item), item)
+  for (const item of Object.keys(economy.recipes)) assert(unlockedRecipe(profile, item), item)
+})
+
+test('Every resource can be harvested after its trade unlock, and locked nodes stay closed', () => {
+  const sim = new Simulation()
+  sim.mobs.clear()
+  const locked = join(sim)
+  for (const item of ['cedar', 'herb', 'lakefish', 'ironore', 'shard']) {
+    const node = sim.fields.find((n) => n.item === item && n.hp)
+    locked.move(harvestSpot(node))
+    locked.send({ op: 'auto', target: node.id })
+    assert(!locked.p.cut, item)
+    assert.equal(
+      locked.messages.filter((m) => m.op === 'error').at(-1).text,
+      'Débloquez cette ressource dans l’arbre du métier (M).',
+    )
+  }
+  const user = join(sim)
+  learnAllTrades(user)
+  for (const item of Object.keys(economy.fields)) {
+    const node = sim.fields.find((n) => n.item === item && n.hp)
+    const before = user.profile.bag[item] || 0
+    harvest(sim, user, node)
+    assert(user.profile.bag[item] > before, item)
+    assert.equal(node.hp, 0)
+  }
+  const tree = [...sim.nodes.values()].find((n) => n.tree && !n.city && n.hp)
+  const logs = user.profile.bag.log || 0
+  harvest(sim, user, tree)
+  assert(user.profile.bag.log > logs)
+})
+
+test('Every profession recipe crafts at its station and respects rank, unlock and ingredients', () => {
+  const sim = new Simulation()
+  const user = join(sim)
+  const { profile } = user
+  profile.bag.wheat = 1
+  craftAt(user, sim, 'dock', 'bait')
+  assert.equal(profile.bag.bait, 1)
+  profile.trades.farm = 4
+  Object.assign(profile.bag, { wheat: 2, rye: 2, bread: 1 })
+  craftAt(user, sim, 'oven', 'pie')
+  assert(!profile.bag.pie)
+  assert.equal(
+    user.messages.filter((m) => m.op === 'error').at(-1).text,
+    'Recette verrouillée dans le métier.',
+  )
+  profile.bag.log = 2
+  craftAt(user, sim, 'oven', 'plank')
+  assert(!profile.bag.plank)
+  learnAllTrades(user)
+  for (const [item, recipe] of Object.entries(economy.recipes)) {
+    const held = Object.fromEntries(Object.keys(recipe.cost).map((key) => [key, profile.bag[key] || 0]))
+    for (const [key, n] of Object.entries(recipe.cost)) profile.bag[key] = (profile.bag[key] || 0) + n
+    const before = profile.bag[item] || 0
+    craftAt(user, sim, tradeStation[recipe.trade], item)
+    const produced = item === 'bait' ? 2 : 1
+    assert.equal(profile.bag[item], before + produced, item)
+    for (const [key, n] of Object.entries(recipe.cost))
+      assert.equal(profile.bag[key] || 0, held[key], item + ':' + key)
+  }
+  const bread = profile.bag.bread || 0
+  profile.bag.wheat = 4
+  craftAt(user, sim, 'oven', 'bread', 2)
+  assert.equal(profile.bag.bread, bread + 2)
+  assert(!profile.bag.wheat)
+})
+
+test('Every forge recipe can be produced once the miner reaches the required rank', () => {
+  const sim = new Simulation()
+  const user = join(sim)
+  user.profile.trades.mine = 18
+  user.move(sim.stations.get('forge'))
+  for (const [item, recipe] of Object.entries(equipment.recipes)) {
+    Object.assign(user.profile.bag, recipe.cost)
+    user.action('forge', { item, target: 'forge' })
+    assert.equal(user.profile.bag[item], 1, item)
+    for (const key of Object.keys(recipe.cost)) assert(!user.profile.bag[key], item + ':' + key)
+  }
+})
+
+test('Every shop stock can be bought and every specialist buys back its goods', () => {
+  const sim = new Simulation()
+  const user = join(sim)
+  user.profile.gold = 100000
+  for (const [npc, shop] of Object.entries(economy.shops)) {
+    if (!shop.stock.length) continue
+    user.visit(npc)
+    for (const item of shop.stock) {
+      const gold = user.profile.gold
+      const before = user.profile.bag[item] || 0
+      user.action('buy', { target: npc, item })
+      assert.equal(user.profile.bag[item], before + 1, npc + ':' + item)
+      assert.equal(user.profile.gold, gold - items[item].value * economy.shopMarkup)
+    }
+  }
+  for (const [item, spec] of Object.entries(items)) {
+    if (!spec.npc || !economy.shops[spec.npc]) continue
+    user.profile.bag[item] = 1
+    user.visit(spec.npc)
+    const gold = user.profile.gold
+    user.action('sell', { target: spec.npc, item })
+    assert(!user.profile.bag[item], item)
+    assert.equal(user.profile.gold, gold + spec.value)
+  }
+})
+
+test('Every cooked food restores health or energy', () => {
+  const sim = new Simulation()
+  const user = join(sim)
+  for (const [item, spec] of Object.entries(economy.items)) {
+    if (!spec.heal && !spec.energy) continue
+    user.profile.bag[item] = 1
+    user.p.hp = 1
+    user.p.resource = 1
+    user.p.foodUntil = 0
+    const hp = user.p.hp,
+      resource = user.p.resource
+    user.action('eat', { item })
+    assert(!user.profile.bag[item], item)
+    if (spec.heal) assert(user.p.hp > hp, item)
+    if (spec.energy) assert(user.p.resource > resource, item)
+  }
+})
+
+test('Every monster type and mini-boss grants its loot to the attacker', () => {
+  const sim = new Simulation()
+  sim.mobs.clear()
+  const user = join(sim)
+  setLevel(user.p, maxLevel)
+  for (let type = 0; type < monsters.length; type++) {
+    const aquatic = !!monsters[type].aquatic
+    const mob = sim.spawn(type, aquatic ? 80 : 0, aquatic ? 8 : 42)
+    assert(mob, monsters[type].name)
+    user.move({ x: mob.x, z: mob.z + 1.2 })
+    const before = user.profile.bag[monsters[type].loot] || 0
+    hit(sim, user.p, mob, 100000)
+    assert.equal(mob.hp, 0)
+    assert(user.profile.bag[monsters[type].loot] > before, monsters[type].name)
+  }
+  for (let type = 0; type < bosses.variants.length; type++) {
+    const before = user.profile.bag.crown || 0
+    slay(sim, user, type, true)
+    assert.equal(user.profile.bag.crown, before + 1)
+  }
+})
+
+test('Every class can learn its full talent tree and every familiar talent', () => {
+  for (let job = 0; job < 4; job++) {
+    const sim = new Simulation()
+    const user = join(sim, job)
+    setLevel(user.p, maxLevel)
+    let progressed = true
+    while (progressed) {
+      progressed = false
+      for (let index = 0; index < talents.nodes.length; index++) {
+        if (user.profile.learned.includes(index)) continue
+        user.action('learn', { index })
+        if (user.profile.learned.includes(index)) progressed = true
+      }
+    }
+    assert.equal(user.profile.learned.length, maxLevel - 1)
+    setLevel(user.p, 3)
+    for (let index = 0; index < familiarRules.nodes.length; index++) user.action('learnPet', { index })
+    assert.equal(user.profile.petLearned.length, familiarRules.nodes.length)
+  }
+})
+
+test('Every guild contract can be completed and claimed at the hall', () => {
+  const sim = new Simulation()
+  for (const mob of [...sim.mobs.values()]) if (!mob.mega) sim.mobs.delete(mob.id)
+  const user = join(sim)
+  setLevel(user.p, maxLevel)
+  user.p.god = true
+  user.visit(socialRules.hall)
+  user.send({ op: 'social', kind: 'guild', action: 'create', name: 'Les contrats' })
+  const guild = user.p.guild
+  assert(guild)
+  learnAllTrades(user)
+  const claim = (index) => {
+    user.visit(socialRules.hall)
+    user.send({ op: 'social', kind: 'guild', action: 'claim', index })
+    assert.equal(guild.counts[index], -1, socialRules.contracts[index].name)
+  }
+  const finish = (event) => {
+    const index = socialRules.contracts.findIndex((q) => q.event === event)
+    assert.equal(guild.counts[index], socialRules.contracts[index].count, event)
+    claim(index)
+  }
+  for (let i = 0; i < 2; i++) {
+    const tree = [...sim.nodes.values()].find((n) => n.tree && !n.city && n.hp)
+    harvest(sim, user, tree)
+  }
+  finish('lumber')
+  for (const item of ['wheat', 'rye'])
+    harvest(
+      sim,
+      user,
+      sim.fields.find((n) => n.item === item && n.hp),
+    )
+  finish('farm')
+  for (let i = 0; i < 4; i++) slay(sim, user, 0)
+  finish('kill')
+  for (let i = 0; i < 3; i++)
+    harvest(
+      sim,
+      user,
+      sim.fields.find((n) => n.item === 'fish' && n.hp),
+    )
+  finish('fish')
+  for (let i = 0; i < 3; i++)
+    harvest(
+      sim,
+      user,
+      sim.fields.find((n) => n.item === 'copper' && n.hp),
+    )
+  finish('mine')
+  user.profile.bag.wheat = 10
+  for (let i = 0; i < 5; i++) craftAt(user, sim, 'oven', 'bread')
+  finish('craft')
+  finish('cook')
+  slay(sim, user, 0, true)
+  finish('boss')
+  for (let i = 0; i < 2; i++) {
+    const mob = sim.spawn(6 + i, 80, 8)
+    assert(mob)
+    user.move({ x: mob.x, z: mob.z + 1.2 })
+    hit(sim, user.p, mob, 100000)
+  }
+  finish('octopus')
+  for (let i = 0; i < 2; i++) recordCatch(sim, user.p, 'fish', 3, () => 0.999)
+  finish('rareFish')
+  user.profile.trades.mine = 18
+  user.move(sim.stations.get('forge'))
+  for (const item of ['silkshoes', 'studboots', 'steelboots']) {
+    Object.assign(user.profile.bag, equipment.recipes[item].cost)
+    user.action('forge', { item, target: 'forge' })
+  }
+  finish('forge')
+  for (let i = 0; i < 3; i++) slay(sim, user, 4)
+  finish('elite')
+  const mega = [...sim.mobs.values()].find((m) => m.mega && !m.dungeon)
+  user.move({ x: mega.x, z: mega.z + 8 })
+  for (let i = 0; i < 40 && mega.hp > 0; i++) {
+    hit(sim, user.p, mega, 100000)
+    advance(sim, 3)
+  }
+  assert.equal(mega.hp, 0)
+  finish('vesper')
+  assert.equal(socialRules.contracts.length, guild.counts.length)
+  assert(guild.counts.every((n) => n === -1))
 })
