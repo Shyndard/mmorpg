@@ -86,16 +86,16 @@ export function bootAntialias(requested) {
   return true
 }
 
-export function resolveStartup({ requested, software, mobile }) {
+export function resolveStartup({ requested, software }) {
   const index = presetIndex(requested)
   const saved = readSaved()
-  const fallback = presets[software || mobile ? 0 : 1]
+  const fallback = presets[software ? 0 : 1]
   const custom = saved?.custom || clampProfile(index >= 0 ? presets[index] : fallback)
   if (index >= 0) return { mode: 'preset', preset: index, custom, profile: presetProfile(index) }
   if (saved?.mode === 'custom')
     return { mode: 'custom', preset: saved.preset, custom: saved.custom, profile: saved.custom }
   if (saved?.mode === 'preset')
     return { mode: 'preset', preset: saved.preset, custom, profile: presetProfile(saved.preset) }
-  const preset = software || mobile ? 0 : 1
+  const preset = software ? 0 : 1
   return { mode: 'preset', preset, custom: clampProfile(presets[preset]), profile: presetProfile(preset) }
 }

@@ -198,17 +198,6 @@
     font-size: 0.88em;
   }
 }
-@media (max-width: 670px) {
-  #tools {
-    grid-template-columns: repeat(2, auto);
-  }
-  #pages button {
-    flex-basis: 23%;
-  }
-  .atlas {
-    grid-template-columns: minmax(0, 1fr) 9em;
-  }
-}
 @media (max-height: 540px) {
   #allies {
     top: 7.5em;

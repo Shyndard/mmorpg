@@ -744,63 +744,6 @@ aside {
   color: #ffd0a8;
   font-weight: normal;
 }
-#touch {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-#stick,
-#touchActions button {
-  pointer-events: auto;
-}
-#stick {
-  position: absolute;
-  left: 1.2em;
-  bottom: 7.4em;
-  width: 7.4em;
-  height: 7.4em;
-  border-radius: 50%;
-  border: 2px solid #e8c07eaa;
-  background: #08142799;
-}
-#stick i {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 2.6em;
-  height: 2.6em;
-  margin: -1.3em 0 0 -1.3em;
-  border-radius: 50%;
-  background: #f0c56a;
-}
-#touchActions {
-  position: absolute;
-  right: 1em;
-  bottom: 7.2em;
-  display: grid;
-  grid-template-columns: repeat(4, 3.1em);
-  gap: 0.4em;
-}
-#touchActions button {
-  height: 3.1em;
-  border: 1px solid var(--line);
-  border-radius: 0.4em;
-  background: var(--panel);
-  color: var(--pale);
-}
-body.mobile #game {
-  font-size: 12px;
-}
-body.mobile #chat {
-  bottom: 15.2em;
-  width: 46vw;
-}
-body.mobile #actions {
-  bottom: 0.6em;
-}
-body.mobile aside {
-  font-size: 8px;
-}
 #labels .damage {
   font-size: 1.5em;
 }
@@ -870,14 +813,6 @@ body.mobile aside {
       0 0 0 3px #ff6d5c99,
       0 12px 30px #000b;
   }
-}
-body.mobile #danger {
-  top: 28%;
-  width: min(94vw, 28em);
-  padding: 0.7em 0.9em 0.8em;
-}
-body.mobile #danger strong {
-  font-size: 1.45em;
 }
 #debug {
   position: absolute;
@@ -982,45 +917,6 @@ body.mobile #danger strong {
   width: 100%;
   margin: 0;
   accent-color: #edb65f;
-}
-@media (max-aspect-ratio: 1/1) {
-  #creation {
-    --center: 50%;
-    font-size: min(2.8vw, 1.23vh);
-  }
-  #creator {
-    top: auto;
-    bottom: 2%;
-    transform: translateX(50%);
-    right: 50%;
-    width: 33em;
-  }
-  #auth-required {
-    top: auto;
-    bottom: 2%;
-    transform: translateX(50%);
-    right: 50%;
-    width: 33em;
-  }
-  #logo {
-    top: 2%;
-  }
-  #rotate {
-    display: none;
-  }
-  #game {
-    font-size: 10px;
-  }
-  #party {
-    flex-direction: column;
-  }
-  #chat {
-    bottom: 9em;
-    width: 50vw;
-  }
-  aside {
-    font-size: 8px;
-  }
 }
 #pvp {
   width: 100%;

@@ -7,7 +7,6 @@ export class Controls {
   constructor(canvas, camera, app) {
     this.camera = camera
     this.keys = new Set()
-    this.stick = { x: 0, y: 0 }
     this.reset()
     const locked = () => document.pointerLockElement === canvas
     const follow = (active) => {
@@ -130,13 +129,10 @@ export class Controls {
   stop() {
     this.release?.()
     this.keys.clear()
-    this.stick ||= { x: 0, y: 0 }
-    this.stick.x = this.stick.y = 0
     this.buttons = 0
     this.auto = this.jump = this.both = false
   }
   reset() {
-    this.stick ||= { x: 0, y: 0 }
     this.stop()
     this.az = this.yaw = game.spawn.yaw
     this.cutView = false
@@ -153,9 +149,8 @@ export class Controls {
   }
   input() {
     const pressed = (...keys) => (keys.some((k) => this.keys.has(k)) ? 1 : 0)
-    const stick = this.stick || { x: 0, y: 0 }
-    const forward = (this.buttons === 3 || this.auto ? 1 : pressed('z', 'w')) - pressed('s') + stick.y
-    const side = pressed('d') - pressed('q', 'a') + stick.x
+    const forward = (this.buttons === 3 || this.auto ? 1 : pressed('z', 'w')) - pressed('s')
+    const side = pressed('d') - pressed('q', 'a')
     if (forward || side) this.yaw = this.az
     const s = Math.sin(this.az),
       c = Math.cos(this.az),

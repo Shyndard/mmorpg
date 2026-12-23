@@ -410,7 +410,7 @@ export function menu(mode, app) {
       [
         'Déplacements et caméra',
         [
-          'Z Q S D ou joystick tactile · Se déplacer',
+          'Z Q S D · Se déplacer',
           'Maj · Marcher  /  Espace · Sauter  /  Verr Num · Course automatique',
           'V · Suivre la souris ou libérer le curseur',
           'Maintenir le clic gauche · Tourner la caméra',

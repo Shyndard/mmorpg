@@ -10,7 +10,6 @@ import { connect } from './network.js'
 import { roster } from './entities.js'
 import { $, line, toast, menu, initHUD, updateHUD, map } from './hud.js'
 import { mountGm, showGm, syncGm, receiveGm } from './gm.js'
-import { mobile, mountMobile } from './mobile.js'
 import raid from '../config/raid.json' with { type: 'json' }
 import { bootAntialias, clampProfile, presetProfile, resolveStartup, saveChoice } from './graphics.js'
 import { nearestMob } from './targeting.js'
@@ -33,7 +32,7 @@ const software = hardware && /SwiftShader|llvmpipe/.test(gl.getParameter(hardwar
 const renderer = new T.WebGLRenderer({ canvas, context: gl, alpha: true })
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(54, innerWidth / innerHeight, 0.055, 1100)
-const startup = resolveStartup({ requested, software, mobile })
+const startup = resolveStartup({ requested, software })
 let mode = startup.mode,
   preset = startup.preset,
   custom = startup.custom,
@@ -245,7 +244,6 @@ const app = {
   },
 }
 const controls = new Controls(canvas, camera, app)
-mountMobile(app, controls)
 const entities = roster(scene, camera, controls, world.replaceFir)
 const cutter = cutting(send, controls, entities.all)
 const book = journal(app, send, me, entities.all, creator.portrait)

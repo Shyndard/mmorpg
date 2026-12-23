@@ -153,17 +153,3 @@
     width: min(96vw, 28em);
   }
 }
-@media (max-width: 390px) {
-  #cutting {
-    padding: 0.72em;
-  }
-  #cutHint {
-    font-size: 0.83em;
-  }
-  #toolIcon {
-    display: none;
-  }
-  #cutting footer {
-    gap: 0.4em;
-  }
-}

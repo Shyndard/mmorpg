@@ -22,7 +22,7 @@ Le navigateur et le serveur utilisent des modules JavaScript ES. Node.js sert le
 | server/progression.js, economy.js, fishing.js, market.js, gear.js            | Profils de session, récompenses, transactions, équipement et lots des joueurs                                                   |
 | server/social.js, housing.js, shared/social.js                               | Invitations, droits, contrats, coffre, maison de guilde et états privés                                                         |
 | server/familiars.js, raid.js, gm.js                                          | Familiers, soins chez Joël, méga-boss, phases d’attaque et maître du jeu                                                        |
-| client/social.js, atlas.js, ui.js, adventure.css, mobile.js                  | Fiches du groupe, guilde, carte, carnet et commandes tactiles                                                                   |
+| client/social.js, atlas.js, ui.js, adventure.css                             | Fiches du groupe, guilde, carte et carnet                                                                                       |
 | shared/rules.js, items.js, equipment.js, professions.js, harvest.js, raid.js | Niveau maximal, XP, talents, objets, équipement, métiers, qualité de récolte et zones du méga-boss                              |
 | client/book.js, catalog.js, book.css, menus.css, world/resources.js          | Carnet, ateliers, équipement, familiers, récoltes et alertes de boss                                                            |
 | server/commands.js, gm.js, replication.js                                    | Commandes de développement, actions du maître du jeu, culling des entités lointaines et sérialisation                           |

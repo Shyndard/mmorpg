@@ -9,7 +9,6 @@ import cutting from '../config/woodcutting.json' with { type: 'json' }
 import { resource, updateResource } from '../client/world/resources.js'
 import { cameraBlocked, houses } from '../shared/world.js'
 import { buildWorld } from '../client/world.js'
-import { touchLayout } from '../client/mobile.js'
 import { clampProfile, presets } from '../client/graphics.js'
 
 test('All hero and monster rigs have independent joints and finite transforms', () => {
@@ -112,53 +111,6 @@ test('Harvested stalks bend at the base, leave stubble and recover on regrowth',
     updateResource(e, 0.5)
     assert(stalks.visible && stalks.matrix.equals(resource(item).getObjectByName('stalks').matrix))
   }
-})
-
-test('Desktop Firefox on Windows keeps the keyboard interface', () => {
-  assert.equal(
-    touchLayout({
-      fine: false,
-      hover: false,
-      coarse: true,
-      touchPoints: 10,
-      ua: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:146.0) Gecko/20100101 Firefox/146.0',
-      platform: 'Win32',
-    }),
-    false,
-  )
-  assert.equal(
-    touchLayout({
-      fine: true,
-      hover: true,
-      coarse: true,
-      touchPoints: 10,
-      ua: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/146.0.0.0 Safari/537.36',
-      platform: 'Win32',
-    }),
-    false,
-  )
-  assert.equal(
-    touchLayout({
-      fine: false,
-      hover: false,
-      coarse: true,
-      touchPoints: 5,
-      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148',
-      platform: 'iPhone',
-    }),
-    true,
-  )
-  assert.equal(
-    touchLayout({
-      fine: false,
-      hover: false,
-      coarse: true,
-      touchPoints: 5,
-      ua: 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Mobile Safari/537.36',
-      platform: 'Linux armv8l',
-    }),
-    true,
-  )
 })
 
 test('Entering a house hides the camera-side walls, then restores them on exit', () => {

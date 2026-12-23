@@ -334,35 +334,6 @@
   left: 50%;
   background: #c79e62;
 }
-@media (max-width: 670px) {
-  #tools {
-    flex-direction: column;
-    right: 1.45em;
-    bottom: 5em;
-  }
-  #book .panel {
-    padding: 0.9em;
-  }
-  #pages button {
-    padding: 0.5em 0.15em;
-  }
-  #bookTitle {
-    font-size: 1.1em;
-  }
-  .entry {
-    gap: 0.4em;
-  }
-  #book .entry button {
-    font-size: 0.85em;
-  }
-  .tree .branch {
-    flex-direction: column;
-  }
-  .tree .finale,
-  .tree .capstone {
-    width: 100%;
-  }
-}
 #labels .questReady:before {
   content: '?';
   display: block;
@@ -533,27 +504,6 @@
 }
 #content .entry:not(.quest):last-child {
   border-bottom-color: transparent;
-}
-@media (max-width: 670px) {
-  #pages button svg {
-    display: block;
-  }
-  #book .quest {
-    flex-wrap: wrap;
-  }
-  #book .quest .copy {
-    min-width: 70%;
-  }
-  #book .quest button {
-    margin-left: auto;
-  }
-  #pages {
-    flex-wrap: wrap;
-  }
-  #resident {
-    width: 2.7em;
-    height: 2.7em;
-  }
 }
 @media (max-height: 520px) {
   #book .panel {

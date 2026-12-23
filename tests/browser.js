@@ -402,7 +402,6 @@ try {
   await shot(page, 'fish-book')
   for (const [width, height, file] of [
     [1152, 760, 'album-large'],
-    [390, 760, 'album-mobile'],
     [720, 420, 'album-small'],
   ]) {
     await page.setViewportSize({ width, height })

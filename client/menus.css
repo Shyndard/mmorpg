@@ -294,47 +294,7 @@
     padding: 0.43em 0.65em;
   }
 }
-@media (max-width: 560px) {
-  #book .collection {
-    grid-template-columns: 1fr 1fr;
-  }
-  #book .collection article {
-    font-size: 0.88em;
-  }
-  #book .tree {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  #book .tree > * {
-    grid-column: 1;
-  }
-  #book .tree .branch {
-    flex-direction: row;
-  }
-  #book .atlas {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) 10em;
-  }
-  #book .legend {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-  }
-  #book .legend > * {
-    min-width: 0;
-  }
-  #book .legend :is(.zoom, .atlasKey, small, p) {
-    grid-column: 1/-1;
-  }
-  #book .entry {
-    gap: 0.45em;
-  }
-  #book .entry .copy {
-    min-width: 60%;
-  }
-  #book #gold {
-    font-size: 0.94em;
-  }
-}
-@media (max-height: 520px), (max-width: 560px) {
+@media (max-height: 520px) {
   #book header {
     padding: 0.42em 0.86em;
     min-height: 3.85em;
@@ -371,26 +331,6 @@
   }
   #book #pages button svg {
     flex: none;
-  }
-}
-@media (max-width: 650px) {
-  #book.journal #pages button {
-    flex-direction: column;
-    font-size: clamp(10px, 2.8vw, 13px);
-  }
-  #book.journal #pages {
-    padding: 0.32em;
-    gap: 0.12em;
-  }
-  #book .entry {
-    flex-wrap: wrap;
-  }
-  #book.journal #pages button svg {
-    width: 1.55em;
-    height: 1.55em;
-  }
-  #book .collection article {
-    min-width: 0;
   }
 }
 #menu details {
