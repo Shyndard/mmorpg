@@ -38,8 +38,22 @@ function barrel(b, x, z, h = 1) {
   }
   b.tube(x, h, z, 0.375 * h, 0.32 * h, 0.085, snow)
 }
+function houseParts(x, z, q) {
+  const yaw = (q * Math.PI) / 2
+  const parts = {}
+  for (const name of ['shell', 'roof', 'left', 'right', 'back', 'front']) {
+    const b = new Batch(),
+      l = new Batch()
+    b.pose(x, 0, z, yaw)
+    l.pose(x, 0, z, yaw)
+    parts[name] = { b, l }
+  }
+  return parts
+}
 function house(ctx, [x, z, q, type], index) {
-  const { b, l, shadow, smoke, glow } = ctx
+  const { shadow, smoke, glow } = ctx
+  const parts = houseParts(x, z, q)
+  const { b, l } = parts.shell
   const rng = random(index + 256),
     inn = type === 'inn',
     stable = type === 'stable'
@@ -49,77 +63,85 @@ function house(ctx, [x, z, q, type], index) {
     top = h + (inn ? 4.5 : 3.35)
   const plaster = [0xf1b56c, 0xcc7650, 0xffd392, 0xb65a41][index % 4]
   const accent = [0xa92637, 0x195671, 0x315e81, 0xa53436][index % 4]
-  b.pose(x, 0, z, (q * Math.PI) / 2)
-  l.pose(x, 0, z, (q * Math.PI) / 2)
   shadow(x, z, 7, 7)
   // Block foundations, heavy timber sill and upper story
   for (const s of [-1, 1]) {
-    b.box(s * w, 2.7, 0, 0.24, 3.55, d * 2, plaster)
-    b.box(s * w, 0.49, 0, 0.29, 1.05, d * 2, stone)
-    b.box(s * w, 1.06, 0, 0.34, 0.19, d * 2, beam)
+    const wall = parts[s < 0 ? 'left' : 'right']
+    wall.b.box(s * w, 2.7, 0, 0.24, 3.55, d * 2, plaster)
+    wall.b.box(s * w, 0.49, 0, 0.29, 1.05, d * 2, stone)
+    wall.b.box(s * w, 1.06, 0, 0.34, 0.19, d * 2, beam)
     for (let i = 0; i < 5; i++) {
       const v = -d + i * d * 0.5
-      b.box(s * w, 2.24, v, 0.42, 4.52, 0.32, beam)
-      b.box(s * w, 0.69, v, 0.46, 0.24, 0.35, gold)
+      wall.b.box(s * w, 2.24, v, 0.42, 4.52, 0.32, beam)
+      wall.b.box(s * w, 0.69, v, 0.46, 0.24, 0.35, gold)
     }
-    for (let i = 1; i <= 4; i++) b.box(s * w, 1.2 + i * 0.74, 0, 0.3, 0.06, d * 2, wood)
-    b.beam([s * w, 2.9, -d], [s * w, 4.3, d - 1], 0.36, 0.2, beam)
-    b.box(s * w, 4.35, 0, 0.51, 0.28, 2 * d + 0.8, beam)
-    b.box(0, 3.86, s * d, w * 2, 1.34, 0.29, plaster)
-    b.tri([-w * s, h, s * d], [w * s, h, s * d], [0, top, s * d], plaster)
-    b.box(0, h, s * d, w * 2 + 0.24, 0.29, 0.45, beam)
+    for (let i = 1; i <= 4; i++) wall.b.box(s * w, 1.2 + i * 0.74, 0, 0.3, 0.06, d * 2, wood)
+    wall.b.beam([s * w, 2.9, -d], [s * w, 4.3, d - 1], 0.36, 0.2, beam)
+    wall.b.box(s * w, 4.35, 0, 0.51, 0.28, 2 * d + 0.8, beam)
+    const face = parts[s < 0 ? 'back' : 'front']
+    face.b.box(0, 3.86, s * d, w * 2, 1.34, 0.29, plaster)
+    face.b.tri([-w * s, h, s * d], [w * s, h, s * d], [0, top, s * d], plaster)
+    face.b.box(0, h, s * d, w * 2 + 0.24, 0.29, 0.45, beam)
     for (let i = -2; i <= 2; i++) {
       const v = top - h - Math.abs(i) * 0.27 * (top - h)
-      b.box(i, h + v / 2, s * d, 0.2, v, 0.31, beam)
+      face.b.box(i, h + v / 2, s * d, 0.2, v, 0.31, beam)
     }
   }
-  b.box(0, 1.72, -d, 2 * w, 3.42, 0.28, plaster)
+  parts.back.b.box(0, 1.72, -d, 2 * w, 3.42, 0.28, plaster)
   b.box(0, 0.01, 0, 2 * w, 0.05, 2 * d, 0x915038)
   for (let i = -6; i <= 6; i++) b.box(0, 0.042, i * 0.5, 2 * w, 0.012, 0.021, beam)
-  b.box(0, 4.32, 0, 2 * w, 0.18, 2 * d, beam)
+  parts.roof.b.box(0, 4.32, 0, 2 * w, 0.18, 2 * d, beam)
   for (const s of [-1, 1]) {
     if (!stable) {
-      b.box(2.42 * s, 1.6, d, 2.48, 3.21, 0.32, plaster)
+      parts.front.b.box(2.42 * s, 1.6, d, 2.48, 3.21, 0.32, plaster)
       for (let j = 0; j < 2; j++)
         for (let i = 0; i < 3; i++)
-          b.box(s * (1.59 + i * 0.82), 0.25 + j * 0.48, d, 0.8, 0.455, 0.46, tint(stone, 0.8 + rng() * 0.52))
-      b.box(2.46 * s, 1.05, d, 2.5, 0.15, 0.46, beam)
-      b.box(1.21 * s, 1.6, d, 0.34, 3.2, 0.53, dark)
-      b.box(1.21 * s, 0.31, d, 0.51, 0.61, 0.6, stone)
-      b.box(1.21 * s, 2.82, d, 0.39, 0.2, 0.55, gold)
-      windowPane(b, l, 2.42 * s, 2.1, d + 0.13)
-      b.beam([1.13 * s, 2.55, d], [0.45 * s, 3.22, d], 0.29, 0.48, beam)
+          parts.front.b.box(
+            s * (1.59 + i * 0.82),
+            0.25 + j * 0.48,
+            d,
+            0.8,
+            0.455,
+            0.46,
+            tint(stone, 0.8 + rng() * 0.52),
+          )
+      parts.front.b.box(2.46 * s, 1.05, d, 2.5, 0.15, 0.46, beam)
+      parts.front.b.box(1.21 * s, 1.6, d, 0.34, 3.2, 0.53, dark)
+      parts.front.b.box(1.21 * s, 0.31, d, 0.51, 0.61, 0.6, stone)
+      parts.front.b.box(1.21 * s, 2.82, d, 0.39, 0.2, 0.55, gold)
+      windowPane(parts.front.b, parts.front.l, 2.42 * s, 2.1, d + 0.13)
+      parts.front.b.beam([1.13 * s, 2.55, d], [0.45 * s, 3.22, d], 0.29, 0.48, beam)
     }
-    b.beam([s * w, 3.2, d], [s * 2.35, 4.51, d], 0.22, 0.45, beam)
-    b.beam([s * 3, h, d], [s * 1.1, h + 1.9, d], 0.23, 0.36, beam)
-    b.beam([0, top + 0.15, 0], [s * 4.85, h - 0.89, 0], 0.65, 8.85, beam)
-    b.beam([0, top + 0.61, 0], [s * 4.89, h - 0.43, 0], 0.48, 8.86, snow)
+    parts.front.b.beam([s * w, 3.2, d], [s * 2.35, 4.51, d], 0.22, 0.45, beam)
+    parts.roof.b.beam([s * 3, h, d], [s * 1.1, h + 1.9, d], 0.23, 0.36, beam)
+    parts.roof.b.beam([0, top + 0.15, 0], [s * 4.85, h - 0.89, 0], 0.65, 8.85, beam)
+    parts.roof.b.beam([0, top + 0.61, 0], [s * 4.89, h - 0.43, 0], 0.48, 8.86, snow)
     for (const v of [-4.43, 4.43]) {
-      b.beam([0, top + 0.15, v], [s * 4.85, h - 0.89, v], 0.52, 0.17, accent)
-      b.beam([0, top + 0.15, v * 1.025], [s * 4.85, h - 0.89, v * 1.025], 0.075, 0.064, gold)
-      b.beam([s * 4.3, h - 0.95, v], [s * 5.15, h - 0.26, v], 0.32, 0.27, beam)
-      b.box(s * 4.6, h - 0.69, v, 0.18, 0.18, 0.4, gold)
+      parts.roof.b.beam([0, top + 0.15, v], [s * 4.85, h - 0.89, v], 0.52, 0.17, accent)
+      parts.roof.b.beam([0, top + 0.15, v * 1.025], [s * 4.85, h - 0.89, v * 1.025], 0.075, 0.064, gold)
+      parts.roof.b.beam([s * 4.3, h - 0.95, v], [s * 5.15, h - 0.26, v], 0.32, 0.27, beam)
+      parts.roof.b.box(s * 4.6, h - 0.69, v, 0.18, 0.18, 0.4, gold)
     }
     for (let i = -5; i <= 5; i++) {
       const v = i * 0.8
-      b.box(s * 4.81, h - 0.88, v, 0.36, 0.33, 0.31, wood)
+      parts.roof.b.box(s * 4.81, h - 0.88, v, 0.36, 0.33, 0.31, wood)
       const r = 0.26 + rng() * 0.25
-      b.tube(s * 4.8, h - 0.47, v, r * 0.92, r, 0.28, snow, 6, 1.33)
-      if (rng() < 0.72) b.tube(s * 5, h - 1.42 + rng() * 0.48, v, 0, 0.12, 0.87, ice, 5)
+      parts.roof.b.tube(s * 4.8, h - 0.47, v, r * 0.92, r, 0.28, snow, 6, 1.33)
+      if (rng() < 0.72) parts.roof.b.tube(s * 5, h - 1.42 + rng() * 0.48, v, 0, 0.12, 0.87, ice, 5)
     }
     barrel(b, s * 3.1, -2, 0.83)
-    windowPane(b, l, s * 2.4, 2.19, -d + 0.15)
+    windowPane(parts.back.b, parts.back.l, s * 2.4, 2.19, -d + 0.15)
     lantern(b, l, s * 2.4, 3.48, 1, 0.85)
     glow(...b.point([s * 2.4, 3.48, 1]), 1.4)
   }
   if (type === 'guildhall') {
-    b.box(0, 1.52, d, 2.24, 3.04, 0.27, dark)
+    parts.front.b.box(0, 1.52, d, 2.24, 3.04, 0.27, dark)
     for (const s of [-1, 1]) {
-      b.box(s * 0.52, 1.48, d + 0.16, 0.96, 2.86, 0.09, 0x563265)
-      for (const y of [0.46, 2.39]) b.box(s * 0.53, y, d + 0.24, 1, 0.095, 0.1, gold)
-      l.gem(s * 0.18, 1.35, d + 0.26, 0.08, 0.24, amber)
-      b.box(s * 0.44, 1.26, d + 0.29, 0.07, 0.9, 0.04, gold)
-      l.beam([s * 0.69, 1.64, d + 0.32], [0, 2.13, d + 0.32], 0.105, 0.105, 0xffb6ef)
+      parts.front.b.box(s * 0.52, 1.48, d + 0.16, 0.96, 2.86, 0.09, 0x563265)
+      for (const y of [0.46, 2.39]) parts.front.b.box(s * 0.53, y, d + 0.24, 1, 0.095, 0.1, gold)
+      parts.front.l.gem(s * 0.18, 1.35, d + 0.26, 0.08, 0.24, amber)
+      parts.front.b.box(s * 0.44, 1.26, d + 0.29, 0.07, 0.9, 0.04, gold)
+      parts.front.l.beam([s * 0.69, 1.64, d + 0.32], [0, 2.13, d + 0.32], 0.105, 0.105, 0xffb6ef)
     }
   }
   if (type === 'hall' || type === 'guildhall') {
@@ -127,42 +149,47 @@ function house(ctx, [x, z, q, type], index) {
     for (const side of [-1, 1]) {
       const u = side * 2.52,
         fabric = type === 'guildhall' ? 0x9d316a : 0x35336f
-      b.box(u, 3.8, d + 0.38, 1.52, 0.12, 0.14, gold)
-      b.box(u, 2.65, d + 0.4, 1.22, 2.2, 0.06, fabric)
-      b.tri([u - 0.61, 1.55, d + 0.43], [u + 0.61, 1.55, d + 0.43], [u, 1.04, d + 0.43], fabric)
+      parts.front.b.box(u, 3.8, d + 0.38, 1.52, 0.12, 0.14, gold)
+      parts.front.b.box(u, 2.65, d + 0.4, 1.22, 2.2, 0.06, fabric)
+      parts.front.b.tri([u - 0.61, 1.55, d + 0.43], [u + 0.61, 1.55, d + 0.43], [u, 1.04, d + 0.43], fabric)
       for (const sign of [-1, 1]) {
-        b.tri([u - 0.32, 2.64, d + 0.45], [u + 0.32, 2.64, d + 0.45], [u, 2.64 + sign * 0.81, d + 0.45], gold)
-        b.tri([u, 2.39, d + 0.46], [u, 2.89, d + 0.46], [u + sign * 0.53, 2.64, d + 0.46], gold)
+        parts.front.b.tri(
+          [u - 0.32, 2.64, d + 0.45],
+          [u + 0.32, 2.64, d + 0.45],
+          [u, 2.64 + sign * 0.81, d + 0.45],
+          gold,
+        )
+        parts.front.b.tri([u, 2.39, d + 0.46], [u, 2.89, d + 0.46], [u + sign * 0.53, 2.64, d + 0.46], gold)
       }
-      b.gem(u, 2.64, d + 0.5, 0.15, 0.38, ice)
+      parts.front.b.gem(u, 2.64, d + 0.5, 0.15, 0.38, ice)
     }
   }
-  b.box(0, 3.2, d, 2 * w, 0.28, 0.52, beam)
-  b.box(0, 3.88, d + 0.36, 3.34, 0.18, 1.56, wood)
-  b.box(0, 4.02, d + 0.36, 3.39, 0.16, 1.58, snow)
-  b.box(0, 4.11, d + 0.42, 3.47, 0.05, 1.48, snow)
-  windowPane(b, l, 0, 5.58, d + 0.17, 1.39, 1.29)
-  b.box(0, 5.9, d + 0.38, 1.39, 0.05, 0.06, beam)
+  parts.front.b.box(0, 3.2, d, 2 * w, 0.28, 0.52, beam)
+  parts.front.b.box(0, 3.88, d + 0.36, 3.34, 0.18, 1.56, wood)
+  parts.front.b.box(0, 4.02, d + 0.36, 3.39, 0.16, 1.58, snow)
+  parts.front.b.box(0, 4.11, d + 0.42, 3.47, 0.05, 1.48, snow)
+  windowPane(parts.front.b, parts.front.l, 0, 5.58, d + 0.17, 1.39, 1.29)
+  parts.front.b.box(0, 5.9, d + 0.38, 1.39, 0.05, 0.06, beam)
   for (const s of [-1, 1]) {
-    b.box(s * 1.11, 5.57, d + 0.2, 0.42, 1.5, 0.2, accent)
-    b.box(s * 1.11, 5.99, d + 0.33, 0.42, 0.089, 0.08, gold)
+    parts.front.b.box(s * 1.11, 5.57, d + 0.2, 0.42, 1.5, 0.2, accent)
+    parts.front.b.box(s * 1.11, 5.99, d + 0.33, 0.42, 0.089, 0.08, gold)
   }
   b.box(0, 1.02, -2.16, 5.53, 0.2, 0.99, wood)
   b.box(0, 0.51, -2.16, 5.22, 0.92, 0.72, beam)
   for (let i = 0; i < 6; i++)
     b.tube(i * 0.4 - 1.8, 1.11, -2.1, 0.103, 0.08, 0.2 + (i % 2) * 0.21, [0x269889, gold, 0xb84d30][i % 3])
-  lantern(b, l, 0, 3.2, 4.43, 0.88)
+  lantern(parts.front.b, parts.front.l, 0, 3.2, 4.43, 0.88)
   glow(...b.point([0, 3.2, 4.43]), 2)
   if (inn || stable) {
-    b.box(-2.87, 3.54, 4.38, 0.16, 0.21, 2.25, beam)
-    for (const v of [4.1, 5.2]) b.box(-2.87, 3.12, v, 0.062, 0.77, 0.062, iron)
-    b.box(-2.87, 2.66, 4.65, 0.21, 1.17, 1.64, gold)
-    b.box(-2.87, 2.66, 4.65, 0.23, 1.01, 1.51, accent)
-    b.box(-2.87, 2.65, 4.59, 0.24, 0.64, 0.59, cream)
-    b.box(-2.87, 2.67, 4.96, 0.24, 0.35, 0.23, cream)
-    b.box(-2.87, 2.68, 4.96, 0.25, 0.19, 0.12, accent)
-    b.box(-2.87, 2.98, 4.59, 0.26, 0.09, 0.63, gold)
-    for (const k of [-1, 0, 1]) b.box(-2.87, 2.63, 4.59 + k * 0.16, 0.25, 0.41, 0.031, gold)
+    parts.front.b.box(-2.87, 3.54, 4.38, 0.16, 0.21, 2.25, beam)
+    for (const v of [4.1, 5.2]) parts.front.b.box(-2.87, 3.12, v, 0.062, 0.77, 0.062, iron)
+    parts.front.b.box(-2.87, 2.66, 4.65, 0.21, 1.17, 1.64, gold)
+    parts.front.b.box(-2.87, 2.66, 4.65, 0.23, 1.01, 1.51, accent)
+    parts.front.b.box(-2.87, 2.65, 4.59, 0.24, 0.64, 0.59, cream)
+    parts.front.b.box(-2.87, 2.67, 4.96, 0.24, 0.35, 0.23, cream)
+    parts.front.b.box(-2.87, 2.68, 4.96, 0.25, 0.19, 0.12, accent)
+    parts.front.b.box(-2.87, 2.98, 4.59, 0.26, 0.09, 0.63, gold)
+    for (const k of [-1, 0, 1]) parts.front.b.box(-2.87, 2.63, 4.59 + k * 0.16, 0.25, 0.41, 0.031, gold)
   }
   if (type === 'forge') {
     b.box(2.2, 0.46, 4.64, 1, 0.95, 0.8, iron)
@@ -178,13 +205,12 @@ function house(ctx, [x, z, q, type], index) {
     const [tx, , tz] = b.point([u, 0, v])
     shadow(tx, tz, 0.92, 0.89)
   }
-  b.box(2, top - 0.69, -1.7, 1.06, 3.8, 1.04, stone)
-  for (let i = 0; i < 4; i++) b.box(2, top - 0.18 + i * 0.47, -1.7, 1.12, 0.045, 1.09, 0x515875)
-  b.box(2, top + 1.21, -1.7, 1.36, 0.39, 1.39, beam)
-  b.box(2, top + 1.47, -1.7, 1.39, 0.16, 1.41, snow)
+  parts.roof.b.box(2, top - 0.69, -1.7, 1.06, 3.8, 1.04, stone)
+  for (let i = 0; i < 4; i++) parts.roof.b.box(2, top - 0.18 + i * 0.47, -1.7, 1.12, 0.045, 1.09, 0x515875)
+  parts.roof.b.box(2, top + 1.21, -1.7, 1.36, 0.39, 1.39, beam)
+  parts.roof.b.box(2, top + 1.47, -1.7, 1.39, 0.16, 1.41, snow)
   smoke(...b.point([2, top + 1.55, -1.7]))
-  b.pose()
-  l.pose()
+  return parts
 }
 
 function tower({ b, l, shadow }) {
@@ -278,14 +304,21 @@ export function village(ctx) {
   const { b, l, glow, shadow, smoke, flames, scene, mat, lit } = ctx
   ctx.houses = []
   data.houses.forEach((v, i) => {
-    const local = { ...ctx, b: new Batch(), l: new Batch() }
-    house(local, v, i)
+    const parts = house(ctx, v, i)
     if (v[3] === 'guildhall') ctx.guildRoom = { index: i, update: guildInterior(ctx, v) }
     const group = new T.Group()
-    const walls = local.b.mesh(group, mat.clone())
-    const lights = local.l.mesh(group, lit.clone(), false)
-    if (walls) walls.userData.house = i
-    if (lights) lights.userData.house = i
+    const material = mat.clone(),
+      lightMat = lit.clone()
+    group.userData.parts = {}
+    for (const [name, part] of Object.entries(parts)) {
+      const node = new T.Group()
+      const walls = part.b.mesh(node, material)
+      const lights = part.l.mesh(node, lightMat, false)
+      if (walls) walls.userData.house = i
+      if (lights) lights.userData.house = i
+      group.add(node)
+      group.userData.parts[name] = node
+    }
     scene.add(group)
     ctx.houses.push(group)
   })

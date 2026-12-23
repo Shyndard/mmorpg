@@ -240,7 +240,7 @@ Le journal, les boutiques, les ateliers, la carte et les menus système utilisen
 
 **Poulpovort** est le profil le plus léger. Il réduit la résolution 3D à 50 % sur chaque axe, limite la vue à 80 m et simplifie la végétation. Il coupe les flocons, les ombres dynamiques et les lumières ponctuelles. Pour désactiver aussi l’anticrénelage dès la création du contexte WebGL, ouvrez [Poulpovort](http://localhost:3000/?quality=poulpovort) avant de rejoindre la partie.
 
-Sur un téléphone ou une tablette, un joystick et des boutons remplacent le clavier pour le déplacement, le saut, l’interaction, le ciblage, les compétences et le consommable. Le profil graphique faible s’active alors automatiquement. Un ordinateur avec souris ou pavé tactile conserve le chat et les commandes habituelles, y compris Firefox sous Windows. Dans l’eau, le héros nage. Les bâtiments ordinaires deviennent transparents à l’intérieur. En maison de guilde, seuls les murs du côté de la caméra s’effacent. Les monstres et habitants trop éloignés ne sont pas affichés.
+Sur un téléphone ou une tablette, un joystick et des boutons remplacent le clavier pour le déplacement, le saut, l’interaction, le ciblage, les compétences et le consommable. Le profil graphique faible s’active alors automatiquement. Un ordinateur avec souris ou pavé tactile conserve le chat et les commandes habituelles, y compris Firefox sous Windows. Dans l’eau, le héros nage. Dans un bâtiment, le toit et les murs du côté de la caméra se masquent, comme dans une maison de guilde. Les monstres et habitants trop éloignés ne sont pas affichés.
 
 ## Outils de développement
 

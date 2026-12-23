@@ -7,7 +7,7 @@ import { updateShoal } from '../client/world/fishing.js'
 import { model, animate } from '../client/models.js'
 import cutting from '../config/woodcutting.json' with { type: 'json' }
 import { resource, updateResource } from '../client/world/resources.js'
-import { cameraBlocked } from '../shared/world.js'
+import { cameraBlocked, houses } from '../shared/world.js'
 import { buildWorld } from '../client/world.js'
 import { touchLayout } from '../client/mobile.js'
 import { clampProfile, presets } from '../client/graphics.js'
@@ -161,7 +161,7 @@ test('Desktop Firefox on Windows keeps the keyboard interface', () => {
   )
 })
 
-test('Entering a house fades only that house, then restores it on exit', () => {
+test('Entering a house hides the camera-side walls, then restores them on exit', () => {
   const world = buildWorld(new Scene())
   const materials = (group) => {
     const list = []
@@ -170,16 +170,31 @@ test('Entering a house fades only that house, then restores it on exit', () => {
     })
     return list
   }
-  world.update(-10, -8, 0, 0.04, 1, presets[1])
   const inn = world.houses[0],
     forge = world.houses[1]
+  const [hx, hz, q] = houses[0]
+  assert.equal(q, 1)
+  // Inn quarter-turn: local +z, the door, faces world +x.
+  const frontCam = new Vector3(hx + 6, 3, hz)
+  world.update(hx, hz, 0, 0.04, 1, presets[1], frontCam)
   assert.equal(inn.visible, true)
   assert.equal(forge.visible, true)
-  assert.ok(materials(inn).every((material) => material.transparent && material.opacity === 0.25))
-  assert.ok(materials(forge).every((material) => !material.transparent && material.opacity === 1))
-  world.update(0, 10, 0, 0.04, 1, presets[1])
+  assert.equal(inn.userData.parts.roof.visible, false)
+  assert.equal(inn.userData.parts.front.visible, false)
+  assert.equal(inn.userData.parts.back.visible, true)
+  assert.equal(inn.userData.parts.shell.visible, true)
   assert.ok(materials(inn).every((material) => !material.transparent && material.opacity === 1))
-  assert.ok(materials(forge).every((material) => !material.transparent && material.opacity === 1))
+  assert.equal(forge.userData.parts.roof.visible, true)
+  assert.equal(forge.userData.parts.front.visible, true)
+  const backCam = new Vector3(hx - 6, 3, hz)
+  world.update(hx, hz, 0, 0.04, 1, presets[1], backCam)
+  assert.equal(inn.userData.parts.back.visible, false)
+  assert.equal(inn.userData.parts.front.visible, true)
+  world.update(0, 10, 0, 0.04, 1, presets[1], backCam)
+  assert.equal(inn.userData.parts.roof.visible, true)
+  assert.equal(inn.userData.parts.front.visible, true)
+  assert.equal(inn.userData.parts.back.visible, true)
+  assert.equal(forge.userData.parts.roof.visible, true)
 })
 
 test('A foreground fir fades for the camera, then returns to full visibility', () => {
@@ -246,7 +261,16 @@ test('Custom graphics stay inside the configured bounds', () => {
   assert.equal(clampProfile({ ratio: 1.126 }).ratio, 1.13)
   for (const preset of presets) {
     const copied = clampProfile(preset)
-    for (const key of ['ratio', 'far', 'flakes', 'shadows', 'antialias', 'lights', 'treeDetail', 'treeSilhouette'])
+    for (const key of [
+      'ratio',
+      'far',
+      'flakes',
+      'shadows',
+      'antialias',
+      'lights',
+      'treeDetail',
+      'treeSilhouette',
+    ])
       assert.equal(copied[key], preset[key])
   }
 })

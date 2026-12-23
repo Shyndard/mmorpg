@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { profileKey } from './graphics.js'
-import { height, houseAt, random } from '../shared/world.js'
+import { height, houseAt, houseLocal, random } from '../shared/world.js'
 import { Batch } from './world/geometry.js'
 import { landmarks } from './world/landmarks.js'
 import { village } from './world/village.js'
@@ -111,16 +111,22 @@ export function buildWorld(scene) {
   let prevX = Infinity,
     prevZ = Infinity,
     last = '',
-    faded = -1
-  const fadeHouse = (group, on) => {
-    group.traverse((obj) => {
-      const material = obj.material
-      if (!material) return
-      material.transparent = on
-      material.opacity = on ? 0.25 : 1
-      material.depthWrite = !on
-      material.needsUpdate = true
-    })
+    cut = -1
+  const cutawayHouse = (group, index, camera, inside) => {
+    const parts = group.userData.parts
+    if (!parts) return
+    const open = inside && camera
+    parts.roof.visible = !open
+    if (!open) {
+      for (const name of ['left', 'right', 'back', 'front']) parts[name].visible = true
+      return
+    }
+    // Same camera-side test as the guild interior: hide a wall once the eye is outside it.
+    const { u, v } = houseLocal(camera.x, camera.z, index)
+    parts.back.visible = v > -3.35 + 0.48
+    parts.front.visible = v < 3.35 - 0.48
+    parts.left.visible = u > -3.65 + 0.48
+    parts.right.visible = u < 3.65 - 0.48
   }
   return {
     chunks: 0,
@@ -136,11 +142,9 @@ export function buildWorld(scene) {
       ctx.houses?.forEach((group, i) => {
         group.visible = dist < far + 33 && !(visiting && i === inside)
       })
-      if (inside !== faded) {
-        if (faded >= 0) fadeHouse(ctx.houses[faded], false)
-        if (inside >= 0) fadeHouse(ctx.houses[inside], true)
-        faded = inside
-      }
+      if (cut >= 0 && (cut !== inside || visiting)) cutawayHouse(ctx.houses[cut], cut, camera, false)
+      if (inside >= 0 && !visiting) cutawayHouse(ctx.houses[inside], inside, camera, true)
+      cut = visiting ? -1 : inside
       if (Math.abs(x - prevX) + Math.abs(z - prevZ) > 1 || key !== last) {
         this.chunks = chunks(x, z, profile)
         prevX = x

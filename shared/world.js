@@ -1,5 +1,5 @@
 import social from '../config/social.json' with { type: 'json' }
-import raid from '../config/raid.json' with {type:'json'}
+import raid from '../config/raid.json' with { type: 'json' }
 import data from '../config/world.json' with { type: 'json' }
 import economy from '../config/economy.json' with { type: 'json' }
 import game from '../config/game.json' with { type: 'json' }
@@ -21,9 +21,9 @@ function smooth(t) {
   t = clamp(t)
   return t * t * (3 - 2 * t)
 }
-const arenaDistance=(x,z)=>Math.hypot(x-raid.x,z-raid.z)-raid.radius
+const arenaDistance = (x, z) => Math.hypot(x - raid.x, z - raid.z) - raid.radius
 export function zone(x, z) {
-  if(arenaDistance(x,z)<=0)return raid.arena
+  if (arenaDistance(x, z) <= 0) return raid.arena
   if (abs(x) < 38 && z < -191 && z > -272) return places[4].name
   if (x > 65 && abs(z) < 94) return places[2].name
   if (x < -75 && abs(z) < 73) return places[3].name
@@ -40,7 +40,7 @@ export function height(x, z) {
   const lake = Math.max(65 - x, x - 165, -73 - z, z - 97)
   const ruins = Math.max(abs(x + 120) - 25, abs(z) - 22)
   const mine = Math.max(abs(x) - 37, abs(z + 230) - 46)
-  const f = smooth(Math.min(lake, ruins, mine, d - 32,arenaDistance(x,z)-4) / 40)
+  const f = smooth(Math.min(lake, ruins, mine, d - 32, arenaDistance(x, z) - 4) / 40)
   const terrain = waves * (6 + smooth((d - 150) / 150) * 13)
   return (
     f * (terrain * (0.2 + 0.8 * smooth(Math.min(abs(x), abs(z)) / 38)) + smooth((-z - 57) / 120) * 5) +
@@ -66,16 +66,18 @@ export function inTown(x, z, margin = 0) {
   return Math.max(abs(x), abs(z)) < cityRadius + margin
 }
 export const cityTree = inTown
+export function houseLocal(x, z, i) {
+  const [hx, hz, q] = houses[i]
+  const a = (q * Math.PI) / 2,
+    c = Math.round(cos(a)),
+    s = Math.round(sin(a))
+  const dx = x - hx,
+    dz = z - hz
+  return { u: c * dx - s * dz, v: s * dx + c * dz }
+}
 export function houseAt(x, z) {
   for (let i = 0; i < houses.length; i++) {
-    const [hx, hz, q] = houses[i]
-    const a = (q * Math.PI) / 2,
-      c = Math.round(cos(a)),
-      s = Math.round(sin(a))
-    const dx = x - hx,
-      dz = z - hz
-    const u = c * dx - s * dz,
-      v = s * dx + c * dz
+    const { u, v } = houseLocal(x, z, i)
     if (abs(u) < 3.35 && abs(v) < 3.05) return i
   }
   return -1
@@ -172,7 +174,7 @@ for (const [index, [x, z, q, kind]] of data.houses.entries()) {
   wall(0, -2.2, 2.8, 0.5, 1.12)
   if (kind === 'forge') wall(2.2, 4.6, 0.68, 0.53, 1.2)
 }
-for(const {x,z} of Object.values(economy.stations))obstacle(x,z,1.05,0.52,1.35)
+for (const { x, z } of Object.values(economy.stations)) obstacle(x, z, 1.05, 0.52, 1.35)
 for (const [x, z] of data.lamps) circle(x, z, 0.18, 3.5)
 for (const [x, z] of data.fires) circle(x, z, 0.82, 1.2)
 circle(8.7, -24.4, 2.65, 14)
@@ -207,7 +209,8 @@ for (let i = 0; i < data.forestDensity + data.wildDensity; i++) {
   if (
     Math.min(abs(x), abs(z)) < 4.6 ||
     Math.max(abs(x), abs(z)) < 28 ||
-    water(x, z) || arenaDistance(x,z)<4 ||
+    water(x, z) ||
+    arenaDistance(x, z) < 4 ||
     (Math.abs(x) < 50 && Math.abs(z) < 110 && sites.some((s) => Math.hypot(s.x - x, s.z - z) < 2.6)) ||
     blocked(x, z, 0.85) ||
     (x < -89 && x > -148 && abs(z) < 19) ||
@@ -238,14 +241,20 @@ export function clearLine(a, b, endMargin = 0, radius = 0.12) {
 }
 
 export function atGuildDoor(p) {
-  const {door, range} = social.house
-  return !p.instance && Math.hypot(p.x-door.x,p.z-door.z,p.y) <= range && clearLine(p,door)
+  const { door, range } = social.house
+  return !p.instance && Math.hypot(p.x - door.x, p.z - door.z, p.y) <= range && clearLine(p, door)
 }
 
 export function canInteract(p, e) {
   if (p.instance) return false
-  if(e.kind==='station')return Math.hypot(p.x-e.x,p.y-e.y,p.z-e.z)<=economy.stationRange&&clearLine(p,e,1.38)
-  const range = economy.fields[e.item]?.trade === 'fish' ? economy.castDistance : e.kind === 'node' ? economy.gatherDistance : game.interactionDistance
+  if (e.kind === 'station')
+    return Math.hypot(p.x - e.x, p.y - e.y, p.z - e.z) <= economy.stationRange && clearLine(p, e, 1.38)
+  const range =
+    economy.fields[e.item]?.trade === 'fish'
+      ? economy.castDistance
+      : e.kind === 'node'
+        ? economy.gatherDistance
+        : game.interactionDistance
   return (
     Math.hypot(p.x - e.x, p.y - e.y, p.z - e.z) <= range &&
     clearLine(p, e, e.fir !== undefined ? 0.68 : e.kind === 'node' ? 0.45 : 0)
