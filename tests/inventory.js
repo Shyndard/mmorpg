@@ -1,32 +1,44 @@
 import { strict as assert } from 'node:assert'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { items } from '../shared/items.js'
+import { savePath } from '../server/save.js'
 
-// Use the normal GM and player interfaces on the browser suite's temporary server.
-export async function inspectBag(page, shot) {
-  await page.setViewportSize({ width: 1280, height: 840 })
-  await page.locator('#gmOpen').click()
-  await page.locator('#gmTabs').getByText('Joueurs', { exact: true }).click()
-  await page.locator('#gm .gmList').getByText('Balin', { exact: false }).click()
-  const gm = page.locator('#gm')
-  await gm.getByRole('button', { name: 'Sac', exact: true }).click()
-  await gm.getByLabel('Objet', { exact: true }).evaluate((select) => {
-    const bar = select.parentElement
-    const amount = bar.querySelector('input')
-    const add = bar.querySelector('button')
-    // Start from an empty editor, even if a companion already gathered logs.
-    const existing = bar.parentElement.querySelector('.gmBag')
-    while (existing.querySelector('button')) existing.querySelector('button').click()
-    for (const [index, option] of [...select.options].entries()) {
-      select.value = option.value
-      amount.value = String(option.value === 'log' ? 9999 : index % 3 ? (index % 55) + 2 : 1)
-      add.click()
-    }
+export async function rejoinHero(page, url, name) {
+  await page.goto(url + '/?quality=0')
+  await page.waitForSelector('#loading', { state: 'hidden' })
+  await page.locator('#hero-list').waitFor()
+  await page.locator('#heroes button').filter({ hasText: name }).click()
+  await page.locator('#enter').dispatchEvent('click')
+  await page.waitForSelector('#game')
+}
+
+export async function rewriteSave(page, saveDir, name, edit) {
+  const disconnectedAt = Date.now()
+  await page.goto('about:blank')
+  const file = savePath(saveDir, null, name)
+  for (let i = 0; i < 50; i++) {
+    try {
+      const data = JSON.parse(readFileSync(file, 'utf8'))
+      if (data?.name && data.savedAt >= disconnectedAt) {
+        edit(data)
+        writeFileSync(file, JSON.stringify(data, null, 2))
+        return data
+      }
+    } catch {}
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  throw Error('Save not written for ' + name)
+}
+
+// Fill the bag from the disconnected save, then reopen the player inventory.
+export async function inspectBag(page, shot, { url, saveDir, name }) {
+  await rewriteSave(page, saveDir, name, (data) => {
+    data.profile.bag = Object.fromEntries(
+      Object.keys(items).map((id, index) => [id, id === 'log' ? 9999 : index % 3 ? (index % 55) + 2 : 1]),
+    )
   })
-  const edits = page.locator('#feed').getByText('Le maître du jeu a modifié votre fiche.')
-  const before = await edits.count()
-  await gm.getByRole('button', { name: 'Appliquer', exact: true }).click()
-  await edits.nth(before).waitFor()
-  await page.locator('#closeGm').click()
+  await rejoinHero(page, url, name)
+  await page.setViewportSize({ width: 1280, height: 840 })
   await page.keyboard.press('i')
   const cells = page.locator('.bagSlot')
   const panel = page.locator('.itemPanel')

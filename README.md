@@ -1,6 +1,6 @@
 # Frostvale
 
-Jeu de rôle 3D multijoueur pour navigateur. Un serveur autoritaire réunit jusqu’à dix personnes dans la même vallée. Chaque joueur et chaque guilde sont sauvegardés dans le dossier `save/` toutes les minutes et à la déconnexion, puis rechargés à la connexion. L’authentification externe Authentik reste facultative.
+Jeu de rôle 3D multijoueur pour navigateur. Un serveur autoritaire réunit jusqu’à dix personnes dans la même vallée. Chaque joueur et chaque guilde sont sauvegardés dans le dossier `save/` toutes les minutes et à la déconnexion, puis rechargés à la connexion. L’authentification externe par un IAM reste facultative.
 
 ## Démarrer une partie
 
@@ -14,37 +14,37 @@ npm run dev
 La première commande télécharge les dépendances. Laissez le terminal ouvert pendant la partie. Le serveur fournit aussi le client, le moteur 3D et les polices.
 
 1. Sur la machine hôte, ouvrez [localhost:3000](http://localhost:3000) dans un navigateur récent avec WebGL 2 et accélération graphique.
-2. Sur les autres ordinateurs du **même réseau local**, ouvrez l’adresse indiquée par la ligne « Réseau local » du terminal, par exemple `http://192.168.1.25:3000`. Si plusieurs adresses apparaissent, utilisez celle de l’interface qui relie les joueurs. Les invités ont seulement besoin de leur navigateur.
-3. S’il n’existe pas encore de héros, choisissez un pseudonyme, une race, une classe et une couleur, puis cliquez sur « Entrer dans le monde ». Si des personnages sont déjà sauvegardés, l’écran liste ces héros : choisissez-en un, ou créez-en un autre avec « Nouveau héros ». Un compte Authentik peut garder jusqu’à trois héros. Dès l’entrée dans le monde, le jeu passe en plein écran. Le premier joueur peut explorer pendant que les autres arrivent. Pour un essai sur une machine, utilisez deux fenêtres côte à côte avec des noms différents.
+2. Sur les autres ordinateurs du **même réseau local**, ouvrez l’adresse indiquée par la ligne « Réseau local » du terminal. Si plusieurs adresses apparaissent, utilisez celle de l’interface qui relie les joueurs. Les invités ont seulement besoin de leur navigateur.
+3. S’il n’existe pas encore de héros, choisissez un pseudonyme, une race, une classe et une couleur, puis cliquez sur « Entrer dans le monde ». Si des personnages sont déjà sauvegardés, l’écran liste ces héros : choisissez-en un, ou créez-en un autre avec « Nouveau héros ». Un compte IAM peut garder jusqu’à trois héros. Dès l’entrée dans le monde, le jeu passe en plein écran. Le premier joueur peut explorer pendant que les autres arrivent. Pour un essai sur une machine, utilisez deux fenêtres côte à côte avec des noms différents.
 4. Appuyez sur Entrée pour vous parler. Les personnages apparaissent côte à côte près de la fontaine. Chaque joueur voit le même cycle de 12 minutes et les mêmes ennemis. Quand plus personne n’est connecté, le monde se met en pause jusqu’à la prochaine entrée.
 
-Une actualisation ou une coupure de connexion sauvegarde le héros. À la reconnexion, choisissez le même héros : le niveau, le sac, les quêtes, l’équipement et la position sont restaurés. Avec Authentik, le compte retrouve tous ses héros. Sans Authentik, le nom du héros identifie la sauvegarde; le navigateur retient les noms déjà utilisés pour les retrouver. Chaque héros a sa propre place de guilde, même s’ils appartiennent au même compte. La mort permet de revenir au village en conservant le niveau. Arrêtez le serveur avec Ctrl+C : les joueurs encore connectés et les guildes sont sauvegardés, tandis que le monde, les groupes et le marché repartent à zéro. Une déconnexion conserve la place dans la guilde; à la reconnexion, le héros retrouve son rang, la maison et les coffres.
+Une actualisation ou une coupure de connexion sauvegarde le héros. À la reconnexion, choisissez le même héros : le niveau, le sac, les quêtes, l’équipement et la position sont restaurés. Avec un IAM, le compte retrouve tous ses héros. Sans IAM, le nom du héros identifie la sauvegarde; le navigateur retient les noms déjà utilisés pour les retrouver. Chaque héros a sa propre place de guilde, même s’ils appartiennent au même compte. La mort permet de revenir au village en conservant le niveau. Arrêtez le serveur avec Ctrl+C : les joueurs encore connectés et les guildes sont sauvegardés, tandis que le monde, les groupes et le marché repartent à zéro. Une déconnexion conserve la place dans la guilde; à la reconnexion, le héros retrouve son rang, la maison et les coffres.
 
-Le port TCP 3000 doit être joignable sur le réseau privé. Sans configuration Authentik, le prototype n’exige pas d’authentification : réservez-le à un réseau de confiance. `HOST` et `PORT` permettent de changer l’adresse d’écoute et le port.
+Le port TCP 3000 doit être joignable sur le réseau privé. Sans configuration IAM, le prototype n’exige pas d’authentification : réservez-le à un réseau de confiance. `HOST` et `PORT` permettent de changer l’adresse d’écoute et le port.
 
-### Authentification Authentik
+### Authentification IAM
 
-Le serveur peut protéger l’accès au jeu par OpenID Connect. Dans Authentik, créez un fournisseur **OAuth2/OpenID Provider** avec le flux **Authorization Code**, puis liez-le à une application dont le slug est `frostvale`. Ajoutez comme URI de redirection exacte :
+Le serveur peut protéger l’accès au jeu par OpenID Connect. Dans le fournisseur d’identité (IAM), créez une application OIDC avec le flux **Authorization Code**. Ajoutez comme URI de redirection exacte l’adresse du jeu suivie de `/auth/callback` :
 
 ```text
-http://192.168.1.25:3000/auth/callback
+http://adresse-du-serveur:3000/auth/callback
 ```
 
 Configurez les variables suivantes sur le serveur avec les valeurs du fournisseur (ne placez pas le secret dans le dépôt) :
 
 ```sh
-export AUTHENTIK_ISSUER="https://auth.cloud.maelchauvet.fr/application/o/frostvale/"
-export AUTHENTIK_CLIENT_ID="identifiant-fourni-par-authentik"
-export AUTHENTIK_CLIENT_SECRET="secret-fourni-par-authentik"
-export AUTHENTIK_REDIRECT_URI="http://192.168.1.25:3000/auth/callback"
+export IAM_ISSUER="https://iam.example.org/"
+export IAM_CLIENT_ID="identifiant-fourni-par-l-iam"
+export IAM_CLIENT_SECRET="secret-fourni-par-l-iam"
+export IAM_REDIRECT_URI="http://adresse-du-serveur:3000/auth/callback"
 npm run dev
 ```
 
-Le fournisseur doit autoriser les scopes `openid`, `profile` et `email`. Sans session valide, l’ouverture du jeu redirige directement vers Authentik. Le nom d’utilisateur Authentik (`preferred_username`) est proposé comme pseudonyme initial lors de la création; le joueur peut alors le modifier. Un héros déjà sauvegardé conserve son nom, sa race, sa classe et sa couleur. Le même compte peut créer d’autres héros, chacun avec sa propre progression et sa propre guilde. Pour le moment, chaque héros connecté reçoit le rôle de maître du jeu. La connexion utilise PKCE et des sessions temporaires conservées en mémoire; un redémarrage du serveur invalide les sessions. Le serveur refuse les WebSocket non authentifiés. L’adresse HTTP convient au réseau local indiqué, mais ne chiffre pas le trafic ni le cookie de session sur le réseau; pour un accès Internet ou un réseau non fiable, utilisez une URL HTTPS stable et remplacez cette URI par `https://votre-domaine/auth/callback`.
+Le fournisseur doit autoriser les scopes `openid`, `profile`, `email` et `entitlements`. Sans session valide, l’ouverture du jeu redirige directement vers l’IAM. Le nom d’utilisateur IAM (`preferred_username`) est proposé comme pseudonyme initial lors de la création; le joueur peut alors le modifier. Un héros déjà sauvegardé conserve son nom, sa race, sa classe et sa couleur. Le même compte peut créer d’autres héros, chacun avec sa propre progression et sa propre guilde. Sur l’application IAM, créez l’entitlement `game-master` et liez-y les comptes ou les groupes concernés. Le serveur lit cette entitlement à la connexion et donne alors le rôle de maître du jeu. La connexion utilise PKCE et des sessions temporaires conservées en mémoire; un redémarrage du serveur invalide les sessions. Le serveur refuse les WebSocket non authentifiés. L’adresse HTTP convient au réseau local, mais ne chiffre pas le trafic ni le cookie de session sur le réseau; pour un accès Internet ou un réseau non fiable, utilisez une URL HTTPS stable et remplacez cette URI par `https://votre-domaine/auth/callback`.
 
 ## Déploiement derrière un reverse proxy
 
-Prérequis : Docker Engine et Docker Compose v2. Le proxy externe termine TLS. L’image écoute sur le port 8080, exige Authentik en HTTPS et refuse de démarrer sans les quatre variables Authentik. Une seule instance : le monde, les groupes et le marché restent en mémoire. Les sauvegardes des joueurs et des guildes doivent vivre dans un volume monté sur `/app/save`.
+Prérequis : Docker Engine et Docker Compose v2. Le proxy externe termine TLS. L’image écoute sur le port 8080, exige un IAM en HTTPS et refuse de démarrer sans les quatre variables IAM. Une seule instance : le monde, les groupes et le marché restent en mémoire. Les sauvegardes des joueurs et des guildes doivent vivre dans un volume monté sur `/app/save`.
 
 ```sh
 cp .env.example .env
@@ -80,7 +80,7 @@ Le processus tourne sous l’utilisateur 10001. Le volume `/app/save` doit être
 
 Chaque envoi sur `main` ou création d’un tag `vX.Y.Z` déclenche `.github/workflows/caprover.yml`. Le workflow construit l’image Linux AMD64, y lance `npm test`, la publie sur GHCR avec `GITHUB_TOKEN`, puis la déploie sur CapRover. Sur `main`, le tag Docker est `ci-<sha>`. Le tag Git `v1.0.0` donne le tag Docker `1.0.0`. L’image publiée est `ghcr.io/shyndard/frostvale`.
 
-1. Dans CapRover, créer une application avec **une seule instance**, port HTTP du conteneur `8080`, HTTPS forcé, et support WebSocket. Ajouter le répertoire persistant `/app/save`, accessible en écriture à l’utilisateur 10001. Définir les quatre variables Authentik, avec `AUTHENTIK_REDIRECT_URI=https://frostvale.example.org/auth/callback`.
+1. Dans CapRover, créer une application avec **une seule instance**, port HTTP du conteneur `8080`, HTTPS forcé, et support WebSocket. Ajouter le répertoire persistant `/app/save`, accessible en écriture à l’utilisateur 10001. Définir les quatre variables IAM, avec `IAM_REDIRECT_URI=https://frostvale.example.org/auth/callback`.
 2. GHCR publie les nouveaux paquets en mode privé par défaut. Dans CapRover, ajouter le registre `ghcr.io` avec le nom d’utilisateur GitHub et un jeton disposant de `read:packages`. Pour une image publique, rendre le paquet public après la première publication.
 3. Dans Settings → Environments → `production`, définir `CAPROVER_URL` et `CAPROVER_APP`. Ajouter le secret `CAPROVER_APP_TOKEN` généré dans l’onglet Deployment de l’application.
 4. Une fois le workflow sur `main`, publier un tag :
@@ -90,7 +90,7 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-Suivre le déploiement dans Actions, puis vérifier `https://frostvale.example.org/healthz`. Le redémarrage invalide les sessions Authentik en mémoire; les héros et les guildes sont relus depuis le volume de sauvegarde. Les groupes et le marché repartent à zéro.
+Suivre le déploiement dans Actions, puis vérifier `https://frostvale.example.org/healthz`. Le redémarrage invalide les sessions IAM en mémoire; les héros et les guildes sont relus depuis le volume de sauvegarde. Les groupes et le marché repartent à zéro.
 
 Dans **App Configs → Service Update Override**, intégrer `caprover.override.yml` sans supprimer le montage `/app/save`. Le profil demande une racine en lecture seule, un `/tmp` en mémoire, aucune capacité Linux, 768 Mio de RAM, 1 CPU et 128 tâches. Après déploiement, contrôler les limites et le montage :
 
@@ -215,7 +215,7 @@ Les quatre métiers se pratiquent avec le même héros : bûcheron, paysan, pêc
 
 **Familier (F).** Boule, un poulpe dans une sphère d’eau, vous accompagne dès le départ. Le Poulpe impérial du lac se reconnaît à sa couronne. Il prépare sa frappe puis esquive. Chaque participant admissible au butin a sa propre chance de débloquer un compagnon. Comptez 2 % pour une marmotte, un sanglier des neiges, un loup de cristal, un gobelin frigorifié ou un golem de glace, 25 % pour le mini-boss correspondant et 50 % pour Désastroïde. Dans `config/familiars.json`, les trois valeurs de `dropChance` vont de 0 (jamais) à 1 (toujours). Invoquez ou révoquez le compagnon, changez de familier débloqué, puis activez ou désactivez ses tâches. L’attaque du monstre que vous visez est active par défaut. La récolte des ressources est désactivée. La garde s’active une fois apprise. Vous pouvez le renommer et lui apprendre à mordre, cueillir et garder. Il n’apparaît sur la carte que pour son propriétaire. S’il tombe, ramenez-le chez Joël. Il accélère pour vous rattraper et suit sa cible jusqu’à la fin de sa tâche. Une récolte prend trois secondes. Si vous dépassez 18 m, il abandonne la tâche et vous rejoint. Dans une maison de guilde ou dans le donjon, il reste en repos et revient à la sortie avec ses PV précédents.
 
-**Maître du jeu.** Pour le moment, chaque héros est maître du jeu. Le nom est précédé de ✦. Le panneau s’ouvre en jeu avec **F4** ou le bouton ✦. Trois onglets regroupent le monde, les joueurs et les guildes. On peut annoncer un message, régler l’heure, soigner, passer tout le monde au niveau 10, apparaître une créature, se téléporter, y compris vers des coordonnées, ou activer le no clip pour voler à travers la carte. Une fois le no clip actif, ZQSD déplace le héros, Espace le fait monter et Ctrl le fait descendre. Pour un joueur, le maître du jeu modifie la race, la classe, la couleur, la position, le niveau, l’expérience, l’or, la vie, la ressource, le sac, l’équipement, le consommable, les quêtes, les talents, les métiers, le familier et le carnet de pêche, puis peut le soigner, l’amener ou l’exclure. Les dégâts, l’armure et les maxima restent calculés à partir de la classe, du niveau et de l’équipement. Pour une guilde, il règle le nom, le coffre, la renommée, les dons, les commissions, les contrats, les membres, les officiers et la maison, ou dissout la guilde. Le passage au niveau maximum remet l’expérience à zéro et restaure la vie.
+**Maître du jeu.** Seule l’entitlement IAM `game-master` donne ce rôle. Le nom est précédé de ✦. Le panneau s’ouvre en jeu avec **F4** ou le bouton ✦. Trois onglets regroupent le monde, les joueurs et les guildes. On peut annoncer un message, régler l’heure, soigner, passer tout le monde au niveau 10, apparaître une créature, se téléporter, y compris vers des coordonnées, ou activer le no clip pour voler à travers la carte. Une fois le no clip actif, ZQSD déplace le héros, Espace le fait monter et Ctrl le fait descendre. Pour un joueur, le maître du jeu modifie la race, la classe, la couleur, la position, le niveau, l’expérience, l’or, la vie, la ressource, le sac, l’équipement, le consommable, les quêtes, les talents, les métiers, le familier et le carnet de pêche, puis peut le soigner, l’amener ou l’exclure. Les dégâts, l’armure et les maxima restent calculés à partir de la classe, du niveau et de l’équipement. Pour une guilde, il règle le nom, le coffre, la renommée, les dons, les commissions, les contrats, les membres, les officiers et la maison, ou dissout la guilde. Le passage au niveau maximum remet l’expérience à zéro et restaure la vie.
 
 **Couper, moissonner, pêcher ou miner.** Appuyez sur E près d’une ressource. Le curseur traverse la jauge trois fois. À chaque passage, appuyez une fois sur Espace ou E. Visez le vert pour réussir et le centre doré pour un geste parfait.
 
@@ -294,4 +294,4 @@ npm run test:browser
 
 Les tests démarrent leurs propres serveurs temporaires. Chromium est requis uniquement pour la suite Playwright. La variable `CHROMIUM_PATH` permet d’utiliser un exécutable existant. Consultez PROGRESS.md pour les vérifications, ARCHITECTURE.md pour les données et le protocole et ASSETS.md pour les ressources.
 
-Le flux OIDC est testé avec un fournisseur simulé; l’application Authentik réelle doit encore être créée et ses identifiants configurés avant de valider la connexion de bout en bout.
+Le flux OIDC est testé avec un fournisseur simulé; l’application IAM réelle doit encore être créée et ses identifiants configurés avant de valider la connexion de bout en bout.

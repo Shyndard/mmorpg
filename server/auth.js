@@ -50,21 +50,45 @@ function validateProviderUrl(value, label) {
   return url
 }
 
+function readEnv(env, suffix) {
+  return env[`IAM_${suffix}`] || env[`AUTHENTIK_${suffix}`] || ''
+}
+
+function entitlementName(value) {
+  if (typeof value === 'string') return value.normalize('NFC').trim()
+  if (value && typeof value.name === 'string') return value.name.normalize('NFC').trim()
+  return ''
+}
+
+function readEntitlements(...sources) {
+  const names = []
+  for (const source of sources) {
+    for (const key of ['entitlements', 'roles']) {
+      const value = source?.[key]
+      if (!Array.isArray(value)) continue
+      for (const entry of value) {
+        const name = entitlementName(entry)
+        if (name && !names.includes(name)) names.push(name)
+      }
+    }
+  }
+  return names
+}
+
 function readConfiguration(env) {
-  const names = [
-    'AUTHENTIK_ISSUER',
-    'AUTHENTIK_CLIENT_ID',
-    'AUTHENTIK_CLIENT_SECRET',
-    'AUTHENTIK_REDIRECT_URI',
-  ]
-  const configured = names.filter((name) => env[name])
+  const names = ['IAM_ISSUER', 'IAM_CLIENT_ID', 'IAM_CLIENT_SECRET', 'IAM_REDIRECT_URI']
+  const issuer = readEnv(env, 'ISSUER')
+  const clientId = readEnv(env, 'CLIENT_ID')
+  const clientSecret = readEnv(env, 'CLIENT_SECRET')
+  const redirectUri = readEnv(env, 'REDIRECT_URI')
+  const configured = [issuer, clientId, clientSecret, redirectUri].filter(Boolean)
   if (!configured.length) return null
   if (configured.length !== names.length)
-    throw new Error(`Authentik requires all environment variables: ${names.join(', ')}`)
+    throw new Error(`IAM requires all environment variables: ${names.join(', ')}`)
 
-  const issuerUrl = validateProviderUrl(env.AUTHENTIK_ISSUER, 'AUTHENTIK_ISSUER')
+  const issuerUrl = validateProviderUrl(issuer, 'IAM_ISSUER')
   issuerUrl.pathname = issuerUrl.pathname.replace(/\/+$/, '') + '/'
-  const redirect = new URL(env.AUTHENTIK_REDIRECT_URI)
+  const redirect = new URL(redirectUri)
   if (
     !['http:', 'https:'].includes(redirect.protocol) ||
     redirect.username ||
@@ -73,13 +97,12 @@ function readConfiguration(env) {
     redirect.hash ||
     redirect.pathname !== '/auth/callback'
   )
-    throw new Error('AUTHENTIK_REDIRECT_URI must be an HTTP(S) URL ending in /auth/callback')
-  if (!env.AUTHENTIK_CLIENT_ID.trim() || !env.AUTHENTIK_CLIENT_SECRET)
-    throw new Error('Authentik client ID and secret must not be empty')
+    throw new Error('IAM_REDIRECT_URI must be an HTTP(S) URL ending in /auth/callback')
+  if (!clientId.trim() || !clientSecret) throw new Error('IAM client ID and secret must not be empty')
   return {
     issuer: issuerUrl.href,
-    clientId: env.AUTHENTIK_CLIENT_ID,
-    clientSecret: env.AUTHENTIK_CLIENT_SECRET,
+    clientId,
+    clientSecret,
     redirectUri: redirect.href,
     secureCookies: redirect.protocol === 'https:',
   }
@@ -197,7 +220,8 @@ export function createAuth(env = process.env, fetcher = fetch) {
       typeof user.preferred_username === 'string'
         ? user.preferred_username.normalize('NFC').trim()
         : ''
-    return /^[\p{L}\p{N} _'’\-]{1,18}$/u.test(username) ? username : null
+    if (!/^[\p{L}\p{N} _'’\-]{1,18}$/u.test(username)) return null
+    return { username, entitlements: readEntitlements(user, claims) }
   }
 
   async function login(req, res) {
@@ -213,7 +237,7 @@ export function createAuth(env = process.env, fetcher = fetch) {
       client_id: config.clientId,
       redirect_uri: config.redirectUri,
       response_type: 'code',
-      scope: 'openid profile email',
+      scope: 'openid profile email entitlements',
       state,
       nonce,
       code_challenge: createHash('sha256').update(verifier).digest('base64url'),
@@ -268,12 +292,18 @@ export function createAuth(env = process.env, fetcher = fetch) {
     const tokens = await response.json()
     if (typeof tokens.id_token !== 'string' || typeof tokens.access_token !== 'string')
       throw new Error('Authentik token response is missing required tokens')
-    const username = await verifyIdentity(tokens.id_token, tokens.access_token, flow.nonce, metadata)
+    const identity = await verifyIdentity(tokens.id_token, tokens.access_token, flow.nonce, metadata)
+    const username = identity?.username ?? null
+    const entitlements = identity?.entitlements ?? []
 
     const token = randomBytes(32).toString('base64url')
     for (const [sessionToken, session] of sessions)
       if (session.expiresAt <= Date.now()) sessions.delete(sessionToken)
-    sessions.set(token, { expiresAt: Date.now() + settings.sessionSeconds * 1000, username })
+    sessions.set(token, {
+      expiresAt: Date.now() + settings.sessionSeconds * 1000,
+      username,
+      entitlements,
+    })
     res.writeHead(302, {
       Location: '/',
       'Cache-Control': 'no-store',
@@ -347,6 +377,15 @@ export function createAuth(env = process.env, fetcher = fetch) {
         return null
       }
       return typeof session.username === 'string' ? session.username : null
+    },
+    entitlements(token) {
+      if (!token) return []
+      const session = sessions.get(token)
+      if (!session || session.expiresAt <= Date.now()) {
+        sessions.delete(token)
+        return []
+      }
+      return Array.isArray(session.entitlements) ? session.entitlements : []
     },
     validSession(token) {
       if (!token) return !config

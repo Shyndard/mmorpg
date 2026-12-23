@@ -1,5 +1,5 @@
 import { entityStream } from '../shared/stream.js'
-import { inspectBag } from './inventory.js'
+import { inspectBag, rejoinHero, rewriteSave } from './inventory.js'
 import { chromium } from 'playwright'
 import { strict as assert } from 'node:assert'
 import { spawn } from 'node:child_process'
@@ -10,13 +10,14 @@ import { join } from 'node:path'
 import { blocked, clearLine, houseWorld } from '../shared/world.js'
 import socialRules from '../config/social.json' with { type: 'json' }
 import bosses from '../config/bosses.json' with { type: 'json' }
+const saveDir = mkdtempSync(join(tmpdir(), 'frostvale-save-'))
 const server = spawn(process.execPath, ['server/index.js'], {
   env: {
     ...process.env,
     PORT: '0',
     HOST: '127.0.0.1',
     FROSTVALE_DEV: '1',
-    FROSTVALE_SAVE_DIR: mkdtempSync(join(tmpdir(), 'frostvale-save-')),
+    FROSTVALE_SAVE_DIR: saveDir,
   },
   stdio: ['ignore', 'pipe', 'inherit'],
 })
@@ -180,47 +181,9 @@ try {
   await a.page.waitForSelector('#menu button')
   assert.equal(await a.page.locator('#menu').getByText('Maître du jeu', { exact: true }).count(), 0)
   await a.page.keyboard.press('Escape')
-  await a.page.locator('#gmOpen').click()
-  await a.page.locator('#gm').waitFor()
-  await a.page.locator('#gmTabs').getByText('Joueurs', { exact: true }).click()
-  await a.page.locator('#gm .gmList button').first().waitFor()
-  await a.page.locator('#gm .gmList').getByText('Astrid', { exact: false }).click()
-  const goldInput = () =>
-    a.page
-      .locator('#gm .gmField')
-      .filter({ has: a.page.locator('span', { hasText: /^Or$/ }) })
-      .locator('input')
-  const goldBefore = await goldInput().inputValue()
-  const edits = a.page.locator('#feed').getByText('Le maître du jeu a modifié votre fiche.')
-  await goldInput().fill('77')
-  await a.page.locator('#gm').getByRole('button', { name: 'Appliquer', exact: true }).click()
-  await edits.nth(0).waitFor()
-  await a.page.waitForFunction(() => {
-    const field = [...document.querySelectorAll('#gm .gmField')].find(
-      (el) => el.querySelector('span')?.textContent === 'Or',
-    )
-    return field?.querySelector('input')?.value === '77'
-  })
-  await goldInput().fill(goldBefore)
-  await a.page.locator('#gm').getByRole('button', { name: 'Appliquer', exact: true }).click()
-  await edits.nth(1).waitFor()
-  await a.page.waitForFunction((gold) => {
-    const field = [...document.querySelectorAll('#gm .gmField')].find(
-      (el) => el.querySelector('span')?.textContent === 'Or',
-    )
-    return field?.querySelector('input')?.value === gold
-  }, goldBefore)
-  await a.page.locator('#closeGm').click()
-  await a.page.locator('#gmOpen').click()
-  await a.page.locator('#gmTabs').getByText('Monde', { exact: true }).click()
-  await a.page.locator('#gm').getByRole('button', { name: 'No clip', exact: true }).click()
-  await a.page
-    .locator('#feed')
-    .getByText('No clip activé. Espace pour monter, Ctrl pour descendre.')
-    .waitFor()
-  await a.page.locator('#gm').getByRole('button', { name: 'No clip', exact: true }).click()
-  await a.page.locator('#feed').getByText('No clip désactivé.').waitFor()
-  await a.page.locator('#closeGm').click()
+  assert.equal(await a.page.locator('#gmOpen').isHidden(), true)
+  await a.page.keyboard.press('F4')
+  assert.equal(await a.page.locator('#gm').isHidden(), true)
   await a.page.keyboard.press('Escape')
   if (await a.page.locator('#overlay').isHidden()) await a.page.keyboard.press('Escape')
   await a.page.waitForSelector('#menu button')
@@ -628,25 +591,16 @@ try {
     .getByRole('button', { name: 'Acheter', exact: true })
     .waitFor({ state: 'detached' })
   await key(page, 'Escape')
-  await page.locator('#gmOpen').click()
-  await page.locator('#gm').waitFor()
-  await page.locator('#gmTabs').getByText('Guildes', { exact: true }).click()
-  await page.locator('#gm .gmList').getByText('Les Aurores', { exact: false }).click()
-  const guildGold = () =>
-    page
-      .locator('#gm .gmField')
-      .filter({ has: page.locator('span', { hasText: /^Coffre$/ }) })
-      .locator('input')
-  await guildGold().fill('50')
-  await page.locator('#gm').getByRole('button', { name: 'Appliquer', exact: true }).click()
-  await page.waitForFunction(() => {
-    const field = [...document.querySelectorAll('#gm .gmField')].find(
-      (el) => el.querySelector('span')?.textContent === 'Coffre',
-    )
-    return field?.querySelector('input')?.value === '50'
+  await rewriteSave(page, saveDir, 'Astrid', (data) => {
+    data.profile.gold = 50
   })
-  await page.locator('#closeGm').click()
+  a.seen.clear()
+  await rejoinHero(page, url, 'Astrid')
+  await wait(() => a.seen.get('Astrid'))
   await key(page, 'u')
+  await click(page, 'Trésorerie')
+  await page.getByLabel('Don en or').fill('40')
+  await click(page, 'Verser au coffre')
   await click(page, 'Maison')
   await click(page, 'Acheter une chambre · 25 or')
   await page
@@ -844,17 +798,6 @@ try {
     // Both orientations of the ramparts are visible above the rooftops.
     await say(c.page, '/teleport 128 -724')
     await wait(() => c.seen.get('Balin').z === -724)
-    const toggleFlight = async (enabled) => {
-      await c.page.locator('#gmOpen').click()
-      await c.page.locator('#gmTabs').getByText('Monde', { exact: true }).click()
-      await c.page.locator('#gm').getByRole('button', { name: 'No clip', exact: true }).click()
-      await wait(() => c.seen.get('Balin').noclip === enabled)
-      await c.page.locator('#closeGm').click()
-    }
-    await toggleFlight(true)
-    await c.page.keyboard.down('Space')
-    await wait(() => c.seen.get('Balin').y >= 68)
-    await c.page.keyboard.up('Space')
     await c.page.mouse.move(350, 82)
     await c.page.mouse.down()
     await c.page.mouse.move(350, 250)
@@ -864,7 +807,6 @@ try {
     await c.page.mouse.down()
     await c.page.mouse.move(350, 82)
     await c.page.mouse.up()
-    await toggleFlight(false)
   }
   await say(c.page, '/teleport 126 -732')
   await c.page.locator('#near').filter({ hasText: 'Relais' }).waitFor()
@@ -958,7 +900,7 @@ try {
     window.stepFrame?.()
     return document.getElementById('time').textContent.startsWith('00')
   })
-  await inspectBag(c.page, shot)
+  await inspectBag(c.page, shot, { url, saveDir, name: 'Balin' })
   assert.equal(errors.length, 0)
   console.log('Three heroes, chat, shared combat, sprint, night and menu OK')
 } finally {

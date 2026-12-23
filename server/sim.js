@@ -22,7 +22,7 @@ import defense from '../config/defense.json' with { type: 'json' }
 import { useSkill, enemy } from './combat.js'
 import { replicate } from './replication.js'
 import { command } from './commands.js'
-import { displayName, gmAction, isGmAccount } from './gm.js'
+import { displayName, gmAction, isGmEntitlements } from './gm.js'
 import { applySave, heroKey, nameTaken, readRoster, readSave, writeSave } from './save.js'
 import { attachGuild, readGuilds, rememberMember, writeGuilds } from './guilds.js'
 import { mkdirSync } from 'node:fs'
@@ -154,13 +154,14 @@ export class Simulation {
     return m
   }
 
-  connect(send, dev = false, close, account = null) {
+  connect(send, dev = false, close, account = null, entitlements = []) {
     const c = {
       id: 'p' + this.serial++,
       send,
       dev,
       close,
       account: typeof account === 'string' ? account : null,
+      entitlements: Array.isArray(entitlements) ? entitlements : [],
       seen: new Map(),
       chatTime: 0,
     }
@@ -264,7 +265,7 @@ export class Simulation {
     if (saved) applySave(p, { ...saved, name: hero.name })
     p.account = c.account
     p.saveKey = heroKey(p.name)
-    p.gm = isGmAccount(c.account)
+    p.gm = isGmEntitlements(c.entitlements)
     // Stagger new arrivals so that two players can immediately see each other.
     if (!saved)
       for (let i = 0; i < server.maxPlayers; i++) {

@@ -40,11 +40,9 @@ const guildName = /^[\p{L}\p{N}][\p{L}\p{N} ’_-]{2,23}$/u
 const petName = /^[\p{L}\p{N} _'’\-]{1,18}$/u
 const hexColor = /^#[0-9a-f]{6}$/i
 
-export function isGmAccount(account) {
-  if (auth.gmEveryone) return true
-  const reserved = fold(auth.gmAccount || 'akadmin')
-  const next = fold(account)
-  return !!next && next === reserved
+export function isGmEntitlements(entitlements) {
+  const reserved = fold(auth.gmEntitlement || 'game-master')
+  return Array.isArray(entitlements) && entitlements.some((name) => fold(name) === reserved)
 }
 
 export function displayName(p) {

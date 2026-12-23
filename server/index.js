@@ -107,10 +107,10 @@ const saveDir =
 const sim = new Simulation({ saveDir })
 const auth = createAuth()
 if (process.env.FROSTVALE_PRODUCTION === '1') {
-  const redirect = process.env.AUTHENTIK_REDIRECT_URI || ''
+  const redirect = process.env.IAM_REDIRECT_URI || process.env.AUTHENTIK_REDIRECT_URI || ''
   if (!auth.enabled || !redirect.startsWith('https://')) {
     console.error(
-      'Production : définir AUTHENTIK_ISSUER, AUTHENTIK_CLIENT_ID, AUTHENTIK_CLIENT_SECRET et AUTHENTIK_REDIRECT_URI=https://…/auth/callback.',
+      'Production : définir IAM_ISSUER, IAM_CLIENT_ID, IAM_CLIENT_SECRET et IAM_REDIRECT_URI=https://…/auth/callback.',
     )
     process.exit(1)
   }
@@ -187,6 +187,7 @@ sockets.on('connection', (ws, req) => {
     dev,
     () => ws.close(4000, 'Exclu'),
     auth.username(authToken),
+    auth.entitlements(authToken),
   )
   ws.authToken = authToken
   ws.alive = true

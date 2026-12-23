@@ -30,9 +30,9 @@ import talents from '../config/talents.json' with { type: 'json' }
 import { activeQuest, dangerTier, killXp, maxLevel, rank, tooDangerous, zoneGap } from '../shared/rules.js'
 import { blocked, canInteract, height, houseWorld, random, trees, places } from '../shared/world.js'
 
-function join(sim, job = 0) {
+function join(sim, job = 0, account = null, entitlements = []) {
   const messages = []
-  const client = sim.connect((m) => messages.push(m))
+  const client = sim.connect((m) => messages.push(m), false, undefined, account, entitlements)
   const send = (msg) => sim.receive(client, msg)
   send({ op: 'join', job, race: 0, name: client.id, color: '#112233' })
   const p = sim.players.get(client.id)
@@ -802,28 +802,29 @@ test('Familiars can be summoned, dismissed, retasked and swapped after a boss un
   assert.equal(profile.familiar, 'boss0')
 })
 
-test('Every connected hero is a game master for now', () => {
+test('Only the game-master entitlement grants the game master role', () => {
   const sim = new Simulation()
   sim.mobs.clear()
   const named = sim.connect(() => {})
   sim.receive(named, { op: 'join', job: 0, race: 0, name: 'Maître', color: '#112233' })
-  assert.equal(sim.players.get(named.id).gm, true)
+  assert.equal(sim.players.get(named.id).gm, false)
   const other = sim.connect(() => {}, false, undefined, 'otheruser')
-  sim.receive(other, { op: 'join', job: 0, race: 0, name: 'akadmin', color: '#112233' })
-  assert.equal(sim.players.get(other.id).gm, true)
+  sim.receive(other, { op: 'join', job: 0, race: 0, name: 'game-master', color: '#112233' })
+  assert.equal(sim.players.get(other.id).gm, false)
   const gmMessages = []
-  const gmClient = sim.connect((m) => gmMessages.push(m), false, undefined, 'akadmin')
+  const gmClient = sim.connect((m) => gmMessages.push(m), false, undefined, 'player', ['Game-Master'])
   sim.receive(gmClient, { op: 'join', job: 0, race: 0, name: 'Héros', color: '#112233' })
   const gm = sim.players.get(gmClient.id)
   const guest = join(sim)
   assert.equal(gm.gm, true)
-  assert.equal(guest.p.gm, true)
+  assert.equal(guest.p.gm, false)
   sim.tick()
   const view = gmMessages.find((m) => m.op === 'state').entities.find((e) => e.id === gm.id)
   assert.equal(view.gm, true)
   guest.p.hp = 12
   guest.send({ op: 'gm', action: 'healAll' })
-  assert.equal(guest.p.hp, guest.p.maxHp)
+  assert.equal(guest.messages.at(-1).text, 'Action réservée au maître du jeu.')
+  assert.equal(guest.p.hp, 12)
   sim.receive(gmClient, { op: 'gm', action: 'healAll' })
   assert.equal(guest.p.hp, guest.p.maxHp)
   sim.receive(gmClient, { op: 'gm', action: 'time', hour: 21 })
@@ -856,7 +857,7 @@ test('Every connected hero is a game master for now', () => {
 test('Game masters edit a hero and a guild from the live roster', () => {
   const sim = new Simulation()
   const gmMessages = []
-  const gmClient = sim.connect((m) => gmMessages.push(m))
+  const gmClient = sim.connect((m) => gmMessages.push(m), false, undefined, 'player', ['game-master'])
   sim.receive(gmClient, { op: 'join', job: 0, race: 0, name: 'Héros', color: '#112233' })
   const gm = sim.players.get(gmClient.id)
   const guest = join(sim)
@@ -866,7 +867,6 @@ test('Game masters edit a hero and a guild from the live roster', () => {
   sim.receive(gmClient, { op: 'social', kind: 'guild', action: 'create', name: 'Les Veilleurs' })
   sim.receive(gmClient, { op: 'social', kind: 'guild', action: 'invite', target: guest.p.id })
   guest.send({ op: 'social', kind: 'guild', action: 'accept', target: gm.id })
-  guest.p.gm = false
   guest.send({ op: 'gm', action: 'editPlayer', target: gm.id, gold: 9 })
   assert.equal(guest.messages.at(-1).text, 'Action réservée au maître du jeu.')
   sim.receive(gmClient, { op: 'gm', action: 'inspect' })
@@ -961,7 +961,7 @@ test('Game masters edit a hero and a guild from the live roster', () => {
 test('Game master no clip flies through obstacles and lands on solid ground', () => {
   const sim = new Simulation()
   sim.mobs.clear()
-  const gm = join(sim)
+  const gm = join(sim, 0, 'player', ['game-master'])
   gm.p.x = 0
   gm.p.z = 3.2
   gm.p.y = 0

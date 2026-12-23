@@ -71,6 +71,7 @@ test('Unauthenticated development mode stays available and reports disabled auth
   })
   assert.equal(auth.validSession(null), true)
   assert.equal(auth.username(null), null)
+  assert.deepEqual(auth.entitlements(null), [])
 })
 
 test('Production refuses to start without HTTPS Authentik', async () => {
@@ -81,6 +82,10 @@ test('Production refuses to start without HTTPS Authentik', async () => {
       HOST: '127.0.0.1',
       FROSTVALE_PRODUCTION: '1',
       FROSTVALE_SAVE: '0',
+      IAM_ISSUER: '',
+      IAM_CLIENT_ID: '',
+      IAM_CLIENT_SECRET: '',
+      IAM_REDIRECT_URI: '',
       AUTHENTIK_ISSUER: '',
       AUTHENTIK_CLIENT_ID: '',
       AUTHENTIK_CLIENT_SECRET: '',
@@ -111,6 +116,10 @@ test('Production refuses an HTTP Authentik redirect', async () => {
       HOST: '127.0.0.1',
       FROSTVALE_PRODUCTION: '1',
       FROSTVALE_SAVE: '0',
+      IAM_ISSUER: '',
+      IAM_CLIENT_ID: '',
+      IAM_CLIENT_SECRET: '',
+      IAM_REDIRECT_URI: '',
       AUTHENTIK_REDIRECT_URI: 'http://192.168.1.25:3000/auth/callback',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -129,11 +138,25 @@ test('Production refuses an HTTP Authentik redirect', async () => {
   assert.notEqual(code, 0)
 })
 
-test('Authentik configuration must be complete', () => {
+test('IAM configuration must be complete', () => {
+  assert.throws(
+    () => createAuth({ IAM_ISSUER: issuer }),
+    /requires all environment variables/,
+  )
   assert.throws(
     () => createAuth({ AUTHENTIK_ISSUER: env.AUTHENTIK_ISSUER }),
     /requires all environment variables/,
   )
+})
+
+test('IAM environment variables enable authentication', () => {
+  const auth = createAuth({
+    IAM_ISSUER: issuer,
+    IAM_CLIENT_ID: 'frostvale-client',
+    IAM_CLIENT_SECRET: 'private-secret',
+    IAM_REDIRECT_URI: env.AUTHENTIK_REDIRECT_URI,
+  })
+  assert.equal(auth.enabled, true)
 })
 
 test('WebSocket connections require an Authentik session when enabled', async (t) => {
@@ -200,7 +223,11 @@ test('OIDC login verifies state, PKCE, ID-token signature, nonce, and userinfo',
     }
     if (url.pathname === '/userinfo') {
       assert.equal(options.headers.Authorization, 'Bearer access-token')
-      return reply(200, { sub: 'player-1', preferred_username: 'Authentik Hero' })
+      return reply(200, {
+        sub: 'player-1',
+        preferred_username: 'Authentik Hero',
+        entitlements: ['game-master'],
+      })
     }
     throw Error(`Unexpected Authentik request: ${url}`)
   })
@@ -211,6 +238,7 @@ test('OIDC login verifies state, PKCE, ID-token signature, nonce, and userinfo',
   assert.equal(authUrl.searchParams.get('response_type'), 'code')
   assert.equal(authUrl.searchParams.get('code_challenge_method'), 'S256')
   assert.equal(authUrl.searchParams.get('redirect_uri'), env.AUTHENTIK_REDIRECT_URI)
+  assert.equal(authUrl.searchParams.get('scope'), 'openid profile email entitlements')
 
   const state = authUrl.searchParams.get('state')
   const stateCookie = login.headers['Set-Cookie'].split(';')[0]
@@ -231,6 +259,7 @@ test('OIDC login verifies state, PKCE, ID-token signature, nonce, and userinfo',
   })
   assert.equal(auth.validSession(sessionCookie.split('=')[1]), true)
   assert.equal(auth.username(sessionCookie.split('=')[1]), 'Authentik Hero')
+  assert.deepEqual(auth.entitlements(sessionCookie.split('=')[1]), ['game-master'])
   assert.equal(auth.validSession(null), false)
   const logout = await request(auth, 'POST', '/auth/logout', {
     cookie: sessionCookie,
@@ -240,4 +269,5 @@ test('OIDC login verifies state, PKCE, ID-token signature, nonce, and userinfo',
   assert.equal(logout.status, 204)
   assert.equal(auth.validSession(sessionCookie.split('=')[1]), false)
   assert.equal(auth.username(sessionCookie.split('=')[1]), null)
+  assert.deepEqual(auth.entitlements(sessionCookie.split('=')[1]), [])
 })
