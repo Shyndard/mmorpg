@@ -8,7 +8,7 @@ import { living } from './data.js'
 import { guildKey } from './guilds.js'
 
 const manager = (team, p) => team.leader === p.saveKey || team.officers.has(p.saveKey)
-const access = (p, room) => room.owner === p.saveKey || manager(p.guild, p)
+const access = (p, room) => !!room.owner && room.owner === p.saveKey
 const hallKey = (team, index) => team.id + '/' + index
 const roomKey = (team, index, room) => hallKey(team, index) + '/r' + room
 const limits = rules.house
@@ -27,6 +27,7 @@ export function houseState(team, p) {
         stashes: home.stashes,
         stash: hall ? { ...home.stash } : undefined,
         rooms: home.rooms.map((room, slot) => ({
+          mine: access(p, room),
           owner: room.owner,
           chest: room.chest,
           bag:
@@ -81,7 +82,8 @@ export function housingAction(sim, p, msg) {
   const team = p.guild
   const error = (text) => sim.error(p, text)
   if (!living(p) || !team) return error('Rejoignez une guilde.')
-  const { action, upgrade, room, item, quantity = 1, target, index = p.homeIndex ?? 0 } = msg
+  const { action, upgrade, room, item, quantity = 1, target } = msg
+  const index = msg.index ?? p.homeIndex ?? 0
   if (action === 'donate') {
     if (!Number.isSafeInteger(msg.quantity) || quantity <= 0 || p.profile.gold < quantity)
       return error('Montant du don invalide.')
@@ -129,21 +131,24 @@ export function housingAction(sim, p, msg) {
     team.gold -= spec.cost
     return notify(sim, p, spec.name + ' · −' + spec.cost + ' or de guilde', 'Maison')
   }
+  if (action === 'assign') {
+    if (!home) return error('Achetez d’abord la maison de guilde.')
+    const owner = target == null ? null : guildKey(sim, team, target)
+    if (!manager(team, p) || !slot || (target != null && !owner)) return error('Attribution impossible.')
+    if (slot.owner && Object.keys(slot.bag).length)
+      return error('Videz le coffre avant de changer son propriétaire.')
+    slot.owner = owner
+    sendHome(sim, team, room)
+    return
+  }
   if (!home || !insideHome(p, team, index)) return error('Entrez dans cette maison.')
   if (action === 'visit') {
+    if (room != null && p.room != null) return error('Revenez au hall.')
     if (!nearHousePoint(p, limits.stairs)) return error('Approchez-vous de l’escalier.')
     if (room == null) return transport(sim, p, index, hallPoint(limits.hallSpawn), null)
     if (!slot) return error('Chambre inconnue.')
     if (!access(p, slot)) return error('Cette chambre ne vous est pas attribuée.')
     return transport(sim, p, index, hallPoint(limits.hallSpawn), room)
-  }
-  if (action === 'assign') {
-    const owner = target == null ? null : guildKey(sim, team, target)
-    if (!manager(team, p) || !slot || (target != null && !owner)) return error('Attribution impossible.')
-    if (Object.keys(slot.bag).length) return error('Videz le coffre avant de changer son propriétaire.')
-    slot.owner = owner
-    sendHome(sim, team, room)
-    return
   }
   if (
     !['deposit', 'withdraw', 'depositStash', 'withdrawStash'].includes(action) ||
@@ -166,7 +171,10 @@ export function housingAction(sim, p, msg) {
   if (!store) return error('Stockage indisponible.')
   if (action.startsWith('deposit')) {
     if (!(p.profile.bag[item] >= quantity)) return error('Objet absent du sac.')
-    if (!store[item] && Object.keys(store).length >= (shared ? home.stashes : 1) * limits.slots)
+    if (
+      !store[item] &&
+      Object.keys(store).length >= (shared ? home.stashes * limits.slots : limits.roomSlots)
+    )
       return error('Coffre plein.')
     addItem(p.profile, item, -quantity)
     store[item] = (store[item] || 0) + quantity

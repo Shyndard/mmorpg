@@ -4,7 +4,7 @@ import familiars from '../config/familiars.json' with { type: 'json' }
 import { guildRank } from '../shared/social.js'
 import quests from '../config/quests.json' with { type: 'json' }
 import bosses from '../config/bosses.json' with { type: 'json' }
-import { activeQuest } from '../shared/rules.js'
+import { activeQuest, killXp } from '../shared/rules.js'
 import rewards from '../config/rewards.json' with { type: 'json' }
 import { emptyGear, canWear, equipment } from '../shared/equipment.js'
 import { professions } from '../shared/professions.js'
@@ -14,6 +14,9 @@ import { monsters, setLevel } from './data.js'
 export function newProfile() {
   return {
     relays: [0],
+    lairs: [],
+    hunt: {},
+    repeats: {},
     fishing: { total: 0, records: {}, useBait: false, last: null },
     gold: economy.startingGold,
     bag: { ...economy.startingBag },
@@ -44,10 +47,12 @@ export function addItem(profile, item, quantity) {
   if (count) profile.bag[item] = count
   else delete profile.bag[item]
 }
-export function progress(sim, p, event, key) {
+export function progress(sim, p, event, key, tier) {
   const counts = p.profile.quests
   quests.forEach((q, i) => {
-    if (q.event !== event || key !== q.key || !activeQuest(counts, i) || counts[i] >= q.count) return
+    if (q.event !== event || key !== q.key || !activeQuest(counts, i, p.level) || counts[i] >= q.count) return
+    if (event === 'kill' && q.level && tier !== q.level - 1) return
+    p.profileDirty = true
     if (++counts[i] === q.count)
       notify(sim, p, q.name + ' · Objectif atteint ! Ouvrez le journal (J).', 'Quête')
   })
@@ -83,14 +88,17 @@ function rollGear(p, mob) {
   return pool[Math.floor(Math.random() * pool.length)]
 }
 export function rewardKill(sim, p, mob) {
-  const stats = mob.dungeon
-      ? { loot: 'ink', gold: raid.dungeon.gold, bonusChance: 0 }
-      : mob.mega
-        ? { loot: 'star', gold: raid.gold, bonusChance: 0 }
-        : monsters[mob.type],
+  const stats =
+      mob.dungeon && mob.mega
+        ? { loot: 'ink', gold: raid.dungeon.gold, bonusChance: 0 }
+        : mob.mega
+          ? { loot: 'star', gold: raid.gold, bonusChance: 0 }
+          : monsters[mob.type],
     profile = p.profile
   const gold =
-    stats.gold * (mob.boss ? bosses.goldMultiplier : 1) +
+    (mob.mega
+      ? stats.gold
+      : Math.max(1, Math.round(stats.gold * rewards.goldRate * (mob.boss ? bosses.goldMultiplier : 1)))) +
     (p.guild ? social.ranks[guildRank(p.guild.renown) - 1].gold : 0)
   const quantity = Math.random() < stats.bonusChance ? 2 : 1
   profile.gold += gold
@@ -98,7 +106,35 @@ export function rewardKill(sim, p, mob) {
   const drop = rollGear(p, mob)
   if (drop) addItem(profile, drop, 1)
   if (mob.boss) addItem(profile, 'crown', 1)
+  const previous = profile.familiars.length
   rollFamiliar(sim, p, mob)
+  if (mob.shiny && !mob.boss && !mob.mega) {
+    const record = (profile.hunt[mob.type] ??= { count: 0, best: 0 })
+    record.count++
+    record.best = Math.max(record.best, mob.level)
+    notify(
+      sim,
+      p,
+      '✦ ' + mob.name + ' chromatique · ' + record.count + ' victoire(s) · L pour le tableau de chasse',
+      'Collection',
+    )
+  }
+  if (mob.boss || mob.mega) {
+    const loot = { [stats.loot]: quantity }
+    if (drop) loot[drop] = 1
+    if (mob.boss) loot.crown = (loot.crown || 0) + 1
+    sim.clients
+      .get(p.id)
+      .send({
+        op: 'victory',
+        name: mob.name,
+        mega: !!mob.mega,
+        loot,
+        gold,
+        xp: p.nextXp ? killXp(p.level, mob) : 0,
+        familiars: profile.familiars.slice(previous).map((k) => familiars.kinds[k].name),
+      })
+  }
   notify(
     sim,
     p,
@@ -113,7 +149,7 @@ export function rewardKill(sim, p, mob) {
       ' or',
     'Butin',
   )
-  progress(sim, p, 'kill', mob.type)
+  progress(sim, p, 'kill', mob.type, mob.tier)
   if (mob.boss) progress(sim, p, 'boss', mob.type)
   p.profileDirty = true
 }

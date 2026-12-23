@@ -1,4 +1,5 @@
 {
+  "difficulty": {"cedar":0.8,"rye":0.9,"herb":0.73,"lakefish":0.8,"ironore":0.8,"shard":0.63},
   "rounds": 3,
   "required": 1,
   "sweep": 1.64,

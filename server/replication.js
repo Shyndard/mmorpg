@@ -26,6 +26,7 @@ export function snapshot(e, time = 0) {
       type: e.type,
       tier: e.tier,
       boss: e.boss,
+      shiny: !!e.shiny && !e.mega && !e.summon,
       summon: e.summon,
       shield: e.shield,
       returning: e.returning,
@@ -47,6 +48,14 @@ export function snapshot(e, time = 0) {
       auto: e.auto,
       homeIndex: e.homeIndex,
       room: e.room,
+      rift: e.rift
+        ? {
+            level: e.rift.level,
+            wave: e.rift.wave,
+            seconds: Math.max(0, Math.ceil(e.rift.until - time)),
+            cleared: e.rift.cleared,
+          }
+        : null,
       travelDelay: travelDelay(e, time),
       wanted: Math.max(0, Math.ceil(e.wantedUntil - time)),
       protected: e.protectedUntil > time,
@@ -138,6 +147,16 @@ export function replicate(sim) {
       changes.lots = [...sim.lots.values()]
       c.marketVersion = sim.marketVersion
     }
+    c.seen = next
+    if (
+      c.delta &&
+      !entities.length &&
+      !remove.length &&
+      !Object.keys(changes).length &&
+      (sim.time - c.lastState) * 1000 < server.idleUpdateMs
+    )
+      continue
+    c.lastState = sim.time
     c.send({
       ...changes,
       op: 'state',
@@ -147,6 +166,5 @@ export function replicate(sim) {
       entities,
       remove,
     })
-    c.seen = next
   }
 }

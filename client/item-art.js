@@ -420,12 +420,39 @@ function weapon(id, s) {
   return [weapons[id], group('rotate(41 32 32)', art)]
 }
 
+function artisan(spec) {
+  const accents = repeat(spec.tier, (i) => sparkle(14 + i * 17, 10, 5))
+  const art = {
+    lumber:
+      path('M9 22 33 12 55 21 55 48 32 58 9 47Z') +
+      path('M9 22 32 33 55 21 55 29 32 40 9 29Z', gold) +
+      line('M32 39V56', ink) +
+      jewel(32, 38, 5, gold),
+    mine: group(
+      'rotate(28 32 32)',
+      path('M17 15H45L58 29 44 53H20L6 29Z') +
+        line('M7 29H57M17 15 24 29 30 53M45 15 40 29 34 52') +
+        jewel(32, 29, 8, gold),
+    ),
+    farm:
+      path('M7 31Q8 11 32 11T57 31L54 49Q32 61 10 49Z') +
+      path('M8 32Q32 46 56 32L55 39Q32 54 9 39Z', gold) +
+      line('M18 27 24 18M29 30 36 16M41 29 46 21'),
+    fish:
+      path('M7 31Q32 13 57 31L46 53H18Z') +
+      path('M7 31Q32 43 57 31L56 38Q32 51 8 38Z', gold) +
+      line('M22 23Q15 16 22 11M32 21Q26 14 33 8M43 23Q36 18 42 13'),
+  }
+  return [spec.hue, art[spec.art] + accents]
+}
+
 const urls = new Map()
 export function itemArt(id) {
   if (urls.has(id)) return urls.get(id)
   const spec = items[id]
   const [color, art] =
-    illustrations[id] || (spec.weapon ? weapon(id, spec) : spec.slot ? armor(id, spec) : fish(id))
+    illustrations[id] ||
+    (spec.art ? artisan(spec) : spec.weapon ? weapon(id, spec) : spec.slot ? armor(id, spec) : fish(id))
   const shine = rarity(id) >= 3 ? sparkle(12, 13, 5) + sparkle(51, 39, 4) : ''
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd">
  <defs>

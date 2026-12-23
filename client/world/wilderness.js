@@ -1,11 +1,8 @@
 import { capital, capitalDistance, roadDistance } from '../../shared/geography.js'
-import zones from '../../config/zones.json' with { type: 'json' }
-import { dangerTier } from '../../shared/rules.js'
 import * as T from 'three'
 import { Batch, tint, snow, ice, beam, wood, stone } from './geometry.js'
-import { height, random, limit, trees, rocks, clamp, water } from '../../shared/world.js'
+import { height, random, limit, trees, ancientTrees, rocks, clamp, water } from '../../shared/world.js'
 
-const biomeTints = zones.map((zone) => new T.Color(zone.tint))
 export function conifer(near, base = -0.12) {
   const b = new Batch()
   b.tube(0, base, 0, 0.043, 0.015, 0.85 - base, beam, near ? 7 : 4)
@@ -193,6 +190,7 @@ export function wilderness(ctx, mat, shadowMat) {
   }
   const hidden = new T.Matrix4().makeScale(0, 0, 0)
   trees.forEach(([x, z, r], index) => chunks.get(key(x, z)).trees.push([x, z, r, index]))
+  for (const v of ancientTrees) chunks.get(key(v[0], v[1])).trees.push(v)
   for (const v of rocks) chunks.get(key(v[0], v[1])).rocks.push(v)
   function setup(ch) {
     const { group, x, z } = ch,
@@ -218,8 +216,11 @@ export function wilderness(ctx, mat, shadowMat) {
         tmp.rotation.set(0, rng() * Math.PI * 2, 0)
         tmp.scale.set(r, r, r)
         tmp.updateMatrix()
+        if (geo === farTree && index === undefined) {
+          ch.canopies ??= []
+          ch.canopies.push({ mesh, i, x: u, z: v, ground: h, size: r, matrix: tmp.matrix.clone() })
+        }
         if (index !== undefined) instances.set(index, { mesh, i, matrix: tmp.matrix.clone(), dots })
-        mesh.setColorAt(i, biomeTints[dangerTier(u, v)])
         mesh.setMatrixAt(i, replaced.has(index) ? hidden : tmp.matrix)
         tmp.scale.set(r * small * 1.26, 1, r * small * 1.07)
         tmp.position.y += 0.048
@@ -232,6 +233,51 @@ export function wilderness(ctx, mat, shadowMat) {
     group.add(dots)
     scene.add(group)
     ch.ready = true
+  }
+  // Keep the trunk and shadow as collision cues when the crown crosses the camera arm.
+  const trunk = new Batch()
+  trunk.tube(0, -0.12, 0, 0.043, 0.015, 0.97, beam, 7)
+  const trunks = new T.InstancedMesh(trunk.geometry(), mat, 96)
+  trunks.frustumCulled = false
+  trunks.count = 0
+  scene.add(trunks)
+  const covered = new Set()
+  ctx.clearCanopy = (x, z, camera) => {
+    const dx = camera.x - x,
+      dz = camera.z - z,
+      length2 = Math.max(0.01, dx * dx + dz * dz)
+    const eye = height(x, z) + 1.5
+    const overlaps = (t) => {
+      const along = clamp(((t.x - x) * dx + (t.z - z) * dz) / length2)
+      const y = eye + (camera.y - eye) * along - t.ground
+      if (y < t.size * 0.11 - 0.85 || y > t.size + 1) return false
+      return (x + dx * along - t.x) ** 2 + (z + dz * along - t.z) ** 2 < (t.size * 0.245 + 0.55) ** 2
+    }
+    let changed = false
+    for (const t of covered)
+      if (!overlaps(t)) {
+        t.mesh.setMatrixAt(t.i, t.matrix)
+        t.mesh.instanceMatrix.needsUpdate = true
+        covered.delete(t)
+        changed = true
+      }
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++) {
+        const ch = chunks.get(key(x + i * 64, z + j * 64))
+        if (!ch?.canopies) continue
+        for (const t of ch.canopies) {
+          if (covered.has(t) || !overlaps(t) || covered.size >= trunks.instanceMatrix.count) continue
+          covered.add(t)
+          t.mesh.setMatrixAt(t.i, hidden)
+          t.mesh.instanceMatrix.needsUpdate = true
+          changed = true
+        }
+      }
+    if (changed) {
+      trunks.count = 0
+      for (const t of covered) trunks.setMatrixAt(trunks.count++, t.matrix)
+      trunks.instanceMatrix.needsUpdate = true
+    }
   }
   return (x, z, profile, underground) => {
     const { far, treeDetail, treeSilhouette } = profile

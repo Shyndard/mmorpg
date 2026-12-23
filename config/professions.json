@@ -2,7 +2,11 @@
   "ranks": [
     4,
     10,
-    18
+    18,
+    30,
+    48,
+    72,
+    100
   ],
   "trades": {
     "lumber": {
@@ -99,6 +103,26 @@
         ],
         "recipe": "resin",
         "description": "Mélange bois et duvet à l’établi pour renforcer les armures épiques."
+      },
+      {
+        "id": 7,
+        "name": "Écrin de cèdre",
+        "xp": 30,
+        "requires": [
+          6
+        ],
+        "recipe": "case",
+        "description": "Débloque la recette « Écrin de cèdre » au rang 5."
+      },
+      {
+        "id": 8,
+        "name": "Phare de poche",
+        "xp": 100,
+        "requires": [
+          7
+        ],
+        "recipe": "beacon",
+        "description": "Débloque la recette « Phare de poche » au rang 8."
       }
     ],
     "farm": [
@@ -169,6 +193,26 @@
         ],
         "recipe": "binding",
         "description": "Tresse le blé, le seigle et les simples pour renforcer les armures épiques."
+      },
+      {
+        "id": 7,
+        "name": "Biscuit des cols",
+        "xp": 30,
+        "requires": [
+          6
+        ],
+        "recipe": "biscuit",
+        "description": "Débloque la recette « Biscuit des cols » au rang 5."
+      },
+      {
+        "id": 8,
+        "name": "Brioche céleste",
+        "xp": 100,
+        "requires": [
+          7
+        ],
+        "recipe": "cake",
+        "description": "Débloque la recette « Brioche céleste » au rang 8."
       }
     ],
     "fish": [
@@ -238,6 +282,26 @@
         ],
         "recipe": "varnish",
         "description": "Combine huile, truite et écailles au ponton pour les armures et les armes des abysses."
+      },
+      {
+        "id": 7,
+        "name": "Sel de perle",
+        "xp": 30,
+        "requires": [
+          6
+        ],
+        "recipe": "salt",
+        "description": "Débloque la recette « Sel de perle » au rang 5."
+      },
+      {
+        "id": 8,
+        "name": "Festin des navigateurs",
+        "xp": 100,
+        "requires": [
+          7
+        ],
+        "recipe": "feast",
+        "description": "Débloque la recette « Festin des navigateurs » au rang 8."
       }
     ],
     "mine": [
@@ -308,6 +372,26 @@
         ],
         "recipe": "star",
         "description": "Fusionne une couronne, un alliage, une pierre solaire et de l’encre en éclat du firmament."
+      },
+      {
+        "id": 7,
+        "name": "Rivets noirs",
+        "xp": 30,
+        "requires": [
+          6
+        ],
+        "recipe": "rivet",
+        "description": "Débloque la recette « Rivets noirs » au rang 5."
+      },
+      {
+        "id": 8,
+        "name": "Prisme du zénith",
+        "xp": 100,
+        "requires": [
+          7
+        ],
+        "recipe": "lens",
+        "description": "Débloque la recette « Prisme du zénith » au rang 8."
       }
     ]
   }

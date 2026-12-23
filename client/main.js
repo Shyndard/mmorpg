@@ -1,3 +1,5 @@
+import { victory } from './rewards.js'
+import expeditions from '../config/expeditions.json' with { type: 'json' }
 import * as T from 'three'
 import { cutting } from './cutting.js'
 import { journal } from './book.js'
@@ -221,6 +223,7 @@ const app = {
     target = null
   },
   leave() {
+    $('victory')?.remove()
     socket?.close()
     socket = null
     id = null
@@ -262,7 +265,8 @@ const rememberedHeroes = () => {
   const add = (name) => {
     if (typeof name !== 'string') return
     const trimmed = name.normalize('NFC').trim()
-    if (!heroName.test(trimmed) || names.some((entry) => entry.toLowerCase() === trimmed.toLowerCase())) return
+    if (!heroName.test(trimmed) || names.some((entry) => entry.toLowerCase() === trimmed.toLowerCase()))
+      return
     names.push(trimmed)
   }
   try {
@@ -373,6 +377,18 @@ function failed(reason) {
 function raidHud(p) {
   const mega = [...entities.all.values()].find((e) => e.mega && e.hp)
   const panel = $('raid')
+  if (p.rift) {
+    panel.hidden = false
+    const { seconds, wave, cleared } = p.rift
+    panel.querySelector('strong').textContent = 'Puits oublié · Vague ' + wave + ' / ' + expeditions.waves
+    const bar = panel.querySelector('.bar')
+    bar.firstElementChild.style.width = (100 * seconds) / expeditions.duration + '%'
+    bar.lastElementChild.textContent = seconds + ' s'
+    panel.querySelector('b').textContent = cleared
+      ? 'Puits conquis · Retournez à l’entrée pour sortir.'
+      : 'Éliminez les vagues avant la fermeture du puits.'
+    return
+  }
   if (!mega || Math.hypot(p.x - mega.x, p.z - mega.z) > raid.radius + 8) {
     panel.hidden = true
     return
@@ -396,6 +412,8 @@ function raidHud(p) {
 }
 function receive(msg) {
   switch (msg.op) {
+    case 'victory':
+      return victory(msg)
     case 'welcome':
       id = msg.id
       rememberHero(pendingName)
@@ -500,7 +518,7 @@ function frame(now) {
   else {
     entities.update(p, selected(), t, dt, ping)
     if (now - previousMap > 85) {
-      map(p, entities.all, controls.viewAngle, hour, book.allies)
+      map(p, entities.all, controls.viewAngle, hour, book.allies, book.profile?.lairs ?? [])
       book.refreshMap()
       const area = $('location').textContent
       if (area !== lastZone) {

@@ -230,9 +230,11 @@ function warnDanger(p) {
     $('danger').querySelector('span').textContent =
       'Cette zone a ' + gap + ' niveaux de plus que vous. C’est trop dangereux.'
 }
-export function map(p, entities, angle, hour, allies) {
+export function map(p, entities, angle, hour, allies, lairs) {
   $('location').textContent = p.dungeon
-    ? raid.dungeon.arena + ' · Niv. ' + raid.dungeon.level
+    ? p.rift
+      ? 'Puits oublié · Niv. ' + p.rift.level
+      : raid.dungeon.arena + ' · Niv. ' + raid.dungeon.level
     : p.instance
       ? p.guild + (p.room == null ? ' · Maison' : ' · Chambre ' + (p.room + 1))
       : zone(p.x, p.z) + ' · Niv. ' + areaLevel(p)
@@ -271,11 +273,13 @@ export function map(p, entities, angle, hour, allies) {
   ctx.fillRect(-24, -262, 48, 64)
   ctx.fillStyle = '#84869d'
   ctx.fillRect(-4, -258, 8, 63)
-  for (const boss of [...bosses.variants, raid]) {
+  for (const [i, boss] of [...bosses.variants, raid].entries()) {
+    if (!lairs.includes(i)) continue
     dot(boss.x, boss.z, 3.8, '#182130')
     dot(boss.x, boss.z, 2.7, boss === raid ? '#ff785f' : '#ffce67')
   }
-  dot(raid.dungeon.door.x, raid.dungeon.door.z, 2.5, '#be7fff')
+  if (lairs.includes(bosses.variants.length + 1))
+    dot(raid.dungeon.door.x, raid.dungeon.door.z, 2.5, '#be7fff')
   if (p.dungeon) {
     ctx.fillStyle = '#19213f'
     ctx.fillRect(p.x - 50, p.z - 50, 100, 100)
@@ -431,11 +435,9 @@ export function menu(mode, app) {
       add('p', 'Revenez au hall de la maison de guilde.')
       button('Retour au hall', () => app.visitRoom(null)).className = 'primary'
     } else {
-      const manager =
-        guild && (guild.leader === p.id || guild.members.some((m) => m.id === p.id && m.role === 'Officier'))
       const rooms = (home?.rooms || [])
         .map((slot, index) => ({ slot, index }))
-        .filter(({ slot }) => manager || slot.owner === guild.members.find((m) => m.id === p.id)?.key)
+        .filter(({ slot }) => slot.mine)
       if (!rooms.length)
         add(
           'p',
@@ -444,7 +446,7 @@ export function menu(mode, app) {
             : 'Aucune chambre n’est encore disponible. Demandez au chef de guilde.',
         )
       else {
-        add('p', manager ? 'Choisissez une chambre.' : 'Rejoignez votre chambre.')
+        add('p', 'Rejoignez votre chambre.')
         for (const { index } of rooms)
           button('Chambre ' + (index + 1), () => app.visitRoom(index)).className = 'primary'
       }

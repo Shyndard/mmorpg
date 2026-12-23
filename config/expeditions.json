@@ -1,0 +1,109 @@
+{
+  "groves": [
+    {
+      "name": "Bois des lucioles",
+      "x": 113,
+      "z": -180,
+      "radius": 46
+    },
+    {
+      "name": "Forêt du hibou",
+      "x": 173,
+      "z": -293,
+      "radius": 85
+    },
+    {
+      "name": "Taïga des brisants",
+      "x": 329,
+      "z": 35,
+      "radius": 78
+    },
+    {
+      "name": "Sylve des dolmens",
+      "x": -386,
+      "z": 134,
+      "radius": 125
+    },
+    {
+      "name": "Vallée des géants",
+      "x": -648,
+      "z": -497,
+      "radius": 200
+    },
+    {
+      "name": "Pinède ardente",
+      "x": -757,
+      "z": 341,
+      "radius": 143
+    },
+    {
+      "name": "Canopée de jade",
+      "x": -236,
+      "z": 511,
+      "radius": 154
+    },
+    {
+      "name": "Bois des échos",
+      "x": 654,
+      "z": 634,
+      "radius": 160
+    },
+    {
+      "name": "Forêt pétrifiée",
+      "x": 741,
+      "z": -590,
+      "radius": 161
+    },
+    {
+      "name": "Les pins du roi",
+      "x": 97,
+      "z": -522,
+      "radius": 90
+    }
+  ],
+  "wildGroves": 46,
+  "treeSpacing": 5.7,
+  "wells": [
+    {
+      "x": 197,
+      "z": -157
+    },
+    {
+      "x": 394,
+      "z": 121
+    },
+    {
+      "x": -172,
+      "z": 30
+    },
+    {
+      "x": -458,
+      "z": -188
+    },
+    {
+      "x": -528,
+      "z": 330
+    },
+    {
+      "x": 53,
+      "z": 413
+    },
+    {
+      "x": 494,
+      "z": 672
+    },
+    {
+      "x": 537,
+      "z": -532
+    },
+    {
+      "x": -135,
+      "z": -609
+    }
+  ],
+  "duration": 240,
+  "cooldown": 420,
+  "waves": 3,
+  "treasures": ["resin", "binding", "oil", "ironbar", "shard"],
+  "reach": 4
+}

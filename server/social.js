@@ -294,11 +294,11 @@ export function socialState(sim, p, c, changes) {
       level: a.level,
       x:
         a.instance && a.instance !== p.instance
-          ? (a.dungeon ? raid.dungeon.door : rules.house.door).x
+          ? (a.rift?.exit ?? (a.dungeon ? raid.dungeon.door : rules.house.door)).x
           : Math.round(a.x),
       z:
         a.instance && a.instance !== p.instance
-          ? (a.dungeon ? raid.dungeon.door : rules.house.door).z
+          ? (a.rift?.exit ?? (a.dungeon ? raid.dungeon.door : rules.house.door)).z
           : Math.round(a.z),
       hp: Math.ceil(a.hp),
       maxHp: a.maxHp,

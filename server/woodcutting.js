@@ -14,7 +14,15 @@ export function beginCut(sim, p, node) {
   if (((p.vy || p.jump) && !p.swim) || p.action)
     return sim.error(p, 'Posez les pieds au sol et attendez la fin de votre geste.')
   node.cutter = p.id
-  p.cut = { id: ++sim.serial, target: node.id, round: -1, elapsed: 0, results: [], swing: 0 }
+  p.cut = {
+    precision: rules.difficulty[node.item] ?? 1,
+    id: ++sim.serial,
+    target: node.id,
+    round: -1,
+    elapsed: 0,
+    results: [],
+    swing: 0,
+  }
   p.input = null
   face(p, node)
 }
@@ -36,9 +44,9 @@ export function chop(sim, p, msg) {
     return
   const delta = cut.elapsed - cut.center
   const result =
-    Math.abs(delta) <= rules.perfect
+    Math.abs(delta) <= rules.perfect * cut.precision
       ? 'perfect'
-      : Math.abs(delta) <= rules.window
+      : Math.abs(delta) <= rules.window * cut.precision
         ? 'hit'
         : delta < 0
           ? 'early'

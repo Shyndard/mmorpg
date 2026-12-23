@@ -13,6 +13,9 @@ export async function inspectBag(page, shot) {
     const bar = select.parentElement
     const amount = bar.querySelector('input')
     const add = bar.querySelector('button')
+    // Start from an empty editor, even if a companion already gathered logs.
+    const existing = bar.parentElement.querySelector('.gmBag')
+    while (existing.querySelector('button')) existing.querySelector('button').click()
     for (const [index, option] of [...select.options].entries()) {
       select.value = option.value
       amount.value = String(option.value === 'log' ? 9999 : index % 3 ? (index % 55) + 2 : 1)

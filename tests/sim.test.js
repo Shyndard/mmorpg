@@ -154,8 +154,8 @@ test('All active attackers receive XP, nearby spectator does not, level cap reac
   advance(sim, game.respawnDelay + 0.5)
   assert.equal(m.hp, m.maxHp)
   const original = a.p.maxHp
-  for (let i = 0; i < 80 && (a.p.level < maxLevel || b.p.level < maxLevel); i++) {
-    const enemy = sim.spawn(4, 0, 42)
+  for (let i = 0; i < 160 && (a.p.level < maxLevel || b.p.level < maxLevel); i++) {
+    const enemy = sim.spawn(Math.min(4, a.p.level - 1), 0, 42)
     for (const actor of [a, b]) actor.send({ op: 'auto', target: enemy.id })
     for (let n = 0; n < 600 && enemy.hp > 0; n++) sim.tick()
     assert.equal(enemy.hp, 0)

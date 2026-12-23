@@ -159,7 +159,7 @@ function bagEditor(parent, bag) {
   Object.assign(amount, { type: 'number', min: 1, max: 9999, step: 1, value: 1, ariaLabel: 'Quantité' })
   add.append(pick, amount)
   button(add, 'Ajouter', () => {
-    rows.set(pick.value, (rows.get(pick.value) || 0) + (Number(amount.value) || 1))
+    rows.set(pick.value, Math.min(9999, (rows.get(pick.value) || 0) + (Number(amount.value) || 1)))
     markDirty()
     draw()
   }).type = 'button'
@@ -269,7 +269,12 @@ function playerSheetForm(form, hero) {
     element(cell, 'span', label)
     element(cell, 'b', String(value))
   }
-  element(form, 'p', 'Les dégâts, l’armure et les maxima suivent la classe, le niveau et l’équipement.', 'guide')
+  element(
+    form,
+    'p',
+    'Les dégâts, l’armure et les maxima suivent la classe, le niveau et l’équipement.',
+    'guide',
+  )
   return () => ({
     race: Number(race.value),
     job: Number(job.value),
@@ -299,7 +304,8 @@ function playerGearForm(form, hero) {
   }
   const foods = [['', 'Aucun']]
   for (const item of catalog)
-    if (!items[item.id].slot && (items[item.id].heal || items[item.id].energy)) foods.push([item.id, item.name])
+    if (!items[item.id].slot && (items[item.id].heal || items[item.id].energy))
+      foods.push([item.id, item.name])
   const consumable = select(grid, 'Consommable', hero.consumable || '', foods)
   return () => ({
     gear: Object.fromEntries(equipment.slots.map((slot) => [slot, gear[slot].value || null])),
@@ -332,7 +338,9 @@ function playerQuestForm(form, hero) {
     return { progress, claimed, count: quest.count }
   })
   return () =>
-    rows.map((row) => (row.claimed.checked ? -1 : Math.max(0, Math.min(row.count, Number(row.progress.value) || 0))))
+    rows.map((row) =>
+      row.claimed.checked ? -1 : Math.max(0, Math.min(row.count, Number(row.progress.value) || 0)),
+    )
 }
 
 function playerTalentForm(form, hero) {

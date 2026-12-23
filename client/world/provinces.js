@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { Batch, tint } from './geometry.js'
-import { capital, structures, landmarks } from '../../shared/geography.js'
+import { capital, structures, landmarks, wells } from '../../shared/geography.js'
+import economy from '../../config/economy.json' with { type: 'json' }
 import { height, random } from '../../shared/world.js'
 
 const ivory = 0xe6d7bd,
@@ -123,9 +124,11 @@ function gate(b, x, z, a, h) {
   for (let i = -3; i <= 3; i++) b.box(i * 1.6, h + 2, 0, 1, 1, 3.15, sand)
   banner(b, 0, h + 0.37, 1.71, 1.24)
 }
-function home(b, { x, z, h, style }) {
-  const roof = [0x884237, 0x356464, slate, 0x754866][Math.abs(x + z) % 4]
-  b.pose(x, capital.height, z, (-style * Math.PI) / 2)
+function home(b, { x, z, h, style, type }) {
+  const roof = [0x884237, 0x356464, slate, 0x754866][
+    Math.abs(type === 'cottage' ? Math.floor((x + z * 2) / 16) : x + z) % 4
+  ]
+  b.pose(x, height(x, z), z, (-style * Math.PI) / 2)
   b.box(0, h * 0.5, 0, 10, h, 10, ivory)
   for (const y of [0.65, h * 0.5, h]) b.box(0, y, 0, 10.43, 0.44, 10.43, oak)
   for (const s of sides) {
@@ -271,7 +274,11 @@ export function provinces(ctx) {
     }
     ctx.shadow(x, z, piece.w * 2, piece.d * 2)
     b.pose(x, y, z)
-    if (type === 'home') home(b, piece)
+    if (type === 'cottage') {
+      const cottage = new Batch()
+      home(cottage, piece)
+      cottage.mesh(turbines.group, mat)
+    } else if (type === 'home') home(b, piece)
     else if (type === 'stall') {
       b.box(0, 1, 0, 4, 2, 3, oak)
       for (const s of sides) b.box(s * 1.9, 2, 0, 0.21, 4, 0.22, oak)
@@ -287,6 +294,52 @@ export function provinces(ctx) {
   for (const a of [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5])
     gate(b, capital.x + Math.sin(a) * capital.radius, capital.z + Math.cos(a) * capital.radius, a, 9)
   gate(b, capital.x, capital.z - 28, 0, 13)
+  for (const { x, z, trade, outpost } of Object.values(economy.stations)) {
+    if (!outpost) continue
+    const canopy = new Batch().pose(x, height(x, z), z)
+    const fabric = { lumber: 0x286251, fish: slate, farm: red, mine: 0x694683 }[trade]
+    for (const s of sides) {
+      canopy.box(s * 0.96, 1.55, -0.42, 0.16, 3.1, 0.16, oak)
+      canopy.tube(s * 0.96, 1.85, 0.02, 0.15, 0.17, 0.4, glow, 6)
+      canopy.box(s * 0.96, 2.1, -0.2, 0.1, 0.1, 0.64, oak)
+      canopy.gem(s * 0.96, 3.42, -0.42, 0.12, 0.43, gold)
+    }
+    canopy.box(0, 3, -0.42, 3.6, 0.18, 0.18, oak)
+    for (let i = -3; i <= 3; i++) {
+      const color = i % 2 ? ivory : fabric,
+        u = i * 0.5
+      canopy.quad(
+        [u - 0.25, 3.32, -1],
+        [u + 0.25, 3.32, -1],
+        [u + 0.25, 2.8, 1.1],
+        [u - 0.25, 2.8, 1.1],
+        color,
+      )
+      canopy.box(u, 2.66, 1.1, 0.5, 0.3, 0.06, color)
+      canopy.tri([u - 0.25, 2.52, 1.1], [u + 0.25, 2.52, 1.1], [u, 2.32, 1.1], color)
+    }
+    canopy.mesh(turbines.group, mat)
+  }
+  const portals = new Batch()
+  for (const { x, z } of wells) {
+    const y = height(x, z)
+    const rim = new Batch().pose(x, y, z)
+    rim.tube(0, 0.01, 0, 1.52, 1.52, 0.055, ink, 16)
+    for (let i = 0; i < 16; i++) {
+      const a = (i * Math.PI) / 8
+      rim.pose(x + 1.6 * Math.sin(a), y, z + 1.6 * Math.cos(a), a)
+      rim.box(0, 0.25, 0, 0.61, 0.52, 0.52, shadow)
+      rim.box(0, 0.56, 0, 0.64, 0.15, 0.65, i % 2 ? ivory : sand)
+    }
+    rim.mesh(turbines.group, mat)
+    portals.pose(x, y, z)
+    for (let i = 0; i < 12; i++) {
+      const a = i * 2.4
+      portals.gem(Math.sin(a), 0.18 + i * 0.17, Math.cos(a), 0.085, 0.27, i % 2 ? 0x5cedff : 0xc089ff)
+    }
+    ctx.glow(x, y + 0.9, z, 5, 0x9660ff)
+  }
+  const lights = portals.mesh(turbines.group, lit, false)
   avenue(b, ctx)
   b.box(0, 0.055, -36, 6, 0.06, 28, red)
   for (const s of sides) b.box(s * 2.8, 0.095, -36, 0.09, 0.04, 28, gold)
@@ -295,6 +348,7 @@ export function provinces(ctx) {
   return (x, z, t, far, underground) => {
     turbines.group.visible = !underground
     city.visible = Math.hypot(x - capital.x, z - capital.z) < far + 125
+    lights.position.y = 0.12 * Math.sin(t * 2.8)
     turbines.wheel.rotation.z = t * 0.46
   }
 }

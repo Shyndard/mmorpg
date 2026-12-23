@@ -1,3 +1,4 @@
+import expeditions from '../config/expeditions.json' with { type: 'json' }
 import { terrain, mark, waypoint } from './cartography.js'
 import { capital, relays, nearRelay } from '../shared/geography.js'
 import { element, button } from './ui.js'
@@ -11,7 +12,7 @@ import world from '../config/world.json' with { type: 'json' }
 import { dangerTier, dangerGap } from '../shared/rules.js'
 
 const hall = npcs[Number(social.hall.slice(1))]
-export function atlas(parent, me, party, all, target, discovered, travel) {
+export function atlas(parent, me, party, all, target, discovered, knownLairs, travel) {
   const layout = element(parent, 'div', '', 'atlas')
   const canvas = element(layout, 'canvas')
   canvas.ariaLabel = 'Carte du monde · Faites glisser pour explorer et utilisez la molette pour zoomer.'
@@ -74,8 +75,9 @@ export function atlas(parent, me, party, all, target, discovered, travel) {
     return element(line, 'small')
   })
   const lairs = [
-    { ...raid, label: raid.name.split(',')[0], lair: raid.arena, mega: true },
+    { id: bosses.variants.length, ...raid, label: raid.name.split(',')[0], lair: raid.arena, mega: true },
     {
+      id: bosses.variants.length + 1,
       ...raid.dungeon.door,
       label: raid.dungeon.name.split(',')[0],
       lair: raid.dungeon.arena,
@@ -83,11 +85,13 @@ export function atlas(parent, me, party, all, target, discovered, travel) {
       level: raid.dungeon.level,
     },
     ...bosses.variants.map((b, i) => ({
+      id: i,
       ...b,
       label: b.name,
       level: Math.max(monsters[i].level, areaLevel(b)),
     })),
-  ]
+  ].filter((point) => knownLairs.includes(point.id))
+  if (!lairs.length) element(lairsPanel, 'p', 'Explorez les environs des boss pour révéler leurs repaires.')
   for (const point of lairs) {
     const b = button(lairsPanel, '', () => {
       details.textContent = point.lair + ' · ' + point.x + ', ' + point.z
@@ -199,7 +203,7 @@ export function atlas(parent, me, party, all, target, discovered, travel) {
       if (depart.textContent !== caption) depart.textContent = caption
     }
     const here = p.dungeon
-      ? { name: raid.dungeon.arena, level: raid.dungeon.level }
+      ? { name: p.rift ? 'Puits oublié' : raid.dungeon.arena, level: p.rift?.level ?? raid.dungeon.level }
       : Math.hypot(p.x - raid.x, p.z - raid.z) <= raid.radius
         ? { name: raid.arena, level: raid.level }
         : zones[dangerTier(p.x, p.z)]
@@ -328,7 +332,9 @@ export function atlas(parent, me, party, all, target, discovered, travel) {
       dot(raid.dungeon.exit.x, raid.dungeon.exit.z, 5, '#58ffd6')
       text('Sortie', raid.dungeon.exit.x, raid.dungeon.exit.z + 16 / scale, '#58ffd6', 12)
     }
-    if (p.dungeon && span < 250) text('☠ Poulpocalypse', raid.x, raid.z, '#c7a6ff')
+    if (p.dungeon && !p.rift && span < 250) text('☠ Poulpocalypse', raid.x, raid.z, '#c7a6ff')
+    if (!p.dungeon && span >= 175 && span < 650)
+      for (const grove of expeditions.groves) text('♠ ' + grove.name, grove.x, grove.z, '#a8e8cf', 11)
     if (span >= 125 && span < 500)
       for (const loc of places)
         if (loc.kind !== 'city') text(loc.short ?? loc.name, loc.x, loc.z - 11 / scale, '#f8edd5', 12)

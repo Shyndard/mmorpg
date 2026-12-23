@@ -1,3 +1,7 @@
+import { nearWell } from '../shared/geography.js'
+import { huntingJournal } from './rewards.js'
+import expeditions from '../config/expeditions.json' with { type: 'json' }
+import { itemImage } from './item-art.js'
 import { inventory } from './inventory.js'
 import { wardrobe } from './wardrobe.js'
 import { gearInfo, setsPanel, fishJournal } from './catalog.js'
@@ -10,7 +14,7 @@ import { element, button, row, itemRow, symbol } from './ui.js'
 import socialRules from '../config/social.json' with { type: 'json' }
 import { $, toast } from './hud.js'
 import { icon, icons } from './icons.js'
-import { canInteract, npcs, atGuildDoor, houseSpot, atDungeonDoor } from '../shared/world.js'
+import { places, canInteract, npcs, atGuildDoor, houseSpot, atDungeonDoor } from '../shared/world.js'
 import { canLearn, rank, activeQuest, points } from '../shared/rules.js'
 import { items, rarity } from '../shared/items.js'
 import { equipment, canWear } from '../shared/equipment.js'
@@ -299,10 +303,29 @@ export function journal(app, send, me, all, portrait, renderer) {
     const relevant = quests
       .map((q, index) => ({ ...q, index, counted: profile.quests[index] }))
       .filter((q) => !npc || q.npc === npc)
-    const active = relevant.filter((q) => activeQuest(profile.quests, q.index))
+    const filter =
+      !npc && view === 'active' && me().level >= 2
+        ? choose('mission', {
+            all: 'Toutes',
+            kill: 'Chasse',
+            craft: 'Artisanat',
+            explore: 'Exploration',
+            repeat: 'Répétables',
+          })
+        : 'all'
+    const active = relevant.filter(
+      (q) =>
+        activeQuest(profile.quests, q.index, me().level) &&
+        (filter === 'all' || filter === q.event || (filter === 'repeat' && q.repeat)),
+    )
+    active.sort((a, b) => (b.level || 1) - (a.level || 1))
     const done = relevant.filter((q) => q.counted === -1)
     if (view === 'history') {
-      if (!done.length) element(content, 'p', 'Aucune quête terminée.')
+      for (const q of relevant)
+        if (profile.repeats[q.index])
+          row(content, 'book', q.name, npcName(q.npc) + ' · ' + profile.repeats[q.index] + ' fois terminée')
+      if (!done.length && !Object.keys(profile.repeats).length)
+        element(content, 'p', 'Aucune quête terminée.')
       for (const q of done) row(content, 'crown', q.name, npcName(q.npc))
       return
     }
@@ -323,7 +346,12 @@ export function journal(app, send, me, all, portrait, renderer) {
       element(content, 'h3', ready ? 'Récompenses à récupérer' : 'En cours')
       for (const q of group) {
         const point = npcs[Number(q.npc.slice(1))]
-        const box = row(content, ready ? 'crown' : 'book', q.name, q.goal)
+        const box = row(
+          content,
+          ready ? 'crown' : 'book',
+          q.name + (q.repeat ? ' · ↻ Niv. ' + q.level : ''),
+          q.goal + (q.repeat ? ' · Répétable · ' + (profile.repeats[q.index] || 0) + ' fois terminée' : ''),
+        )
         box.classList.add('quest')
         box.classList.toggle('complete', ready)
         const copy = box.querySelector('.copy')
@@ -334,6 +362,13 @@ export function journal(app, send, me, all, portrait, renderer) {
             point.name + ' · ' + direction(me(), point) + (ready ? ' · ' + shops[q.npc].location : ''),
             'guide',
           )
+        if (!npc && q.level) {
+          const goal = !ready && q.event === 'explore' ? places[q.key] : point
+          button(copy, 'Repérer · ' + goal.name, () => {
+            mark(goal)
+            show('c', null, goal)
+          })
+        }
         const line = element(copy, 'div', '', 'objective')
         const bar = element(line, 'progress')
         bar.max = q.count
@@ -346,14 +381,22 @@ export function journal(app, send, me, all, portrait, renderer) {
       }
     }
     if (npc)
-      for (const q of relevant.filter((q) => q.counted === 0 && !activeQuest(profile.quests, q.index)))
-        row(content, 'book', q.name, 'Après « ' + quests[q.requires].name + ' »').classList.add('later')
+      for (const q of relevant.filter(
+        (q) => q.counted === 0 && !activeQuest(profile.quests, q.index, me().level),
+      ))
+        row(
+          content,
+          'book',
+          q.name,
+          q.level ? 'Disponible au niveau ' + q.level : 'Après « ' + quests[q.requires].name + ' »',
+        ).classList.add('later')
     if (npc && done.length) {
       const history = element(content, 'details')
       element(history, 'summary', 'Terminées · ' + done.length + ' / ' + relevant.length)
       for (const q of done) element(history, 'p', '✓ ' + q.name)
     }
     if (npc) return
+    if (!active.length) element(content, 'p', 'Aucune mission en cours dans cette catégorie.')
     if (!done.length)
       element(
         content,
@@ -363,39 +406,48 @@ export function journal(app, send, me, all, portrait, renderer) {
       )
   }
   function bossList() {
-    element(content, 'h3', 'Méga-boss · Groupe conseillé')
-    row(
-      content,
-      'sun',
-      raid.name,
-      'Niveau ' +
-        raid.level +
-        ' · ' +
-        raid.arena +
-        ' · ' +
-        direction(me(), raid) +
-        ' · Quatre phases · Évitez les faisceaux et les cercles.',
-    )
-    row(
-      content,
-      'fish',
-      raid.dungeon.name,
-      'Niveau ' +
-        raid.dungeon.level +
-        ' conseillé · Derrière la cascade au nord du lac · ' +
-        direction(me(), raid.dungeon.door) +
-        ' · Entrez avec E en groupe ou seul. Tuez les rejetons pour briser la carapace.',
-    )
+    const known = profile.lairs
+    if (!known.length) return element(content, 'p', 'Approchez un repaire pour le découvrir.')
+    if (known.includes(bosses.variants.length) || known.includes(bosses.variants.length + 1))
+      element(content, 'h3', 'Méga-boss · Groupe conseillé')
+    if (known.includes(bosses.variants.length))
+      row(
+        content,
+        'sun',
+        raid.name,
+        'Niveau ' +
+          raid.level +
+          ' · ' +
+          raid.arena +
+          ' · ' +
+          direction(me(), raid) +
+          ' · Quatre phases · Évitez les faisceaux et les cercles.',
+      )
+    if (known.includes(bosses.variants.length + 1))
+      row(
+        content,
+        'fish',
+        raid.dungeon.name,
+        'Niveau ' +
+          raid.dungeon.level +
+          ' conseillé · Derrière la cascade au nord du lac · ' +
+          direction(me(), raid.dungeon.door) +
+          ' · Entrez avec E en groupe ou seul. Tuez les rejetons pour briser la carapace.',
+      )
     element(content, 'h3', 'Mini-boss · Sortez du cercle rouge avant l’impact')
-    for (const boss of bosses.variants)
-      row(content, 'crown', boss.name, direction(me(), boss) + ' depuis votre position')
+    for (const [i, boss] of bosses.variants.entries())
+      if (known.includes(i))
+        row(content, 'crown', boss.name, direction(me(), boss) + ' depuis votre position')
   }
   function tradePage(station) {
     const key = station
       ? stations[station].trade
       : choose('job', Object.fromEntries(Object.entries(professions.trades).map(([id, t]) => [id, t.name])))
     const trade = professions.trades[key]
-    const furniture = stations[trade.station] || Object.values(stations).find((s) => s.trade === key)
+    const distance = (s) => Math.hypot(me().x - s.x, me().z - s.z)
+    const furniture = Object.values(stations)
+      .filter((s) => s.trade === key)
+      .sort((a, b) => distance(a) - distance(b))[0]
     const views = { recipes: 'Recettes', talents: 'Talents' }
     if (key === 'mine')
       Object.assign(views, { forge: 'Équipement', ...(station ? { salvage: 'Recycler' } : {}) })
@@ -484,7 +536,15 @@ export function journal(app, send, me, all, portrait, renderer) {
     const list = Object.entries(forge ? equipment.recipes : recipes).filter(
       ([id, s]) => s.trade === key && (!forge || showAll || canWear(me().job, id)),
     )
-    for (const [item, recipe] of list.sort((a, b) => a[1].rank - b[1].rank)) {
+    const readyOnly = choose('availability', { all: 'Toutes les recettes', ready: 'Réalisables' }) === 'ready'
+    const ready = ([id, recipe]) =>
+      (forge ? r >= recipe.rank : unlockedRecipe(profile, id)) &&
+      Object.entries(recipe.cost).every(([k, n]) => (profile.bag[k] || 0) >= n)
+    const visible = readyOnly ? list.filter(ready) : list
+    if (!visible.length) element(content, 'p', 'Aucune recette réalisable avec vos ingrédients et talents.')
+    for (const [item, recipe] of visible.sort(
+      (a, b) => Number(ready(b)) - Number(ready(a)) || a[1].rank - b[1].rank,
+    )) {
       const s = items[item],
         cost = Object.entries(recipe.cost)
       const locked = forge ? r < recipe.rank : !unlockedRecipe(profile, item)
@@ -493,13 +553,18 @@ export function journal(app, send, me, all, portrait, renderer) {
         ...cost.map(([id, n]) => Math.floor((profile.bag[id] || 0) / n)),
       )
       const double = item === 'bait' && knownTrade(profile, 'fish').includes(4)
-      const box = itemRow(
-        content,
-        item,
-        s.name + (double ? ' × 2' : '') + ' · Rang ' + recipe.rank,
-        cost.map(([id, n]) => items[id].name + ' ' + (profile.bag[id] || 0) + '/' + n).join(' · '),
-      )
+      const box = itemRow(content, item, s.name + (double ? ' × 2' : '') + ' · Rang ' + recipe.rank)
       const copy = box.querySelector('.copy')
+      box.classList.add('recipe')
+      if (!locked && max) box.classList.add('ready')
+      const ingredients = element(copy, 'div', '', 'ingredients')
+      for (const [id, n] of cost) {
+        const have = profile.bag[id] || 0
+        const chip = element(ingredients, 'span', '', have < n ? 'missing' : '')
+        chip.title = items[id].name
+        itemImage(chip, id).alt = items[id].name
+        element(chip, 'b', have + '/' + n)
+      }
       if (forge) gearInfo(box, item, profile.gear)
       const sources = cost
         .filter(([id, n]) => (profile.bag[id] || 0) < n)
@@ -713,7 +778,7 @@ export function journal(app, send, me, all, portrait, renderer) {
     $('bookSection').textContent = station
       ? trades[station.trade].name + ' · Atelier'
       : merchant
-        ? shopInfo.name + (shopInfo.branch ? ' · Soléclat' : ' · Fort-Givre')
+        ? shopInfo.name + ' · ' + (shopInfo.town ?? (shopInfo.branch ? 'Soléclat' : 'Fort-Givre'))
         : chest
           ? 'Maison de guilde'
           : classes[me().job].name + ' · Niveau ' + level
@@ -783,7 +848,10 @@ export function journal(app, send, me, all, portrait, renderer) {
       treasury: guild,
       chest: chestView,
       roomChest: chestView,
-      l: () => fishJournal(content, profile, choose, action),
+      l: () =>
+        choose('collection', { fish: 'Poissons', hunt: 'Tableau de chasse' }) === 'hunt'
+          ? huntingJournal(content, profile)
+          : fishJournal(content, profile, choose, action),
       c: () => {
         drawMap = atlas(
           content,
@@ -792,6 +860,7 @@ export function journal(app, send, me, all, portrait, renderer) {
           all,
           mapTarget,
           () => profile.relays,
+          profile.lairs,
           (index) => {
             action('travel', { index })
             app.open('')
@@ -892,12 +961,22 @@ export function journal(app, send, me, all, portrait, renderer) {
         }
       } else if (msg.profile || changed || (msg.lots && page === 'market')) render()
     }
+    if (nearWell(p) >= 0) {
+      near = { kind: 'dungeon' }
+      $('near').hidden = !!app.menu || !p.hp
+      $('near').disabled = false
+      $('near').textContent =
+        'E · Puits oublié · ' + expeditions.waves + ' vagues · ' + expeditions.duration + ' s'
+      return
+    }
     if (p.dungeon || atDungeonDoor(p)) {
       near = atDungeonDoor(p) ? { kind: 'dungeon' } : null
       $('near').hidden = !near || !!app.menu || !p.hp
       $('near').disabled = false
       $('near').textContent = p.dungeon
-        ? 'E · Sortir de la grotte'
+        ? p.rift
+          ? 'E · Sortir du puits'
+          : 'E · Sortir de la grotte'
         : 'E · Grotte des marées · Niv. ' + raid.dungeon.level
       return
     }
@@ -912,12 +991,7 @@ export function journal(app, send, me, all, portrait, renderer) {
       let spot = houseSpot(p)
       if (spot === 'roomChest') {
         const slot = social?.guild?.homes[p.homeIndex]?.rooms[p.room]
-        const manager =
-          social?.guild &&
-          (social.guild.leader === p.id ||
-            social.guild.members.some((m) => m.id === p.id && m.role === 'Officier'))
-        if (!slot?.chest || !(slot.owner === social.guild.members.find((m) => m.id === p.id)?.key || manager))
-          spot = null
+        if (!slot?.mine) spot = null
       }
       near = spot ? { kind: spot } : null
       $('near').hidden = !near || !!app.menu || !p.hp
@@ -1009,7 +1083,11 @@ export function journal(app, send, me, all, portrait, renderer) {
       if (npc === socialRules.hall) return show(social.guild ? 'contracts' : 'u')
       if (npc === 'n5') return show(readyFor(npc) ? 'quests' : 'familiar', npc)
       show(
-        readyFor(npc) || npc === 'n3' ? 'quests' : (shops[npc]?.branch ?? npc) === 'n2' ? 'market' : 'buy',
+        readyFor(npc) || shops[npc]?.town || npc === 'n3'
+          ? 'quests'
+          : (shops[npc]?.branch ?? npc) === 'n2'
+            ? 'market'
+            : 'buy',
         npc,
       )
     },

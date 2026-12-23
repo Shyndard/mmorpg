@@ -91,6 +91,14 @@ export function hit(sim, source, target, base, skill = -1) {
   const attacker = ownerOf(sim, source)
   const victim = ownerOf(sim, target)
   const attackingPlayer = !!attacker && target.kind === 'mob'
+  if (source.kind === 'mob' && victim && !source.mega && !source.summon) {
+    const gap = Math.min(game.maxGap, Math.max(0, source.level - victim.level))
+    base *= game.mobDamage * game.gapDamage ** gap
+  }
+  if (attackingPlayer && !target.mega && !target.summon) {
+    const gap = Math.min(game.maxGap, Math.max(0, target.level - attacker.level))
+    base /= game.gapArmor ** gap
+  }
   const crit =
     source.kind !== 'guard' && !source.mega && Math.random() < (attacker?.crit ?? game.criticalChance)
   if (victim) base *= 1 - (victim.armor || 0) * (target.kind === 'pet' ? 0.4 : 1)
@@ -115,7 +123,7 @@ export function hit(sim, source, target, base, skill = -1) {
     }
     base += source.damage - classes[source.job].damage
   }
-  let amount = Math.round(base * scaling * (crit ? game.criticalMultiplier : 1))
+  let amount = Math.max(1, Math.round(base * scaling * (crit ? game.criticalMultiplier : 1)))
   if (victim) {
     if (target === victim && victim.cut) endCut(sim, victim, 'Une attaque interrompt la récolte !')
     victim.recovery = game.recoveryDelay

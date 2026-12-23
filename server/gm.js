@@ -243,7 +243,7 @@ function homeOk(team, home) {
   const stashes = whole(home.stashes, 1, social.upgrades.stash.max)
   if (stashes === null) return null
   const stash = bagOk(home.stash || {})
-  if (!stash) return null
+  if (!stash || Object.keys(stash).length > stashes * social.house.slots) return null
   if (!Array.isArray(home.rooms) || home.rooms.length > social.upgrades.room.max) return null
   const rooms = []
   for (const room of home.rooms) {
@@ -251,7 +251,7 @@ function homeOk(team, home) {
     const owner = room.owner == null || room.owner === '' ? null : room.owner
     if (owner !== null && (typeof owner !== 'string' || !team.members.has(owner))) return null
     const bag = room.chest ? bagOk(room.bag || {}) : {}
-    if (room.chest && !bag) return null
+    if (room.chest && (!bag || Object.keys(bag).length > social.house.roomSlots)) return null
     rooms.push({ owner, chest: !!room.chest, bag: bag || {} })
   }
   return { rooms, stashes, stash }
@@ -373,7 +373,8 @@ function wearJob(hero, job) {
 function evictHouse(sim, team) {
   const prefix = team.id + '/'
   for (const other of sim.players.values()) {
-    if (other.guild === team && other.instance && String(other.instance).startsWith(prefix)) exitHouse(sim, other)
+    if (other.guild === team && other.instance && String(other.instance).startsWith(prefix))
+      exitHouse(sim, other)
   }
 }
 
@@ -649,9 +650,7 @@ export function gmAction(sim, p, msg) {
     notify(
       sim,
       p,
-      p.noclip
-        ? 'No clip activé. Espace pour monter, Ctrl pour descendre.'
-        : 'No clip désactivé.',
+      p.noclip ? 'No clip activé. Espace pour monter, Ctrl pour descendre.' : 'No clip désactivé.',
       'Maître du jeu',
     )
     publish(sim, p)
@@ -729,7 +728,8 @@ export function gmAction(sim, p, msg) {
       const name = typeof msg.name === 'string' ? msg.name.normalize('NFC').trim() : ''
       if (!guildName.test(name)) return sim.error(p, 'Nom de guilde invalide.')
       for (const other of sim.guilds.values())
-        if (other !== team && fold(other.name) === fold(name)) return sim.error(p, 'Ce nom de guilde existe déjà.')
+        if (other !== team && fold(other.name) === fold(name))
+          return sim.error(p, 'Ce nom de guilde existe déjà.')
       team.name = name
     }
     if (msg.gold !== undefined) {
@@ -766,7 +766,8 @@ export function gmAction(sim, p, msg) {
         if (!home) return sim.error(p, 'Maison de guilde invalide.')
         const previous = team.homes[0]
         team.homes = [home]
-        if (previous && previous.rooms.length > home.rooms.length) evictHouse(sim, team)
+        if (previous && previous.rooms.some((r, i) => !home.rooms[i] || r.owner !== home.rooms[i].owner))
+          evictHouse(sim, team)
       }
     }
     persistGuilds(sim)

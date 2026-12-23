@@ -48,7 +48,7 @@ export function creature(id, type, x, z, boss = false) {
   const tier = dangerTier(origin.x, origin.z)
   const zone = zones[tier]
   const level = Math.max(monsters[type].level, zone.level)
-  const hp = Math.round(monsters[type].hp * zone.hp * (boss ? bosses.hpMultiplier : 1))
+  const hp = Math.round(monsters[type].hp * zone.hp * game.mobHealth * (boss ? bosses.hpMultiplier : 1))
   const damage = monsters[type].damage * zone.damage
   const name = boss ? bosses.variants[type].name : monsters[type].name
   return {
@@ -62,6 +62,7 @@ export function creature(id, type, x, z, boss = false) {
     origin,
     boss,
     aquatic,
+    shiny: !boss && Math.random() < game.shinyChance,
     wave: 0,
     spent: false,
     finalWave: false,
@@ -118,7 +119,10 @@ export function stepPlayer(sim, p) {
   if (p.noclip) {
     p.swim = false
     p.speed = game.noclipSpeed
-    p.resource = Math.min(p.maxResource, p.resource + dt * cls.regen)
+    p.resource = Math.min(
+      p.maxResource,
+      p.resource + dt * cls.regen * (p.recovery ? game.combatRegen : game.restRegen),
+    )
     if (!p.recovery) p.hp = Math.min(p.maxHp, p.hp + dt * game.recoveryRate * p.maxHp)
     if (p.input && sim.time - p.input.time > server.inputTimeout) p.input = null
     const input = p.input
@@ -142,15 +146,17 @@ export function stepPlayer(sim, p) {
     return
   }
   p.speed = (p.swim ? game.swim : p.sprint ? p.sprintSpeed : game.speed) * (p.slowTime ? 1 - p.slow : 1)
-  p.resource = Math.min(p.maxResource, p.resource + dt * cls.regen)
+  p.resource = Math.min(
+    p.maxResource,
+    p.resource + dt * cls.regen * (p.recovery ? game.combatRegen : game.restRegen),
+  )
   if (!p.recovery) p.hp = Math.min(p.maxHp, p.hp + dt * game.recoveryRate * p.maxHp)
 
   if (p.input && sim.time - p.input.time > server.inputTimeout) p.input = null
   const input = p.input
   const moving = input && (input.x || input.z)
   const ground = height(p.x, p.z)
-  if (p.jump && p.vy === 0 && p.y <= (p.swim ? 0.13 : ground + 0.01))
-    p.vy = p.swim ? game.swimJump : game.jump
+  if (p.jump && !p.swim && p.vy === 0 && p.y <= ground + 0.01) p.vy = game.jump
   p.jump = false
   if (p.charge) chargeStep(sim, p)
   else if (input) {
@@ -159,6 +165,10 @@ export function stepPlayer(sim, p) {
     if (moving) move(p, input.x * p.speed * dt, input.z * p.speed * dt)
   }
   p.swim = swimming(p.x, p.z)
+  if (p.swim) {
+    p.vy = 0
+    p.y = 0.12
+  }
   const floor = p.swim ? 0.12 : height(p.x, p.z)
   if (!p.vy && p.y <= ground + 0.01 && ground - floor < 0.6) p.y = floor
   p.vy -= dt * (p.swim ? game.gravity * 0.28 : game.gravity)
@@ -210,7 +220,7 @@ function walk(m, dest, speed, anim) {
 
 export function stepMob(sim, m) {
   if (m.mega) return stepRaid(sim, m)
-  if (m.summon && !living(m)) {
+  if ((m.summon || m.rift) && !living(m)) {
     sim.mobs.delete(m.id)
     return
   }

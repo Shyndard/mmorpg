@@ -141,6 +141,7 @@ export function buildWorld(scene) {
         { far, lights: lightCount } = profile,
         underground = typeof instance === 'string' && instance.startsWith('abyss/'),
         key = profileKey(profile) + (underground ? '/cave' : '')
+      ctx.clearCanopy(x, z, camera)
       updateArena(underground, t)
       updateProvinces(x, z, t, far, underground)
       const inside = houseAt(x, z)

@@ -4,7 +4,8 @@ import raid from '../config/raid.json' with { type: 'json' }
 import social from '../config/social.json' with { type: 'json' }
 import { items } from '../shared/items.js'
 import { canWear, emptyGear } from '../shared/equipment.js'
-import { relays } from '../shared/geography.js'
+import monsters from '../config/monsters.json' with { type: 'json' }
+import { relays, lairPoints } from '../shared/geography.js'
 import { blocked, height, limit } from '../shared/world.js'
 import { maxLevel } from '../shared/rules.js'
 import { classes, races, experience, applyStats, setLevel, resetPlayer } from './data.js'
@@ -60,6 +61,15 @@ function restoreGear(saved, job, bag) {
 function restoreProfile(saved, job) {
   const profile = newProfile()
   if (!saved || typeof saved !== 'object') return profile
+  if (Array.isArray(saved.lairs))
+    profile.lairs = lairPoints.flatMap((_, i) => (saved.lairs.includes(i) ? [i] : []))
+  for (const [i] of monsters.entries()) {
+    const entry = saved.hunt?.[i]
+    if (count(entry?.count))
+      profile.hunt[i] = { count: entry.count, best: Math.min(maxLevel, count(entry.best)) }
+  }
+  for (const [i] of profile.quests.entries())
+    if (count(saved.repeats?.[i])) profile.repeats[i] = saved.repeats[i]
   if (Array.isArray(saved.relays))
     profile.relays = relays.flatMap((_, i) => (!i || saved.relays.includes(i) ? [i] : []))
   profile.gold = Number.isSafeInteger(saved.gold) && saved.gold >= 0 ? saved.gold : profile.gold
@@ -270,8 +280,8 @@ export function snapshot(p) {
     xp: p.xp,
     hp: p.hp,
     resource: p.resource,
-    x: p.dungeon ? raid.dungeon.landing.x : p.x,
-    z: p.dungeon ? raid.dungeon.landing.z : p.z,
+    x: p.dungeon ? (p.rift?.exit ?? raid.dungeon.landing).x : p.x,
+    z: p.dungeon ? (p.rift?.exit ?? raid.dungeon.landing).z : p.z,
     yaw: p.yaw,
     insideHouse: !!p.instance && !p.dungeon,
     profile: structuredClone(p.profile),

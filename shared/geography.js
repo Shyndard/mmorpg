@@ -1,7 +1,14 @@
+import expeditions from '../config/expeditions.json' with { type: 'json' }
+import raid from '../config/raid.json' with { type: 'json' }
+import bosses from '../config/bosses.json' with { type: 'json' }
 import world from '../config/world.json' with { type: 'json' }
 import zones from '../config/zones.json' with { type: 'json' }
 
 export const { capital, roads, relays } = world
+export const lairPoints = [...bosses.variants, raid, raid.dungeon.door]
+export const { wells } = expeditions
+export const nearWell = (p) =>
+  p.instance ? -1 : wells.findIndex((w) => Math.hypot(w.x - p.x, w.z - p.z) < expeditions.reach)
 export const landmarks = world.places.filter((p) => p.kind && !['castle', 'city'].includes(p.kind))
 export const capitalDistance = (x, z) => Math.max(Math.abs(x - capital.x), Math.abs(z - capital.z))
 export const nearRelay = (p) =>
@@ -110,6 +117,24 @@ for (const sign of [-1, 1]) {
 build('keep', 0, -61, 11, 8, 35)
 build('throne', 0, -51, 2, 1.4, 5)
 for (const place of landmarks) {
+  if (place.kind === 'hamlet') {
+    for (const dx of [-16, 0, 16])
+      for (const dz of [-16, 0, 16]) {
+        const x = place.x + dx,
+          z = place.z + dz
+        if (roadDistance(x, z) < 12 || (!dx && !dz)) continue
+        structures.push({
+          type: 'cottage',
+          x,
+          z,
+          w: 5.5,
+          d: 5.5,
+          h: 6 + (Math.abs(x + z) % 4),
+          style: dx === 0 ? (dz < 0 ? 0 : 2) : Math.sign(dx),
+        })
+      }
+    continue
+  }
   structures.push({ type: place.kind, x: place.x, z: place.z - 10, w: 4, d: 3.5, h: 12 })
 }
 for (const { x, z } of relays) structures.push({ type: 'relay', x, z, w: 0.75, d: 0.75, h: 3.4 })

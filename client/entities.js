@@ -12,6 +12,9 @@ import game from '../config/game.json' with { type: 'json' }
 const V = T.Vector3
 const ring = new T.RingGeometry(0.9, 1, 48).rotateX(-Math.PI / 2)
 const wake = new T.MeshBasicMaterial({ transparent: true, opacity: 0.54, depthWrite: false, color: 0xbbf6ff })
+const starShape = new T.OctahedronGeometry(0.095)
+const gleam = new T.MeshBasicMaterial({ color: 0xffe491 })
+const glint = new T.MeshBasicMaterial({ color: 0x81ffed })
 const sphere = new T.IcosahedronGeometry(0.2, 1)
 const slash = new T.TorusGeometry(0.92, 0.065, 5, 28, 2.4)
 const shadow = new T.CircleGeometry(0.49, 18).rotateX(-Math.PI / 2)
@@ -56,7 +59,9 @@ function caption(data, party) {
   if (data.kind === 'guard') return '⚔ ' + data.name
   if (data.kind === 'npc') return data.name + ' · ' + (economy.shops[data.id]?.name || '')
   if (data.kind === 'mob')
-    return (data.mega ? '☠ ' : data.boss ? '♛ ' : '') + data.name + ' · Niv. ' + data.level
+    return (
+      (data.mega ? '☠ ' : data.boss ? '♛ ' : data.shiny ? '✦ ' : '') + data.name + ' · Niv. ' + data.level
+    )
   if (data.kind === 'node') return resourceLabel(data)
   if (data.kind === 'station') return data.name
   if (data.kind === 'pet') return data.name
@@ -84,6 +89,10 @@ export function roster(scene, camera, controls, replaceFir) {
     msg.remove.forEach(remove)
     for (const data of msg.entities) {
       let e = all.get(data.id)
+      if (e && e.shiny !== data.shiny) {
+        remove(data.id)
+        e = null
+      }
       if (e) {
         if (e.kind === 'node' && e.hp && !data.hp) e.fall = 0
         if (data.kind === 'node' && e.cutter !== data.cutter)
@@ -118,13 +127,27 @@ export function roster(scene, camera, controls, replaceFir) {
       const obj = data.kind === 'node' ? resource(data.item, data.fir) : model(data),
         shade = new T.Mesh(shadow, dark)
       if (data.boss) markBoss(obj)
+      if (data.shiny) {
+        const halo = new T.Group()
+        for (let i = 0; i < 6; i++) {
+          const star = new T.Mesh(starShape, i % 2 ? gleam : glint)
+          star.position.set(
+            Math.sin((i * Math.PI) / 3) * 0.95,
+            0.5 + i * 0.18,
+            Math.cos((i * Math.PI) / 3) * 0.95,
+          )
+          halo.add(star)
+        }
+        obj.userData.halo = halo
+        obj.add(halo)
+      }
       obj.position.set(data.x, data.y, data.z)
       obj.rotation.y = data.yaw
       const tag = label(
         caption(data, party),
         data.kind === 'node'
           ? '#86ffdb'
-          : data.mega || data.boss
+          : data.mega || data.boss || data.shiny
             ? '#ffd55b'
             : data.kind === 'mob'
               ? '#ffbf95'
@@ -160,6 +183,12 @@ export function roster(scene, camera, controls, replaceFir) {
       const a = e.yaw - obj.rotation.y
       obj.rotation.y += Math.atan2(Math.sin(a), Math.cos(a)) * (1 - Math.exp(-dt * 21))
       obj.visible = e === p ? show : d < 68
+      if (e.shiny) {
+        const halo = obj.userData.halo
+        halo.rotation.y = t * 1.65
+        halo.position.y = 0.2 * Math.sin(t * 3)
+        halo.children.forEach((star, i) => star.scale.set(0.72, 1.3 + 0.75 * Math.sin(t * 5 + i), 0.72))
+      }
       e.shade.visible = obj.visible
       if (obj.visible) {
         e.shade.position.set(loc.x, height(loc.x, loc.z) + 0.053, loc.z)

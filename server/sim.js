@@ -1,3 +1,4 @@
+import { entityStream } from '../shared/stream.js'
 import { leaveTeams, socialAction, teamChat } from './social.js'
 import economy from '../config/economy.json' with { type: 'json' }
 import raid from '../config/raid.json' with { type: 'json' }
@@ -11,9 +12,9 @@ import { exitHouse as housingExit, housingAction } from './housing.js'
 import { spawnPet, stepPet, movePetToInstance } from './familiars.js'
 import { height, npcs, sites, trees, canInteract, cityTree } from '../shared/world.js'
 import { game, server, races, classes, dt, distance, living, resetPlayer } from './data.js'
-import { nearRelay, relays } from '../shared/geography.js'
+import { nearRelay, relays, lairPoints } from '../shared/geography.js'
 import { places } from '../shared/world.js'
-import { notify } from './progression.js'
+import { notify, progress } from './progression.js'
 import { population } from './population.js'
 import { player, creature, stepPlayer, stepMob, landNoclip } from './actors.js'
 import { createGuards, stepGuards } from './guards.js'
@@ -60,6 +61,8 @@ export class Simulation {
     this.savedAt = Date.now()
     if (this.saveDir) mkdirSync(this.saveDir, { recursive: true })
     this.clients = new Map()
+    this.rifts = new Map()
+    this.wellTimers = new Map()
     this.players = new Map()
     this.mobs = new Map()
     this.pets = new Map()
@@ -113,7 +116,7 @@ export class Simulation {
         ...n,
         id,
         kind: 'npc',
-        level: i >= 7 ? 10 : 1,
+        level: n.level ?? (i >= 7 ? 10 : 1),
         y: height(n.x, n.z),
         maxHp: 100,
         hp: 100,
@@ -274,6 +277,12 @@ export class Simulation {
     this.players.set(c.id, p)
     spawnPet(this, p)
     attachGuild(this, p)
+    if (msg.delta === true) {
+      c.delta = true
+      const encode = entityStream(true),
+        send = c.send
+      c.send = (message) => send(encode(message))
+    }
     c.send({ op: 'welcome', id: c.id })
   }
 
@@ -357,6 +366,22 @@ export class Simulation {
     maintainDungeons(this)
     for (const p of this.players.values()) {
       stepPlayer(this, p)
+      if (living(p) && !p.instance && !p.noclip) {
+        for (const [i, lair] of lairPoints.entries()) {
+          if (!p.profile.lairs.includes(i) && Math.hypot(lair.x - p.x, lair.z - p.z) < game.discoveryRange) {
+            p.profile.lairs.push(i)
+            p.profileDirty = true
+            notify(
+              this,
+              p,
+              'Repaire découvert · ' + (lair.lair || lair.arena || 'Grotte des marées'),
+              'Exploration',
+            )
+          }
+        }
+        for (const [i, point] of places.entries())
+          if (Math.hypot(point.x - p.x, point.z - p.z) < 14) progress(this, p, 'explore', i)
+      }
       const stop = nearRelay(p)
       if (stop >= 0 && living(p) && !p.noclip && !p.profile.relays.includes(stop)) {
         p.profile.relays.push(stop)
@@ -379,6 +404,7 @@ export class Simulation {
         !m.returning &&
         !m.summon &&
         !m.intruder &&
+        !m.instance &&
         !nearby.some(
           (e) => Math.abs(e.x - m.x) < game.mobDistance + 10 && Math.abs(e.z - m.z) < game.mobDistance + 10,
         )

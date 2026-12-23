@@ -1,4 +1,5 @@
 {
+  "goldRate":0.35,
   "healingPerPoint": 0.04,
   "tiers": [
     "Commun",

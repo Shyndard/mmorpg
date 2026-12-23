@@ -113,14 +113,19 @@ export function action(sim, p, msg) {
     if (typeof msg.on !== 'boolean') return
     profile.fishing.useBait = msg.on
   } else if (action === 'scale') {
-    if (!spec || !item.startsWith('catch_') || !bag[item] || !canInteract(p, sim.stations.get('dock')))
+    if (
+      !spec ||
+      !item.startsWith('catch_') ||
+      !bag[item] ||
+      ![...sim.stations.values()].some((s) => s.trade === 'fish' && canInteract(p, s))
+    )
       return error('Apportez un spécimen au ponton.')
     addItem(profile, item, -1)
     addItem(profile, 'scale', rarity(item))
     notify(sim, p, 'Écailles irisées × ' + rarity(item), 'Métier')
   } else if (action === 'salvage') {
-    const forge = sim.stations.get('forge')
-    if (!spec?.slot || !bag[item] || !canInteract(p, forge)) return error('Apportez la pièce à l’enclume.')
+    const forge = [...sim.stations.values()].find((s) => s.trade === 'mine' && canInteract(p, s))
+    if (!spec?.slot || !bag[item] || !forge) return error('Apportez la pièce à l’enclume.')
     const amount = rewards.salvage[rarity(item)]
     addItem(profile, item, -1)
     addItem(profile, 'scrap', amount)
@@ -160,9 +165,15 @@ export function action(sim, p, msg) {
       )
     if (action === 'claim') {
       const q = Number.isInteger(index) && quests[index]
-      if (!q || q.npc !== target || !activeQuest(profile.quests, index) || profile.quests[index] !== q.count)
+      if (
+        !q ||
+        q.npc !== target ||
+        !activeQuest(profile.quests, index, p.level) ||
+        profile.quests[index] !== q.count
+      )
         return error('Quête indisponible.')
-      profile.quests[index] = -1
+      profile.quests[index] = q.repeat ? 0 : -1
+      if (q.repeat) profile.repeats[index] = (profile.repeats[index] || 0) + 1
       profile.gold += q.gold
       notify(sim, p, q.name + ' · +' + q.gold + ' or', 'Quête')
       grantXp(sim, p, q.xp)

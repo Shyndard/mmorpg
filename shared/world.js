@@ -1,3 +1,4 @@
+import expeditions from '../config/expeditions.json' with { type: 'json' }
 import social from '../config/social.json' with { type: 'json' }
 import zones from '../config/zones.json' with { type: 'json' }
 import { dangerTier, capital, capitalDistance, landmarks, structures, roadDistance } from './geography.js'
@@ -33,10 +34,14 @@ export function zone(x, z) {
   if (x > 65 && x < 171 && abs(z) < 94) return places[2].name
   if (x < -93 && x > -157 && abs(z) < 37) return places[3].name
   if (abs(x) < 36 && z < -90 && z > -155) return places[1].name
-  return landmarks.find((p) => Math.hypot(p.x - x, p.z - z) < 30)?.name ?? zones[dangerTier(x, z)].name
+  return (
+    landmarks.find((p) => Math.hypot(p.x - x, p.z - z) < 30)?.name ??
+    expeditions.groves.find((g) => Math.hypot(x - g.x, z - g.z) < g.radius)?.name ??
+    zones[dangerTier(x, z)].name
+  )
 }
 export function areaLevel(p) {
-  if (p.dungeon) return raid.dungeon.level
+  if (p.dungeon) return p.rift?.level ?? raid.dungeon.level
   if (p.instance) return 1
   if (arenaDistance(p.x, p.z) <= 0) return raid.level
   return zones[dangerTier(p.x, p.z)].level
@@ -65,11 +70,16 @@ function topography(x, z) {
   return (1 - plateau) * (base + relief) + capital.height * plateau
 }
 // Build a small level clearing under each monument and feather its edges.
-const clearings = landmarks.map(({ x, z }) => ({ x, z, y: topography(x, z) }))
+const clearings = [...landmarks, ...expeditions.wells].map(({ x, z, kind }) => ({
+  x,
+  z,
+  y: topography(x, z),
+  radius: kind === 'hamlet' ? 32 : kind ? 17 : 4,
+}))
 export function height(x, z) {
   for (const p of clearings) {
-    if (abs(p.x - x) > 40 || abs(p.z - z) > 40) continue
-    const weight = smooth((Math.hypot(p.x - x, p.z - z) - 17) / 23)
+    if (abs(p.x - x) > p.radius + 23 || abs(p.z - z) > p.radius + 23) continue
+    const weight = smooth((Math.hypot(p.x - x, p.z - z) - p.radius) / 23)
     return p.y + (topography(x, z) - p.y) * weight
   }
   return topography(x, z)
@@ -324,7 +334,7 @@ for (let i = 0; i < data.forestDensity + data.wildDensity; i++) {
     (Math.max(abs(x), abs(z)) < 275 && Math.min(abs(x), abs(z)) < 4.6) ||
     roadDistance(x, z) < 5 ||
     capitalDistance(x, z) < capital.radius + 9 ||
-    landmarks.some((p) => Math.hypot(x - p.x, z - p.z) < 22) ||
+    clearings.some((p) => Math.hypot(x - p.x, z - p.z) < p.radius + 5) ||
     Math.max(abs(x), abs(z)) < 28 ||
     water(x, z) ||
     arenaDistance(x, z) < 4 ||
@@ -346,6 +356,60 @@ for (let i = 0; i < data.forestDensity + data.wildDensity; i++) {
   }
 }
 
+// Keep the initial resource IDs stable and plant gathering sites on open ground.
+for (const [i, town] of places.filter((p) => p.kind === 'hamlet').entries()) {
+  const goods = ['wheat', 'rye', 'copper', i >= 2 ? 'herb' : 'wheat', i >= 4 ? 'shard' : 'ironore', 'cedar']
+  for (let n = 0; n < 48 && goods.length; n++) {
+    const angle = n * 2.4,
+      radius = 23 + n * 0.36
+    const x = town.x + Math.sin(angle) * radius,
+      z = town.z + Math.cos(angle) * radius
+    if (
+      roadDistance(x, z) < 6 ||
+      blocked(x, z, 2.4) ||
+      water(x, z) ||
+      expeditions.wells.some((w) => Math.hypot(w.x - x, w.z - z) < 6)
+    )
+      continue
+    const item = goods.pop(),
+      field = economy.fields[item],
+      tree = field.trade === 'lumber'
+    sites.push({ item, x, z, name: field.name, tree })
+    if (tree) circle(x, z, 0.28, 0.6)
+  }
+}
+
+// Old-growth groves have solid trunks and no harvesting nodes.
+export const ancientTrees = []
+const forestRandom = random(data.seed + 783)
+const groves = [...expeditions.groves]
+for (let i = 0; i < expeditions.wildGroves; i++) {
+  const x = (forestRandom() - 0.5) * data.size,
+    z = (forestRandom() - 0.5) * data.size
+  if (Math.max(abs(x), abs(z)) > 300) groves.push({ x, z, radius: 55 + 65 * forestRandom() })
+}
+for (const g of groves) {
+  const step = expeditions.treeSpacing
+  for (let dx = -g.radius; dx < g.radius; dx += step)
+    for (let dz = -g.radius; dz < g.radius; dz += step) {
+      if (Math.hypot(dx, dz) > g.radius * (0.75 + 0.3 * forestRandom())) continue
+      const x = g.x + dx + forestRandom() * step * 0.76,
+        z = g.z + dz + forestRandom() * step * 0.76
+      if (
+        Math.max(abs(x), abs(z)) < 165 ||
+        capitalDistance(x, z) < capital.radius + 15 ||
+        roadDistance(x, z) < 9 ||
+        clearings.some((p) => Math.hypot(x - p.x, z - p.z) < p.radius + 10) ||
+        arenaDistance(x, z) < 8 ||
+        sites.some((p) => Math.hypot(x - p.x, z - p.z) < 4) ||
+        blocked(x, z, 2.4)
+      )
+        continue
+      const h = 14 + forestRandom() * 14
+      ancientTrees.push([x, z, h])
+      circle(x, z, h * 0.042, h * 0.85)
+    }
+}
 export function clearLine(a, b, endMargin = 0, radius = 0.12) {
   const length = Math.hypot(a.x - b.x, a.z - b.z)
   const steps = Math.ceil(length / 0.42)

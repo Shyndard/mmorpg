@@ -26,7 +26,6 @@ export function cutting(send, controls, entities) {
     button = $('strike'),
     track = $('rhythm')
   for (let i = 0; i < rules.rounds; i++) $('beats').append(document.createElement('i'))
-  track.style.setProperty('--width', percent((2 * rules.window) / rules.sweep))
   track.style.setProperty('--perfect', percent(rules.perfect / rules.window))
   function strike() {
     if (!cut || cut.round < 0 || submitted || cut.results[cut.round]) return
@@ -43,14 +42,15 @@ export function cutting(send, controls, entities) {
   function animate(now) {
     const time = cut.elapsed + Math.max(0, now - received) / 1000 + latency
     const t = Math.min(1, time / rules.sweep)
+    track.style.setProperty('--width', percent((2 * rules.window * cut.precision) / rules.sweep))
     const x = cut.round % 2 ? 1 - t : t
     const left = Math.max(0, (rules.rounds - cut.round - t) * rules.sweep)
     const timer = cut.round < 0 ? '' : left.toFixed(1).replace('.', ',') + ' s'
     if ($('cutTime').textContent !== timer) $('cutTime').textContent = timer
     $('needle').style.left = percent(x)
     const delta = Math.abs(time - cut.center)
-    track.classList.toggle('onBeat', delta <= rules.window && !button.disabled)
-    track.classList.toggle('bullseye', delta <= rules.perfect && !button.disabled)
+    track.classList.toggle('onBeat', delta <= rules.window * cut.precision && !button.disabled)
+    track.classList.toggle('bullseye', delta <= rules.perfect * cut.precision && !button.disabled)
     frame = requestAnimationFrame(animate)
   }
   function clear() {

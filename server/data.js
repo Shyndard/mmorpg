@@ -69,6 +69,7 @@ export function resetPlayer(p) {
     y: height(game.spawn.x, game.spawn.z),
     instance: null,
     dungeon: false,
+    rift: null,
     homeIndex: null,
     room: null,
     vy: 0,

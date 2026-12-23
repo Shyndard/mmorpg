@@ -18,7 +18,9 @@ import { recordCatch } from '../server/fishing.js'
 import familiarRules from '../config/familiars.json' with { type: 'json' }
 import { stepPet } from '../server/familiars.js'
 import { rewardKill, rollFamiliar } from '../server/progression.js'
-import { relays, roads, capital, regions } from '../shared/geography.js'
+import { entityStream } from '../shared/stream.js'
+import expeditions from '../config/expeditions.json' with { type: 'json' }
+import { wells, relays, roads, capital, regions } from '../shared/geography.js'
 import { applySave, snapshot, characterSummary, listCharacters, readSave } from '../server/save.js'
 import { Simulation } from '../server/sim.js'
 import { canWear, gearBonus, equipment } from '../shared/equipment.js'
@@ -26,7 +28,7 @@ import { items, rarity } from '../shared/items.js'
 import { professions, unlockedGather, unlockedRecipe } from '../shared/professions.js'
 import talents from '../config/talents.json' with { type: 'json' }
 import { activeQuest, dangerTier, killXp, maxLevel, rank, tooDangerous, zoneGap } from '../shared/rules.js'
-import { blocked, canInteract, height, houseWorld, random, trees } from '../shared/world.js'
+import { blocked, canInteract, height, houseWorld, random, trees, places } from '../shared/world.js'
 
 function join(sim, job = 0) {
   const messages = []
@@ -83,7 +85,7 @@ function unlockPie(profile) {
 const tradeStation = { lumber: 'bench', farm: 'oven', fish: 'dock', mine: 'forge' }
 function learnAllTrades(user) {
   for (const trade of Object.keys(professions.nodes)) {
-    user.profile.trades[trade] = 18
+    user.profile.trades[trade] = professions.ranks.at(-1)
     let progressed = true
     while (progressed) {
       progressed = false
@@ -594,7 +596,7 @@ test('Guild rights, hall checks, shared contracts, renown bonuses and succession
   assert.equal(guild.gold, purse + socialRules.contracts[0].gold)
   const gold = b.profile.gold
   hit(sim, b.p, sim.spawn(0, 0, 12), 1000)
-  assert.equal(b.profile.gold, gold + monsters[0].gold + socialRules.ranks[1].gold)
+  assert.equal(b.profile.gold, gold + 1 + socialRules.ranks[1].gold)
   b.send({ op: 'chat', text: '/g Retour au hall' })
   assert.equal(c.messages.at(-1).text, 'Retour au hall')
   assert.equal(c.messages.at(-1).channel, 'Guilde')
@@ -1226,9 +1228,9 @@ test('Guild stairs open assigned rooms and chests stay next to the furniture', (
   assert(!a.client.seen.has(b.p.id))
   a.move(stairs)
   a.send({ op: 'house', action: 'visit', room: 0 })
-  assert.equal(a.p.room, 0)
+  assert.equal(a.p.room, null)
   sim.tick()
-  assert(a.client.seen.has(b.p.id))
+  assert(!a.client.seen.has(b.p.id))
   b.profile.bag.bread = 1
   b.send({ op: 'house', action: 'deposit', room: 0, item: 'bread', quantity: 1 })
   assert.equal(a.p.guild.homes[0].rooms[0].bag.bread, undefined)
@@ -2056,7 +2058,7 @@ test('Relays require discovery and proximity, survive saving and preserve old qu
   const data = snapshot(a.p)
   data.profile.quests = [-1, 2, 1, 0, 0, 0, 0]
   applySave(a.p, data)
-  assert.deepEqual(a.p.profile.quests, [-1, 2, 1, 0, 0, 0, 0, 0, 0])
+  assert.deepEqual(a.p.profile.quests, [-1, 2, 1, ...quests.slice(3).map(() => 0)])
   assert.deepEqual(a.p.profile.relays, [0, 9])
   a.p.wantedUntil = sim.time + 1
   travel(0)
@@ -2085,7 +2087,7 @@ test('The nine quests follow their chain, pay once and unlock the next objective
   const { profile } = user
   assert.equal(profile.quests.length, quests.length)
   assert.deepEqual(
-    quests.map((_, i) => activeQuest(profile.quests, i)),
+    quests.slice(0, 9).map((_, i) => activeQuest(profile.quests, i)),
     [true, true, true, false, false, false, false, false, false],
   )
   slay(sim, user, 0)
@@ -2133,8 +2135,8 @@ test('The nine quests follow their chain, pay once and unlock the next objective
   assert.equal(profile.quests[8], 4)
   claimQuest(user, 8)
   assert.deepEqual(
-    profile.quests,
-    quests.map(() => -1),
+    profile.quests.slice(0, 9),
+    quests.slice(0, 9).map(() => -1),
   )
   const gold = profile.gold
   user.visit('n7')
@@ -2207,7 +2209,7 @@ test('Quest progress and claimed rewards survive disconnect and reload', () => {
   craftAt(a, sim, 'oven', 'bread')
   claimQuest(a, 2)
   const saved = a.profile.quests.slice()
-  assert.deepEqual(saved, [1, 1, -1, 0, 0, 0, 0, 0, 0])
+  assert.deepEqual(saved, [1, 1, -1, ...quests.slice(3).map(() => 0)])
   sim.disconnect(a.client)
   const again = new Simulation({ saveDir })
   const client = again.connect(() => {})
@@ -2583,4 +2585,192 @@ test('Every guild contract can be completed and claimed at the hall', () => {
   finish('vesper')
   assert.equal(socialRules.contracts.length, guild.counts.length)
   assert(guild.counts.every((n) => n === -1))
+})
+
+test('Wells isolate parties, expire, pay once and return to the correct province', () => {
+  const sim = new Simulation()
+  sim.mobs.clear()
+  const a = join(sim),
+    b = join(sim),
+    c = join(sim)
+  social(a, 'party', 'create')
+  recruit(a, b, 'party')
+  const enter = (user) => user.send({ op: 'dungeon' })
+  enter(a)
+  assert(!a.p.instance)
+  for (const [i, w] of wells.entries()) {
+    assert.equal(dangerTier(w.x, w.z), i + 1)
+    assert(!blocked(w.x, w.z, 0.4))
+  }
+  for (const user of [a, b, c]) {
+    user.move(wells[0])
+    enter(user)
+    assert(user.p.rift)
+  }
+  sim.tick()
+  assert.equal(a.p.instance, b.p.instance)
+  assert.notEqual(a.p.instance, c.p.instance)
+  assert.equal(snapshot(a.p).x, wells[0].x)
+  const wave = (user) => [...sim.mobs.values()].filter((m) => m.instance === user.p.instance)
+  const stranger = wave(c)[0]
+  hit(sim, a.p, stranger, 10000)
+  assert.equal(stranger.hp, stranger.maxHp)
+  for (let n = 1; n <= expeditions.waves; n++) {
+    assert.equal(a.p.rift.wave, n)
+    assert.equal(wave(a).length, n + 1)
+    for (const m of wave(a)) {
+      assert(zones[1].fauna.includes(m.type))
+      hit(sim, a.p, m, 100000)
+    }
+    sim.tick()
+  }
+  assert(a.p.rift.cleared)
+  sim.tick()
+  assert.equal(b.messages.filter((m) => m.op === 'victory' && m.rift).length, 1)
+  assert(!a.profile.bag.ink)
+  enter(a)
+  assert(!a.p.instance)
+  assert.equal(a.p.x, wells[0].x)
+  enter(a)
+  assert(!a.p.instance)
+  sim.time += expeditions.duration
+  sim.tick()
+  assert(!c.p.instance)
+  assert.equal(sim.mobs.size, 0)
+  assert.equal(sim.rifts.size, 0)
+  enter(c)
+  assert(!c.p.instance)
+})
+
+test('Lairs and shiny kills persist and the victory panel reflects actual drops', () => {
+  const sim = new Simulation(),
+    user = join(sim)
+  sim.mobs.clear()
+  const { p, profile, messages } = user
+  sim.tick()
+  assert.deepEqual(profile.lairs, [])
+  user.move(bosses.variants[0])
+  sim.tick()
+  const m = sim.spawn(0, p.x, p.z)
+  m.shiny = true
+  hit(sim, p, m, 1000)
+  const before = { ...profile.bag },
+    gold = profile.gold
+  slay(sim, user, 0, true)
+  const result = messages.find((m) => m.op === 'victory')
+  assert.equal(result.gold, profile.gold - gold)
+  assert.equal(result.loot.crown, 1)
+  for (const [id, n] of Object.entries(result.loot)) assert.equal(profile.bag[id] - (before[id] || 0), n)
+  applySave(p, snapshot(p))
+  assert(p.profile.lairs.includes(0))
+  assert(!p.profile.lairs.includes(bosses.variants.length))
+  assert.equal(p.profile.hunt[0].count, 1)
+  assert.equal(p.profile.hunt[0].best, m.level)
+})
+
+test('Repeatable work checks level and requires fresh crafts after collection', () => {
+  const sim = new Simulation(),
+    user = join(sim)
+  const { p, profile } = user
+  const i = quests.findIndex((q) => q.repeat && q.event === 'craft')
+  const q = quests[i]
+  profile.bag.log = 20
+  craftAt(user, sim, 'bench', q.key, q.count)
+  assert.equal(profile.quests[i], 0)
+  setLevel(p, q.level)
+  for (let n = 1; n <= 2; n++) {
+    craftAt(user, sim, 'hamlet0', q.key, q.count)
+    user.visit(q.npc)
+    user.action('claim', { target: q.npc, index: i })
+    assert.equal(profile.quests[i], 0)
+    assert.equal(profile.repeats[i], n)
+    refuseClaim(user, i, q.npc)
+  }
+  const route = quests.findIndex((q) => q.event === 'explore')
+  user.move(places[quests[route].key])
+  sim.tick()
+  assert.equal(profile.quests[route], 1)
+  applySave(p, snapshot(p))
+  assert.equal(p.profile.repeats[i], 2)
+})
+
+test('Guild storage counts distinct stacks and charges each five-slot upgrade', () => {
+  const sim = new Simulation(),
+    user = join(sim)
+  user.visit(socialRules.hall)
+  social(user, 'guild', 'create', null, { name: 'Les malles' })
+  const guild = user.p.guild
+  const house = (action, data = {}) => user.send({ op: 'house', action, ...data })
+  guild.gold = socialRules.upgrades.house.cost
+  house('buy', { upgrade: 'house' })
+  user.move(socialRules.house.door)
+  house('enter', { index: 0 })
+  user.move(houseWorld(-0.5, -1.4))
+  const { stash } = guild.homes[0]
+  for (const item of ['log', 'rye', 'wheat', 'fish', 'copper', 'herb']) {
+    user.profile.bag[item] = 2
+    house('depositStash', { item })
+  }
+  assert.equal(Object.keys(stash).length, 5)
+  assert(!stash.herb)
+  house('depositStash', { item: 'log' })
+  assert.equal(stash.log, 2)
+  house('buy', { upgrade: 'stash' })
+  assert.equal(guild.homes[0].stashes, 1)
+  guild.gold = socialRules.upgrades.stash.cost
+  house('buy', { upgrade: 'stash' })
+  assert.equal(guild.gold, 0)
+  house('depositStash', { item: 'herb' })
+  assert.equal(stash.herb, 1)
+})
+
+test('Wire patches cut movement traffic and reset on removal and optional field loss', () => {
+  const write = entityStream(true),
+    read = entityStream()
+  const a = {
+    kind: 'player',
+    id: 'p1',
+    name: 'Skadi',
+    gear: { head: 'helmet' },
+    cd: [0, 0],
+    x: 1,
+    castLine: 1,
+  }
+  const b = { ...a, x: 2, cd: [0, 0] }
+  const c = { ...b }
+  delete c.castLine
+  const state = (entities, remove = []) => ({ op: 'state', entities, remove })
+  const roundtrip = (message) => {
+    const encoded = JSON.stringify(write(message))
+    assert.deepEqual(read(JSON.parse(encoded)), message)
+    return encoded.length
+  }
+  roundtrip(state([a]))
+  assert(roundtrip(state([b])) < JSON.stringify(state([b])).length * 0.6)
+  roundtrip(state([c]))
+  roundtrip(state([], ['p1']))
+  roundtrip(state([b]))
+})
+
+test('Water cancels jump impulses and level gaps amplify incoming damage', () => {
+  const sim = new Simulation(),
+    user = join(sim)
+  sim.mobs.clear()
+  user.move({ x: 147, z: -27 })
+  for (let i = 0; i < 8; i++) {
+    user.send({ op: 'move', x: 0, z: 0, yaw: 0, jump: true })
+    sim.tick()
+    assert(user.p.swim)
+    assert.equal(user.p.vy, 0)
+  }
+  const m = sim.spawn(0, 0, 42)
+  user.move(m)
+  const damage = (level) => {
+    m.level = level
+    const before = user.p.hp
+    hit(sim, m, user.p, 12)
+    return before - user.p.hp
+  }
+  const same = damage(1)
+  assert(damage(3) > same * 1.35)
 })

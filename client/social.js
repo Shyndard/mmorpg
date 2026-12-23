@@ -1,5 +1,6 @@
 import { $ } from './hud.js'
-import { element, button, row, itemRow } from './ui.js'
+import { itemImage } from './item-art.js'
+import { element, button, row } from './ui.js'
 import classes from '../config/classes.json' with { type: 'json' }
 import rules from '../config/social.json' with { type: 'json' }
 import { guildRank } from '../shared/social.js'
@@ -72,8 +73,45 @@ function treasury(content, team, send, profile) {
   }
 }
 
+function roomList(content, guild, home, manager, info, house) {
+  const named = (id) =>
+    guild.members.find((m) => m.key === id || m.id === id)?.name ||
+    info.players.find((m) => m.id === id)?.name ||
+    id
+  if (manager) {
+    const room = rules.upgrades.room
+    button(
+      content,
+      'Acheter une chambre · ' + room.cost + ' or',
+      () => house('buy', { upgrade: 'room' }),
+      home.rooms.length < room.max && guild.gold >= room.cost,
+    )
+  }
+  element(content, 'h3', 'Chambres · ' + home.rooms.length)
+  home.rooms.forEach((slot, index) => {
+    const box = row(
+      content,
+      'group',
+      'Chambre ' + (index + 1),
+      (slot.owner ? named(slot.owner) : 'Libre') + (slot.chest ? ' · Coffre' : ''),
+    )
+    if (manager && !slot.chest)
+      button(box, 'Coffre · ' + rules.upgrades.roomStorage.cost + ' or', () =>
+        house('buy', { upgrade: 'roomStorage', room: index }),
+      )
+    if (manager) {
+      const select = element(box, 'select')
+      select.ariaLabel = 'Attribuer la chambre ' + (index + 1)
+      select.add(new Option('Libre', ''))
+      for (const member of guild.members) select.add(new Option(member.name, member.key))
+      select.value = slot.owner || ''
+      select.onchange = () => house('assign', { room: index, target: select.value || null })
+    }
+  })
+}
+
 function housePage(content, guild, p, send, manager, info, profile, show, choose) {
-  const index = p.homeIndex
+  const index = p.homeIndex ?? 0
   const house = (action, data = {}) => send({ op: 'house', action, index, ...data })
   if (p.dungeon) return element(content, 'p', 'Sortez de la grotte pour accéder à la maison.')
   if (!p.instance) {
@@ -98,6 +136,7 @@ function housePage(content, guild, p, send, manager, info, profile, show, choose
         home.rooms.length + ' chambre(s) · ' + home.stashes * rules.house.slots + ' emplacements communs',
       )
       button(line, 'Entrer', () => house('enter', { index: 0 }), here)
+      roomList(content, guild, home, manager, info, house)
     }
     const spec = rules.upgrades.house
     if (!home) {
@@ -126,54 +165,21 @@ function housePage(content, guild, p, send, manager, info, profile, show, choose
     'Les coffres s’ouvrent à côté des meubles. L’escalier mène aux chambres. La porte du hall permet de sortir.',
     'guide',
   )
-  const named = (id) =>
-    guild.members.find((m) => m.key === id || m.id === id)?.name ||
-    info.players.find((m) => m.id === id)?.name ||
-    id
-  if (manager) {
-    const room = rules.upgrades.room
-    button(
-      content,
-      'Acheter une chambre · ' + room.cost + ' or',
-      () => house('buy', { upgrade: 'room' }),
-      team.rooms.length < room.max && guild.gold >= room.cost,
-    )
-  }
-  element(content, 'h3', 'Chambres · ' + team.rooms.length)
-  team.rooms.forEach((slot, index) => {
-    const box = row(
-      content,
-      'group',
-      'Chambre ' + (index + 1),
-      (slot.owner ? named(slot.owner) : 'Libre') + (slot.chest ? ' · Coffre' : ''),
-    )
-    if (manager && !slot.chest)
-      button(box, 'Coffre · ' + rules.upgrades.roomStorage.cost + ' or', () =>
-        house('buy', { upgrade: 'roomStorage', room: index }),
-      )
-    if (manager) {
-      const select = element(box, 'select')
-      select.ariaLabel = 'Attribuer la chambre ' + (index + 1)
-      select.add(new Option('Libre', ''))
-      for (const member of guild.members) select.add(new Option(member.name, member.key))
-      select.value = slot.owner || ''
-      select.onchange = () => house('assign', { room: index, target: select.value || null })
-    }
-  })
+  if (team) roomList(content, guild, team, manager, info, house)
 }
 export function chestPage(content, guild, p, send, manager, profile) {
-  const index = p.homeIndex
+  const index = p.homeIndex ?? 0
   const house = (action, data = {}) => send({ op: 'house', action, index, ...data })
   const team = guild.homes[index]
   if (p.room == null) {
     const capacity = team.stashes * rules.house.slots
     element(content, 'h3', 'Réserve commune · ' + Object.keys(team.stash || {}).length + ' / ' + capacity)
-    storage(content, profile, team.stash, house)
+    storage(content, profile, team.stash, house, capacity)
     const spec = rules.upgrades.stash
     if (manager && team.stashes < spec.max)
       button(
         content,
-        'Agrandir · ' + spec.cost + ' or',
+        'Agrandir de ' + rules.house.slots + ' places · ' + spec.cost + ' or',
         () => house('buy', { upgrade: 'stash' }),
         guild.gold >= spec.cost,
       )
@@ -181,56 +187,78 @@ export function chestPage(content, guild, p, send, manager, profile) {
   }
   const slot = team.rooms[p.room]
   element(content, 'h3', 'Chambre ' + (p.room + 1))
-  if (!slot?.chest) return element(content, 'p', 'Cette chambre n’a pas encore de coffre.', 'guide')
-  storage(content, profile, slot.bag, house, p.room)
+  if (!slot?.mine) return
+  if (!slot.chest) {
+    const spec = rules.upgrades.roomStorage
+    if (manager)
+      button(
+        content,
+        'Installer le coffre · ' + spec.cost + ' or',
+        () => house('buy', { upgrade: 'roomStorage', room: p.room }),
+        guild.gold >= spec.cost,
+      )
+    else element(content, 'p', 'Demandez à un responsable de la guilde d’installer le coffre.', 'guide')
+    return
+  }
+  storage(content, profile, slot.bag, house, rules.house.roomSlots, p.room)
 }
-function storage(content, profile, bag, house, room) {
-  const stash = room === undefined
-  const grid = element(content, 'div', '', 'chestGrid')
-  const store = element(grid, 'div')
-  const pack = element(grid, 'div')
-  element(store, 'h3', 'Contenu du coffre')
-  if (!Object.keys(bag || {}).length) element(store, 'p', 'Ce coffre est vide.')
-  element(pack, 'h3', 'Mon sac')
 
-  for (const [item, count] of Object.entries(bag || {})) {
-    const box = itemRow(store, item, items[item].name + ' × ' + count, 'Stockage')
-    const take = (quantity) => house(stash ? 'withdrawStash' : 'withdraw', { item, quantity, room })
-    button(box, 'Retirer', () => take(1))
-    if (count > 1) button(box, 'Tout retirer', () => take(count))
+function storage(content, profile, bag = {}, house, capacity, room) {
+  const grid = element(content, 'div', '', 'chestGrid')
+  function side(title, source, deposit) {
+    const pane = element(grid, 'div')
+    element(pane, 'h3', title)
+    const slots = element(pane, 'div', '', 'itemSlots')
+    const selected = element(pane, 'p')
+    const form = element(pane, 'form')
+    const count = element(form, 'input')
+    const verb = deposit ? 'Déposer' : 'Retirer'
+    Object.assign(count, {
+      type: 'number',
+      min: 1,
+      value: 1,
+      step: 1,
+      required: true,
+      ariaLabel: 'Quantité à ' + verb.toLowerCase(),
+    })
+    const submit = element(form, 'button', verb)
+    let item, active
+    function transfer(quantity) {
+      const action = deposit ? 'deposit' : 'withdraw'
+      house(action + (room === undefined ? 'Stash' : ''), { item, quantity, room })
+    }
+    const all = button(form, deposit ? 'Tout déposer' : 'Tout retirer', () => transfer(source[item]))
+    all.type = 'button'
+    form.onsubmit = (e) => {
+      e.preventDefault()
+      transfer(count.valueAsNumber)
+    }
+    const entries = Object.entries(source)
+    for (const [id, n] of entries) {
+      const tile = button(slots, '', () => {
+        active?.setAttribute('aria-pressed', 'false')
+        active = tile
+        tile.setAttribute('aria-pressed', 'true')
+        item = id
+        const full = deposit && !bag[id] && Object.keys(bag).length >= capacity
+        selected.textContent = items[id].name + ' × ' + n + (full ? ' · Coffre plein' : '')
+        count.value = 1
+        count.max = n
+        submit.disabled = all.disabled = count.disabled = full
+      })
+      tile.title = tile.ariaLabel = items[id].name + ' × ' + n
+      itemImage(tile, id)
+      element(tile, 'b', n)
+      if (!active) tile.click()
+    }
+    if (!deposit) for (let i = entries.length; i < capacity; i++) element(slots, 'span')
+    if (!active) {
+      form.remove()
+      selected.textContent = deposit ? 'Votre sac est vide.' : 'Ce coffre est vide.'
+    }
   }
-  const held = Object.keys(profile?.bag || {})
-  if (!held.length) return element(pack, 'p', 'Votre sac est vide.')
-  const form = element(pack, 'form')
-  const select = element(form, 'select')
-  select.ariaLabel = 'Objet à déposer'
-  for (const item of held) select.add(new Option(items[item].name + ' × ' + profile.bag[item], item))
-  const number = element(form, 'input')
-  Object.assign(number, {
-    type: 'number',
-    min: 1,
-    value: 1,
-    step: 1,
-    required: true,
-    ariaLabel: 'Quantité à déposer',
-  })
-  select.onchange = () => {
-    number.max = profile.bag[select.value]
-    number.value = 1
-  }
-  select.onchange()
-  element(form, 'button', 'Déposer')
-  button(form, 'Tout déposer', () =>
-    house(stash ? 'depositStash' : 'deposit', {
-      item: select.value,
-      quantity: profile.bag[select.value],
-      room,
-    }),
-  ).type = 'button'
-  form.onsubmit = (e) => {
-    e.preventDefault()
-    house(stash ? 'depositStash' : 'deposit', { item: select.value, quantity: number.valueAsNumber, room })
-  }
+  side('Mon sac', profile.bag, true)
+  side('Stockage', bag, false)
 }
 
 export function teamPage(content, kind, info, p, all, send, show, section, profile, choose) {

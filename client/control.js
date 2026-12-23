@@ -103,7 +103,7 @@ export class Controls {
       if (e.code === 'Tab') app.next()
       if (k === 'p') app.togglePvp()
       if (e.code === 'F3') app.debug()
-      if (e.code === 'Space') this.jump = true
+      if (e.code === 'Space' && !this.app?.self?.swim) this.jump = true
       if (e.code === 'NumLock') this.auto = !this.auto
       if ('zws'.includes(k)) this.auto = false
       this.keys.add(k)
@@ -178,14 +178,19 @@ export class Controls {
       x: (s * forward - c * side) / n,
       z: (c * forward + s * side) / n,
       yaw: this.yaw,
-      jump: flying ? false : this.jump,
+      jump: !flying && !this.app?.self?.swim && this.jump,
       rise: flying && (this.keys.has(' ') || this.jump),
       sink: flying && !!this.sink,
       strafe: !!side,
     }
   }
   packet() {
-    const packet = { op: 'move', ...this.input(), seq: ++this.seq }
+    const input = this.input()
+    const idle = !input.x && !input.z && !input.jump && !input.rise && !input.sink
+    if (idle && this.idleYaw === input.yaw && performance.now() - this.lastPacket < server.idleInputMs)
+      return null
+    this.idleYaw = idle ? input.yaw : null
+    const packet = { op: 'move', ...input, seq: ++this.seq }
     this.lastPacket = performance.now()
     this.jump = false
     this.history.push(packet)

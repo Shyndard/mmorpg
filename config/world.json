@@ -17,7 +17,16 @@
     {"name":"Aiguilles de minuit","short":"Aiguilles","x":694,"z":-401,"kind":"crystals"},
     {"name":"Soléclat","x":128,"z":-740,"kind":"city"},
     {"name":"Château du Zénith","short":"Château","x":128,"z":-779,"kind":"castle"},
-    {"name":"Camp des pisteurs","short":"Camp","x":132,"z":-234,"kind":"camp"}
+    {"name":"Camp des pisteurs","short":"Camp","x":132,"z":-234,"kind":"camp"},
+    {"name": "Pinson", "x": 214, "z": -145, "kind": "hamlet"},
+    {"name": "Givreval", "x": 361, "z": 103, "kind": "hamlet"},
+    {"name": "Rochebrune", "x": -205, "z": 12, "kind": "hamlet"},
+    {"name": "Brumecol", "x": -491, "z": -206, "kind": "hamlet"},
+    {"name": "Âtre-Roux", "x": -561, "z": 312, "kind": "hamlet"},
+    {"name": "Prévert", "x": 20, "z": 395, "kind": "hamlet"},
+    {"name": "Paratonne", "x": 461, "z": 654, "kind": "hamlet"},
+    {"name": "Obscurive", "x": 504, "z": -550, "kind": "hamlet"},
+    {"name": "Clairmont", "x": -168, "z": -627, "kind": "hamlet"}
   ],
   "capital":{"x":128,"z":-740,"radius":80,"height":24},
   "roads":[
@@ -55,7 +64,16 @@
     { "name": "Haldor le forgeron", "x": 11.2, "z": -6.4, "race": 2, "job": 0, "color": "#8a4a2a", "yaw": -1.1 },
     {"name":"Ysilde la courtière","race":1,"job":1,"color":"#da8544","x":118,"z":-740,"yaw":1.57},
     {"name":"Gaspard le maître d’armes","race":2,"job":0,"color":"#7d5172","x":138,"z":-740,"yaw":-1.57},
-    {"name":"Estelle la confiseuse","race":0,"job":3,"color":"#bb475b","x":119,"z":-718,"yaw":1.57}
+    {"name":"Estelle la confiseuse","race":0,"job":3,"color":"#bb475b","x":119,"z":-718,"yaw":1.57},
+    {"name": "Nora la pisteuse", "x": 215, "z": -145, "race": 0, "job": 0, "yaw": 2.1, "color": "#865cc2", "level": 2},
+    {"name": "Éloi le boulanger", "x": 362, "z": 103, "race": 1, "job": 1, "yaw": 2.1, "color": "#c34f43", "level": 3},
+    {"name": "Tess la tanneuse", "x": -204, "z": 12, "race": 2, "job": 2, "yaw": 2.1, "color": "#348479", "level": 4},
+    {"name": "Orso le mineur", "x": -490, "z": -206, "race": 0, "job": 3, "yaw": 2.1, "color": "#865cc2", "level": 5},
+    {"name": "Alix la charbonnière", "x": -560, "z": 312, "race": 1, "job": 0, "yaw": 2.1, "color": "#c34f43", "level": 6},
+    {"name": "Flore la fermière", "x": 21, "z": 395, "race": 2, "job": 1, "yaw": 2.1, "color": "#348479", "level": 7},
+    {"name": "Yann le ferrailleur", "x": 462, "z": 654, "race": 0, "job": 2, "yaw": 2.1, "color": "#865cc2", "level": 8},
+    {"name": "Lise la joaillière", "x": 505, "z": -550, "race": 1, "job": 3, "yaw": 2.1, "color": "#c34f43", "level": 9},
+    {"name": "Solan le maître de guet", "x": -167, "z": -627, "race": 2, "job": 0, "yaw": 2.1, "color": "#348479", "level": 10}
   ],
   "houses": [
     [-10, -8, 1, "inn"],
