@@ -754,6 +754,23 @@ test('Guild treasury buys a house and city trees stay protected', () => {
   assert(!a.p.cut)
 })
 
+test('Guild managers buy and assign rooms from the Maison menu outside the house', () => {
+  const sim = new Simulation()
+  sim.mobs.clear()
+  const a = join(sim)
+  a.visit(socialRules.hall)
+  social(a, 'guild', 'create', null, { name: 'Les Chambres' })
+  a.p.guild.gold = 200
+  a.send({ op: 'house', action: 'buy', upgrade: 'house', index: 0 })
+  assert.equal(a.p.homeIndex, null)
+  a.send({ op: 'house', action: 'buy', upgrade: 'room', index: null })
+  assert.equal(a.p.guild.homes[0].rooms.length, 1)
+  a.send({ op: 'house', action: 'assign', room: 0, target: a.p.id, index: null })
+  assert.equal(a.p.guild.homes[0].rooms[0].owner, a.p.saveKey)
+  a.send({ op: 'house', action: 'buy', upgrade: 'roomStorage', room: 0, index: 0 })
+  assert.equal(a.p.guild.homes[0].rooms[0].chest, true)
+})
+
 test('Familiars can be summoned, dismissed, retasked and swapped after a boss unlock', () => {
   const sim = new Simulation()
   sim.mobs.clear()
