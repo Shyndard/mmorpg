@@ -12,7 +12,7 @@ import socialRules from '../config/social.json' with { type: 'json' }
 import cutting from '../config/woodcutting.json' with { type: 'json' }
 import zones from '../config/zones.json' with { type: 'json' }
 import { hit } from '../server/combat.js'
-import { dt, monsters, server, setLevel } from '../server/data.js'
+import { dt, game, monsters, server, setLevel } from '../server/data.js'
 import { recordCatch } from '../server/fishing.js'
 import familiarRules from '../config/familiars.json' with { type: 'json' }
 import { stepPet } from '../server/familiars.js'
@@ -863,6 +863,43 @@ test('Game masters edit a hero and a guild from the live roster', () => {
   assert.equal(guest.p.guild, null)
 })
 
+test('Game master no clip flies through obstacles and lands on solid ground', () => {
+  const sim = new Simulation()
+  sim.mobs.clear()
+  const gm = join(sim)
+  gm.p.x = 0
+  gm.p.z = 3.2
+  gm.p.y = 0
+  assert.equal(blocked(0, 0), true)
+  for (let i = 1; i <= 12; i++) {
+    gm.send({ op: 'move', x: 0, z: -1, yaw: 0, seq: i })
+    sim.tick()
+  }
+  assert.ok(gm.p.z > 2.2)
+  gm.send({ op: 'gm', action: 'noclip' })
+  assert.equal(gm.p.noclip, true)
+  assert.equal(
+    gm.messages.find((m) => m.text === 'No clip activé. Espace pour monter, Ctrl pour descendre.')?.channel,
+    'Maître du jeu',
+  )
+  for (let i = 20; i <= 22; i++) {
+    gm.send({ op: 'move', x: 0, z: -1, yaw: 0, rise: true, seq: i })
+    sim.tick()
+  }
+  assert.ok(Math.hypot(gm.p.x, gm.p.z) < 1.5)
+  assert.ok(gm.p.y > 3)
+  assert.equal(gm.p.speed, game.noclipSpeed)
+  gm.send({ op: 'gm', action: 'noclip' })
+  assert.equal(gm.p.noclip, false)
+  assert.equal(gm.messages.find((m) => m.text === 'No clip désactivé.')?.channel, 'Maître du jeu')
+  assert.equal(blocked(gm.p.x, gm.p.z), false)
+  assert.equal(gm.p.y, height(gm.p.x, gm.p.z))
+  gm.p.gm = false
+  gm.send({ op: 'gm', action: 'noclip' })
+  assert.equal(gm.messages.at(-1).text, 'Action réservée au maître du jeu.')
+  assert.equal(gm.p.noclip, false)
+})
+
 test('The action-bar consumable eats the assigned inventory item', () => {
   const sim = new Simulation()
   const { p, profile, action, messages } = join(sim)
@@ -1434,6 +1471,131 @@ test('An account can keep several heroes and upgrades a legacy save', () => {
   sim.receive(last, { op: 'join', job: 0, race: 0, name: 'Trop', color: '#112233' })
   assert.equal(overflow.at(-1).text, 'Vous avez déjà le nombre maximal de héros.')
   assert.equal(listCharacters(saveDir, 'akadmin').length, server.maxCharacters)
+})
+
+test('Each hero of an account keeps an independent guild seat', () => {
+  const saveDir = mkdtempSync(joinPath(tmpdir(), 'frostvale-guild-hero-'))
+  const enter = (sim, name) => {
+    const client = sim.connect(() => {}, false, undefined, 'akadmin')
+    sim.receive(client, { op: 'join', job: 0, race: 0, name, color: '#112233' })
+    const p = sim.players.get(client.id)
+    return {
+      client,
+      p,
+      send: (msg) => sim.receive(client, msg),
+      visit: (target) => {
+        const npc = sim.npcs.get(target)
+        Object.assign(p, { x: npc.x, z: npc.z, y: height(npc.x, npc.z) })
+      },
+    }
+  }
+  const sim = new Simulation({ saveDir })
+  const first = enter(sim, 'Shyndard')
+  first.visit(socialRules.hall)
+  first.send({ op: 'social', kind: 'guild', action: 'create', name: 'Les Combles' })
+  assert.equal(first.p.guild.name, 'Les Combles')
+  assert.equal(first.p.saveKey, 'name-shyndard')
+  assert.equal(first.p.guild.leader, first.p.saveKey)
+  sim.disconnect(first.client)
+  const second = enter(sim, 'AutreNom')
+  assert.equal(second.p.guild, undefined)
+  assert.equal(second.p.saveKey, 'name-autrenom')
+  sim.disconnect(second.client)
+  const again = enter(sim, 'Shyndard')
+  assert.equal(again.p.guild.name, 'Les Combles')
+  assert.equal(again.p.guild.leader, again.p.saveKey)
+  assert.equal(again.p.guild.members.has('name-shyndard'), true)
+  assert.equal(again.p.guild.members.has('name-autrenom'), false)
+})
+
+test('A legacy account guild seat stays with the named hero', () => {
+  const saveDir = mkdtempSync(joinPath(tmpdir(), 'frostvale-guild-legacy-'))
+  writeFileSync(
+    joinPath(saveDir, 'account-akadmin.json'),
+    JSON.stringify({
+      version: 2,
+      characters: [
+        {
+          version: 1,
+          name: 'Shyndard',
+          race: 2,
+          job: 0,
+          color: '#c02b3f',
+          level: 10,
+          xp: 0,
+          hp: 40,
+          resource: 10,
+          x: 0,
+          z: 8,
+          yaw: 0,
+          profile: { gold: 44 },
+        },
+        {
+          version: 1,
+          name: 'AutreNom',
+          race: 1,
+          job: 1,
+          color: '#18a086',
+          level: 1,
+          xp: 0,
+          hp: 40,
+          resource: 10,
+          x: 0,
+          z: 8,
+          yaw: 0,
+          profile: { gold: 25 },
+        },
+      ],
+    }),
+  )
+  writeFileSync(
+    joinPath(saveDir, 'guilds.json'),
+    JSON.stringify({
+      version: 1,
+      guilds: [
+        {
+          id: 65,
+          name: 'MJ',
+          leader: 'account-akadmin',
+          officers: [],
+          members: [{ key: 'account-akadmin', name: 'Shyndard', job: 0, level: 10 }],
+          renown: 25,
+          gold: 936,
+          counts: [],
+          homes: [
+            {
+              stashes: 1,
+              stash: { fur: 1 },
+              rooms: [{ owner: 'account-akadmin', chest: false, bag: {} }],
+            },
+          ],
+          donations: 0,
+          commissions: 14,
+        },
+      ],
+    }),
+  )
+  const sim = new Simulation({ saveDir })
+  const enter = (name) => {
+    const client = sim.connect(() => {}, false, undefined, 'akadmin')
+    sim.receive(client, { op: 'join', job: 0, race: 0, name, color: '#112233' })
+    return { client, p: sim.players.get(client.id) }
+  }
+  const first = enter('Shyndard')
+  assert.equal(first.p.guild.name, 'MJ')
+  assert.equal(first.p.guild.leader, 'name-shyndard')
+  assert.equal(first.p.guild.gold, 936)
+  assert.equal(first.p.guild.homes[0].stash.fur, 1)
+  assert.equal(first.p.guild.homes[0].rooms[0].owner, 'name-shyndard')
+  sim.disconnect(first.client)
+  const second = enter('AutreNom')
+  assert.equal(second.p.guild, undefined)
+  sim.disconnect(second.client)
+  sim.saveAll()
+  const saved = JSON.parse(readFileSync(joinPath(saveDir, 'guilds.json'), 'utf8'))
+  assert.equal(saved.guilds[0].leader, 'name-shyndard')
+  assert.equal(saved.guilds[0].members[0].key, 'name-shyndard')
+  assert.equal(saved.guilds[0].homes[0].rooms[0].owner, 'name-shyndard')
 })
 
 test('The waterfall is walkable and each group owns an isolated, temporary encounter', () => {

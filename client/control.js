@@ -7,6 +7,7 @@ const { clamp, damp } = MathUtils
 export class Controls {
   constructor(canvas, camera, app) {
     this.camera = camera
+    this.app = app
     this.keys = new Set()
     this.reset()
     const locked = () => document.pointerLockElement === canvas
@@ -29,9 +30,16 @@ export class Controls {
       if (this.follow) app.hint('Rotation limitée aux bords de la fenêtre. V pour libérer la souris.')
     })
     window.addEventListener('blur', () => this.stop())
-    window.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()))
+    window.addEventListener('keyup', (e) => {
+      this.keys.delete(e.key.toLowerCase())
+      if (e.code === 'ControlLeft' || e.code === 'ControlRight') this.sink = false
+    })
     window.addEventListener('keydown', (e) => {
       if (!app.playing) return
+      if ((e.code === 'ControlLeft' || e.code === 'ControlRight') && app.self?.noclip && !app.typing) {
+        this.sink = true
+        return
+      }
       if (app.cutter.active && !app.typing && !app.menu) {
         if (e.key === 'Escape') return app.cutter.cancel()
         if (e.code === 'Space' || e.key.toLowerCase() === 'e') {
@@ -140,7 +148,7 @@ export class Controls {
     this.release?.()
     this.keys.clear()
     this.buttons = 0
-    this.auto = this.jump = this.both = false
+    this.auto = this.jump = this.both = this.sink = false
   }
   reset() {
     this.stop()
@@ -165,11 +173,14 @@ export class Controls {
     const s = Math.sin(this.az),
       c = Math.cos(this.az),
       n = Math.max(1, Math.hypot(side, forward)) * (pressed('shift') ? 2 : 1)
+    const flying = !!this.app?.self?.noclip
     return {
       x: (s * forward - c * side) / n,
       z: (c * forward + s * side) / n,
       yaw: this.yaw,
-      jump: this.jump,
+      jump: flying ? false : this.jump,
+      rise: flying && (this.keys.has(' ') || this.jump),
+      sink: flying && !!this.sink,
       strafe: !!side,
     }
   }
@@ -186,7 +197,7 @@ export class Controls {
   }
   // Replay a bounded set of unacknowledged directions from the authoritative position.
   predict(e, dt, ping) {
-    const pos = { x: e.x, z: e.z, kind: 'player', dungeon: e.dungeon },
+    const pos = { x: e.x, z: e.z, kind: 'player', dungeon: e.dungeon, noclip: !!e.noclip },
       input = this.input()
     const lead = Math.min(0.135, ping / 2000 + 0.032)
     if (e.hp > 0) {
@@ -200,6 +211,16 @@ export class Controls {
     const a = delta > 4 ? 1 : 1 - Math.exp(-dt * 32)
     p.x += (pos.x - p.x) * a
     p.z += (pos.z - p.z) * a
+    if (e.noclip) {
+      let y = e.y
+      const fly = e.speed / server.tickRate
+      for (const cmd of this.history) y += ((cmd.rise ? 1 : 0) - (cmd.sink ? 1 : 0)) * fly
+      const part = Math.min(fly, (e.speed * (performance.now() - this.lastPacket)) / 1000)
+      y += ((input.rise ? 1 : 0) - (input.sink ? 1 : 0)) * part
+      y = Math.max(game.noclipFloor, Math.min(game.noclipCeiling, y))
+      p.y = delta > 4 ? y : damp(p.y, y, 32, dt)
+      return
+    }
     const h = swimming(p.x, p.z) ? 0.12 : height(p.x, p.z)
     p.y = Math.max(h, delta > 4 ? e.y : damp(p.y, e.y + e.vy * lead, 32, dt))
   }

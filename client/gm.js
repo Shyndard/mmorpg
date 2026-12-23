@@ -217,6 +217,7 @@ function worldTab(body) {
   button(row, 'Soigner tous', () => app.gmAction({ action: 'healAll' }))
   button(row, 'Niveau max', () => app.gmAction({ action: 'levelAll' }))
   button(row, 'Invincibilité', () => app.gmAction({ action: 'god' }))
+  button(row, 'No clip', () => app.gmAction({ action: 'noclip' }))
   button(row, 'Fort-Givre', () => app.gmAction({ action: 'revive' }))
 }
 
@@ -493,7 +494,8 @@ function playersTab(body) {
       ' · ' +
       classes[hero.job].name +
       (hero.guild ? ' · ' + hero.guild : '') +
-      (hero.god ? ' · Invincible' : ''),
+      (hero.god ? ' · Invincible' : '') +
+      (hero.noclip ? ' · No clip' : ''),
     'gmTitle',
   )
   const actions = element(form, 'div', '', 'gmActions')

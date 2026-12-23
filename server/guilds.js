@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import rules from '../config/social.json' with { type: 'json' }
 import { items } from '../shared/items.js'
+import { heroKey } from './save.js'
 
 const heroName = /^[\p{L}\p{N} _'’\-]{1,18}$/u
 const guildName = /^[\p{L}\p{N}][\p{L}\p{N} ’_-]{2,23}$/u
@@ -70,22 +71,29 @@ export function restoreGuild(saved) {
     return null
   const members = new Set()
   const names = new Map()
+  const seats = new Map()
   for (const entry of saved.members) {
     if (!entry || typeof entry !== 'object') return null
-    if (typeof entry.key !== 'string' || !memberKey.test(entry.key) || members.has(entry.key)) return null
+    if (typeof entry.key !== 'string' || !memberKey.test(entry.key) || seats.has(entry.key)) return null
     if (typeof entry.name !== 'string' || !heroName.test(entry.name)) return null
-    members.add(entry.key)
-    names.set(entry.key, {
+    const key = entry.key.startsWith('account-') ? heroKey(entry.name) : entry.key
+    if (!memberKey.test(key) || members.has(key)) return null
+    seats.set(entry.key, key)
+    members.add(key)
+    names.set(key, {
       name: entry.name,
       job: Number.isInteger(entry.job) && entry.job >= 0 ? entry.job : 0,
       level: Number.isInteger(entry.level) && entry.level >= 1 ? entry.level : 1,
     })
   }
-  if (typeof saved.leader !== 'string' || !members.has(saved.leader)) return null
+  const leader = typeof saved.leader === 'string' ? seats.get(saved.leader) : null
+  if (!leader || !members.has(leader)) return null
   const officers = new Set()
   if (Array.isArray(saved.officers))
-    for (const key of saved.officers)
-      if (typeof key === 'string' && members.has(key) && key !== saved.leader) officers.add(key)
+    for (const key of saved.officers) {
+      const officer = typeof key === 'string' ? seats.get(key) : null
+      if (officer && members.has(officer) && officer !== leader) officers.add(officer)
+    }
   const counts = rules.contracts.map((quest, i) => {
     const value = Array.isArray(saved.counts) ? saved.counts[i] : 0
     if (value === -1) return -1
@@ -96,13 +104,16 @@ export function restoreGuild(saved) {
     for (const home of saved.homes.slice(0, rules.upgrades.house.max)) {
       const restored = restoreHome(home)
       if (!restored) return null
-      for (const room of restored.rooms) if (room.owner && !members.has(room.owner)) room.owner = null
+      for (const room of restored.rooms) {
+        const owner = room.owner ? seats.get(room.owner) || room.owner : null
+        room.owner = owner && members.has(owner) ? owner : null
+      }
       homes.push(restored)
     }
   return {
     id: saved.id,
     name: saved.name,
-    leader: saved.leader,
+    leader,
     members,
     officers,
     names,

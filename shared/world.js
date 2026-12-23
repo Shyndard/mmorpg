@@ -193,6 +193,20 @@ export function cameraBlocked(x, y, z, ignoreHouse = -1) {
   return false
 }
 export function move(e, dx, dz) {
+  if (e.noclip) {
+    if (e.dungeon) {
+      const x = e.x + dx - raid.x,
+        z = e.z + dz - raid.z
+      const scale = Math.min(1, (raid.radius - 1) / Math.max(0.01, Math.hypot(x, z)))
+      e.x = raid.x + x * scale
+      e.z = raid.z + z * scale
+      return
+    }
+    const edge = limit - 0.36
+    e.x = Math.max(-edge, Math.min(edge, e.x + dx))
+    e.z = Math.max(-edge, Math.min(edge, e.z + dz))
+    return
+  }
   if (e.dungeon) {
     const x = e.x + dx - raid.x,
       z = e.z + dz - raid.z

@@ -3,7 +3,7 @@ import zones from '../config/zones.json' with { type: 'json' }
 import { dangerTier } from '../shared/rules.js'
 import bosses from '../config/bosses.json' with { type: 'json' }
 import { newProfile } from './progression.js'
-import { height, move, swimming } from '../shared/world.js'
+import { blocked, height, limit, move, swimming } from '../shared/world.js'
 import {
   server,
   classes,
@@ -86,6 +86,26 @@ export function creature(id, type, x, z, boss = false) {
   }
 }
 
+export function landNoclip(p) {
+  if (!p) return
+  p.noclip = false
+  p.vy = 0
+  p.jump = false
+  if (
+    !Number.isFinite(p.x) ||
+    !Number.isFinite(p.z) ||
+    Math.max(Math.abs(p.x), Math.abs(p.z)) >= limit ||
+    blocked(p.x, p.z, 0.36, true)
+  ) {
+    const dest = place(p.x, p.z, true)
+    if (dest) {
+      p.x = dest.x
+      p.z = dest.z
+    } else resetPlayer(p)
+  }
+  p.y = swimming(p.x, p.z) ? 0.12 : height(p.x, p.z)
+}
+
 export function stepPlayer(sim, p) {
   if (!living(p)) return
   const cls = classes[p.job]
@@ -94,6 +114,33 @@ export function stepPlayer(sim, p) {
   for (let i = 0; i < p.cd.length; i++) p.cd[i] = Math.max(0, p.cd[i] - dt)
   p.swim = swimming(p.x, p.z)
   p.slowTime = Math.max(0, p.slowTime - dt)
+  if (p.noclip && !p.gm) landNoclip(p)
+  if (p.noclip) {
+    p.swim = false
+    p.speed = game.noclipSpeed
+    p.resource = Math.min(p.maxResource, p.resource + dt * cls.regen)
+    if (!p.recovery) p.hp = Math.min(p.maxHp, p.hp + dt * game.recoveryRate * p.maxHp)
+    if (p.input && sim.time - p.input.time > server.inputTimeout) p.input = null
+    const input = p.input
+    const moving = input && (input.x || input.z)
+    p.jump = false
+    p.charge = null
+    if (input) {
+      p.seq = input.seq
+      if (!p.cut && !p.cast && !p.action && (!p.gathering || moving)) p.yaw = input.yaw
+      if (moving) move(p, input.x * p.speed * dt, input.z * p.speed * dt)
+      const climb = (input.rise ? 1 : 0) - (input.sink ? 1 : 0)
+      p.vy = climb * p.speed
+      p.y = Math.max(game.noclipFloor, Math.min(game.noclipCeiling, p.y + p.vy * dt))
+      if (p.y === game.noclipFloor || p.y === game.noclipCeiling) p.vy = 0
+    } else p.vy = 0
+    combatTick(sim, p)
+    if (!p.action && !p.cast) {
+      const anim = p.vy > 0 ? 'jump' : p.vy < 0 ? 'fall' : !moving ? 'idle' : 'run'
+      act(p, anim, 0)
+    }
+    return
+  }
   p.speed = (p.swim ? game.swim : p.sprint ? p.sprintSpeed : game.speed) * (p.slowTime ? 1 - p.slow : 1)
   p.resource = Math.min(p.maxResource, p.resource + dt * cls.regen)
   if (!p.recovery) p.hp = Math.min(p.maxHp, p.hp + dt * game.recoveryRate * p.maxHp)

@@ -88,6 +88,7 @@ export function resetPlayer(p) {
     recovery: 0,
     jump: false,
     swim: false,
+    noclip: false,
   })
   act(p, 'idle', 0)
 }

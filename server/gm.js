@@ -28,6 +28,7 @@ import { onlineMember, writeGuilds } from './guilds.js'
 import { dropMember } from './social.js'
 import { refreshPet } from './familiars.js'
 import { exitHouse } from './housing.js'
+import { landNoclip } from './actors.js'
 
 const fold = (value) =>
   String(value || '')
@@ -302,6 +303,7 @@ function playerSheet(hero) {
     instance: hero.instance || '',
     guild: hero.guild?.name || '',
     god: !!hero.god,
+    noclip: !!hero.noclip,
   }
 }
 
@@ -634,6 +636,24 @@ export function gmAction(sim, p, msg) {
         other.name + ' · invincibilité ' + (other.god ? 'activée.' : 'désactivée.'),
         'Maître du jeu',
       )
+    publish(sim, p)
+    return
+  }
+  if (action === 'noclip') {
+    if (p.noclip) landNoclip(p)
+    else {
+      p.noclip = true
+      p.vy = 0
+      p.jump = false
+    }
+    notify(
+      sim,
+      p,
+      p.noclip
+        ? 'No clip activé. Espace pour monter, Ctrl pour descendre.'
+        : 'No clip désactivé.',
+      'Maître du jeu',
+    )
     publish(sim, p)
     return
   }

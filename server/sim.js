@@ -12,14 +12,14 @@ import { spawnPet, stepPet, movePetToInstance } from './familiars.js'
 import { height, npcs, sites, trees, canInteract, cityTree } from '../shared/world.js'
 import { game, server, races, classes, dt, distance, living, resetPlayer } from './data.js'
 import { population } from './population.js'
-import { player, creature, stepPlayer, stepMob } from './actors.js'
+import { player, creature, stepPlayer, stepMob, landNoclip } from './actors.js'
 import { createGuards, stepGuards } from './guards.js'
 import defense from '../config/defense.json' with { type: 'json' }
 import { useSkill, enemy } from './combat.js'
 import { replicate } from './replication.js'
 import { command } from './commands.js'
 import { displayName, gmAction, isGmAccount } from './gm.js'
-import { applySave, nameTaken, readRoster, readSave, saveKey, writeSave } from './save.js'
+import { applySave, heroKey, nameTaken, readRoster, readSave, writeSave } from './save.js'
 import { attachGuild, readGuilds, rememberMember, writeGuilds } from './guilds.js'
 import { mkdirSync } from 'node:fs'
 
@@ -40,8 +40,10 @@ function input(p, msg, time) {
     strafe: !!msg.strafe,
     seq: Number.isSafeInteger(seq) ? seq : 0,
     time,
+    rise: !!(p.noclip && p.gm && msg.rise === true),
+    sink: !!(p.noclip && p.gm && msg.sink === true),
   }
-  if (msg.jump === true) p.jump = true
+  if (msg.jump === true && !p.noclip) p.jump = true
 }
 
 // One instance per world. The transport provides the send callback and the
@@ -167,7 +169,15 @@ export class Simulation {
     const bag = { ...p.profile.bag }
     for (const lot of this.lots.values())
       if (lot.owner === p.id) bag[lot.item] = (bag[lot.item] || 0) + lot.quantity
-    writeSave(this.saveDir, account, { ...p, profile: { ...p.profile, bag } })
+    const body = { ...p, profile: { ...p.profile, bag } }
+    if (p.noclip) {
+      const grounded = { ...body }
+      landNoclip(grounded)
+      body.x = grounded.x
+      body.z = grounded.z
+      body.y = grounded.y
+    }
+    writeSave(this.saveDir, account, body)
   }
 
   saveAll() {
@@ -180,6 +190,7 @@ export class Simulation {
   disconnect(c) {
     const p = this.players.get(c.id)
     removeListings(this, c.id)
+    if (p?.noclip) landNoclip(p)
     if (p) this.savePlayer(p)
     if (this.saveDir && p?.guild) rememberMember(p.guild, p)
     if (this.saveDir) {
@@ -246,7 +257,7 @@ export class Simulation {
     const p = player(c.id, hero)
     if (saved) applySave(p, { ...saved, name: hero.name })
     p.account = c.account
-    p.saveKey = saveKey(c.account, p.name)
+    p.saveKey = heroKey(p.name)
     p.gm = isGmAccount(c.account)
     // Stagger new arrivals so that two players can immediately see each other.
     if (!saved)

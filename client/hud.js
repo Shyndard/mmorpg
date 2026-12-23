@@ -446,6 +446,7 @@ export function menu(mode, app) {
         [
           'Z Q S D · Se déplacer',
           'Maj · Marcher  /  Espace · Sauter  /  Verr Num · Course automatique',
+          ...(app.isGm ? ['No clip · Espace · Monter  /  Ctrl · Descendre'] : []),
           'V · Suivre la souris ou libérer le curseur',
           'Maintenir le clic gauche · Tourner la caméra',
           'Maintenir le clic droit · Orienter le héros',
@@ -481,7 +482,10 @@ export function menu(mode, app) {
       ],
       [
         'Système',
-        ['Échap · Fermer ou désélectionner  /  F3 · Diagnostic', ...(app.isGm ? ['F4 · Maître du jeu'] : [])],
+        [
+          'Échap · Fermer ou désélectionner  /  F3 · Diagnostic',
+          ...(app.isGm ? ['F4 · Maître du jeu  /  No clip dans l’onglet Monde'] : []),
+        ],
       ],
     ]) {
       const section = add('details', '')

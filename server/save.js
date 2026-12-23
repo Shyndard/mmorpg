@@ -17,8 +17,12 @@ const fold = (value) =>
 
 const fileId = (value) => encodeURIComponent(fold(value)).replace(/%/g, '_')
 
+export function heroKey(name) {
+  return 'name-' + fileId(name)
+}
+
 export function saveKey(account, name) {
-  return account ? 'account-' + fileId(account) : 'name-' + fileId(name)
+  return account ? 'account-' + fileId(account) : heroKey(name)
 }
 
 export function savePath(dir, account, name) {
