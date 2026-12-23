@@ -1,3 +1,4 @@
+import { itemImage } from './item-art.js'
 import { icon, icons } from './icons.js'
 import game from '../config/game.json' with { type: 'json' }
 import raid from '../config/raid.json' with { type: 'json' }
@@ -114,12 +115,13 @@ function slots(p, learned, consumable) {
   food.style.setProperty('--accent', '#c9843a')
   const spec = consumable && items[consumable]
   food.innerHTML =
-    icon(spec?.icon || 'bread') +
+    (spec ? '' : icon('bread')) +
     '<b>5</b><em></em><span><strong>' +
     (spec ? spec.name : 'Consommable') +
     '</strong>' +
     (spec ? 'Utiliser l’objet assigné depuis le sac.' : 'Assignez un aliment depuis le sac (I).') +
     '</span>'
+  if (spec) itemImage(food, consumable)
   food.onclick = () => {
     consumeItem?.()
     food.blur()

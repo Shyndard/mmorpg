@@ -1,8 +1,9 @@
+import { inventory } from './inventory.js'
 import { stats, gearInfo, setsPanel, fishJournal } from './catalog.js'
 import rewards from '../config/rewards.json' with { type: 'json' }
 import { teamPage, partyFrames, chestPage } from './social.js'
 import { atlas } from './atlas.js'
-import { element, button, row, symbol } from './ui.js'
+import { element, button, row, itemRow, symbol } from './ui.js'
 import socialRules from '../config/social.json' with { type: 'json' }
 import { $, toast } from './hud.js'
 import { icon, icons } from './icons.js'
@@ -119,56 +120,7 @@ export function journal(app, send, me, all, portrait) {
     }
     return active
   }
-  function inventory() {
-    const category = choose('inventory', {
-      all: 'Tout',
-      food: 'Provisions',
-      gear: 'Équipement',
-      supplies: 'Matériaux',
-      fish: 'Poissons',
-    })
-    let countShown = 0
-    for (const [item, count] of Object.entries(profile.bag)) {
-      const s = items[item],
-        kind = s.slot ? 'gear' : s.icon === 'fish' ? 'fish' : effect(item) ? 'food' : 'supplies',
-        bonus = kind === 'food' ? effect(item) : ''
-      if (category !== 'all' && kind !== category) continue
-      countShown++
-      const box = row(
-        content,
-        s.icon,
-        s.name + ' × ' + count,
-        [bonus, npcName(s.npc) + ' · ' + s.value + ' or / unité'].filter(Boolean).join(' · '),
-      )
-      if (s.slot) gearInfo(box, item, profile.gear)
-      if (item.startsWith('catch_'))
-        element(
-          box.querySelector('.copy'),
-          'small',
-          rewards.tiers[rarity(item)] + ' · Ponton · ' + rarity(item) + ' écailles',
-        )
-      if (s.slot && !canWear(me().job, item))
-        element(box.querySelector('.copy'), 'small', 'Autre classe · Échangeable ou recyclable')
-      const uses = Object.entries({ ...recipes, ...equipment.recipes }).filter(
-        ([, recipe]) => recipe.cost[item],
-      )
-      if (uses.length) {
-        const hints = element(box.querySelector('.copy'), 'details')
-        element(hints, 'summary', 'Utilisé dans ' + uses.length + ' recette' + (uses.length > 1 ? 's' : ''))
-        for (const [id, recipe] of uses)
-          element(
-            hints,
-            'p',
-            items[id].name + ' · ' + stations[professions.trades[recipe.trade].station].name,
-          )
-      }
-      if (bonus) button(box, 'Consommer', () => action('eat', { item }))
-      if (bonus)
-        button(box, profile.consumable === item ? 'Assigné · 5' : 'Barre · 5', () => action('bind', { item }))
-      if (s.slot && canWear(me().job, item)) equipButton(box, item)
-    }
-    if (!countShown) element(content, 'p', 'Aucun objet dans cette catégorie.', 'guide')
-  }
+  let updateInventory
   function equipButton(box, id) {
     const equipped = profile.gear[items[id].slot] === id
     button(box, equipped ? 'Déjà porté' : 'Équiper', () => action('equip', { item: id }), !equipped)
@@ -187,7 +139,7 @@ export function journal(app, send, me, all, portrait) {
     for (const slot of equipment.slots) {
       const id = profile.gear[slot]
       const spec = id && items[id]
-      const box = row(doll, spec?.icon || 'bag', equipment.slotNames[slot], spec ? spec.name : 'Vide')
+      const box = itemRow(doll, id, equipment.slotNames[slot], spec ? spec.name : 'Vide')
       if (id) gearInfo(box, id)
       if (id) button(box, 'Retirer', () => action('unequip', { slot }))
     }
@@ -196,7 +148,7 @@ export function journal(app, send, me, all, portrait) {
     if (!wearable.length) element(content, 'p', 'Aucun équipement compatible dans le sac.')
     for (const id of wearable) {
       const spec = items[id]
-      const box = row(content, spec.icon, spec.name, equipment.slotNames[spec.slot])
+      const box = itemRow(content, id, spec.name, equipment.slotNames[spec.slot])
       gearInfo(box, id, profile.gear)
       equipButton(box, id)
     }
@@ -466,9 +418,9 @@ export function journal(app, send, me, all, portrait) {
       )
       if (station)
         for (const id of Object.keys(profile.bag).filter((id) => id.startsWith('catch_'))) {
-          const line = row(
+          const line = itemRow(
             content,
-            'fish',
+            id,
             items[id].name + ' × ' + profile.bag[id],
             'Consomme un spécimen · ' + rarity(id) + ' écailles',
           )
@@ -479,9 +431,9 @@ export function journal(app, send, me, all, portrait) {
       const gear = Object.keys(profile.bag).filter((id) => items[id].slot)
       if (!gear.length) element(content, 'p', 'Le sac ne contient aucune pièce à recycler.')
       for (const id of gear) {
-        const box = row(
+        const box = itemRow(
           content,
-          items[id].icon,
+          id,
           items[id].name + ' × ' + profile.bag[id],
           rewards.salvage[rarity(id)] + ' fragment(s) · Recyclage définitif',
         )
@@ -535,9 +487,9 @@ export function journal(app, send, me, all, portrait) {
         ...cost.map(([id, n]) => Math.floor((profile.bag[id] || 0) / n)),
       )
       const double = item === 'bait' && knownTrade(profile, 'fish').includes(4)
-      const box = row(
+      const box = itemRow(
         content,
-        s.icon,
+        item,
         s.name + (double ? ' × 2' : '') + ' · Rang ' + recipe.rank,
         cost.map(([id, n]) => items[id].name + ' ' + (profile.bag[id] || 0) + '/' + n).join(' · '),
       )
@@ -614,7 +566,7 @@ export function journal(app, send, me, all, portrait) {
       if (!sale.length) element(content, 'p', 'Aucun objet de cette spécialité dans votre sac.')
       for (const item of sale) {
         const s = items[item]
-        const box = row(content, s.icon, s.name + ' × ' + profile.bag[item], effect(item))
+        const box = itemRow(content, item, s.name + ' × ' + profile.bag[item], effect(item))
         if (s.slot) gearInfo(box, item, profile.gear)
         button(box, 'Vendre · ' + s.value + ' or', () => action('sell', { item }))
       }
@@ -627,9 +579,9 @@ export function journal(app, send, me, all, portrait) {
       if (stockView === 'materials' && items[item].slot) continue
       const s = items[item],
         price = s.value * economy.shopMarkup
-      const box = row(
+      const box = itemRow(
         content,
-        s.icon,
+        item,
         s.name,
         [
           s.slot ? '' : effect(item),
@@ -666,9 +618,9 @@ export function journal(app, send, me, all, portrait) {
     for (const lot of sorted) {
       const s = items[lot.item],
         mine = lot.owner === me().id
-      const box = row(
+      const box = itemRow(
         content,
-        s.icon,
+        lot.item,
         s.name + ' × ' + lot.quantity,
         lot.name +
           ' · ' +
@@ -728,7 +680,7 @@ export function journal(app, send, me, all, portrait) {
       'Mes lots · ' + lots.filter((l) => l.owner === me().id).length + ' / ' + economy.maxLots,
     )
     for (const l of lots.filter((l) => l.owner === me().id)) {
-      const box = row(content, items[l.item].icon, items[l.item].name + ' × ' + l.quantity, l.price + ' or')
+      const box = itemRow(content, l.item, items[l.item].name + ' × ' + l.quantity, l.price + ' or')
       button(box, 'Retirer', () => action('cancel', { id: l.id }))
     }
   }
@@ -802,6 +754,7 @@ export function journal(app, send, me, all, portrait) {
     activeTab?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     content.replaceChildren()
     drawMap = null
+    updateInventory = null
     const guild = () => teamPage(content, 'guild', social, me(), all, send, show, page, profile, choose)
     const chestView = () => {
       const team = social?.guild
@@ -821,7 +774,9 @@ export function journal(app, send, me, all, portrait) {
       c: () => {
         drawMap = atlas(content, me, () => allies, all, mapTarget)
       },
-      i: inventory,
+      i: () => {
+        updateInventory = inventory(content, profile, me().job, { action, effect, equipButton, npcName })
+      },
       k: gear,
       f: familiar,
       familiar,
@@ -893,6 +848,12 @@ export function journal(app, send, me, all, portrait) {
       const teamView = ['u', 'g', 'contracts', 'home', 'treasury', 'chest', 'roomChest'].includes(page)
       if (page === 'c') {
         if (msg.social && msg.allies) render()
+      } else if (page === 'i' && updateInventory) {
+        if (msg.profile || changed) {
+          $('gold').textContent = profile.gold + ' or'
+          $('bookSection').textContent = classes[p.job].name + ' · Niveau ' + level
+          updateInventory(profile, p.job)
+        }
       } else if (teamView) {
         if (msg.social || changed || msg.profile) {
           const field = content.querySelector('input')
@@ -1018,6 +979,7 @@ export function journal(app, send, me, all, portrait) {
       allies = []
       partyFrames(allies)
       marketFilter = ''
+      updateInventory = null
       filters.clear()
       content.replaceChildren()
     },

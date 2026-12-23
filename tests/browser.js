@@ -1,3 +1,4 @@
+import { inspectBag } from './inventory.js'
 import { chromium } from 'playwright'
 import { strict as assert } from 'node:assert'
 import { spawn } from 'node:child_process'
@@ -350,7 +351,8 @@ try {
   await key(page, 'v')
   await page.waitForSelector('#crosshair', { state: 'hidden' })
   await key(page, 'i')
-  await page.getByText(/Duvet de marmotte ×/).waitFor()
+  await page.getByRole('button', { name: /Duvet de marmotte ×/ }).click()
+  await page.locator('.itemPanel').getByText('Duvet de marmotte').waitFor()
   await shot(page, 'bag')
   await key(page, 'Escape')
   await go(a, -3.43, -36)
@@ -505,7 +507,7 @@ try {
   await page.locator('#gold').filter({ hasText: '42 or' }).waitFor()
   await key(b.page, 'Escape')
   await key(b.page, 'i')
-  await b.page.getByText('Planche polie × 1').waitFor()
+  await b.page.getByRole('button', { name: 'Planche polie × 1' }).waitFor()
   await key(page, 'Escape')
   await key(page, 'j')
   await shot(page, 'quests')
@@ -702,7 +704,8 @@ try {
   await wait(() => c.events.some((m) => m.text?.includes('Achat · Capuche')))
   await key(c.page, 'Escape')
   await key(c.page, 'i')
-  await c.page.locator('#content .entry').filter({ hasText: 'Capuche de peau' }).locator('button').click()
+  await c.page.getByRole('button', { name: /Capuche de peau ×/ }).click()
+  await c.page.locator('.itemPanel').getByRole('button', { name: 'Équiper' }).click()
   await wait(() => a.seen.get('Balin')?.gear?.head === 'hidehood')
   await key(c.page, 'Escape')
   await c.page.waitForTimeout(400)
@@ -741,6 +744,7 @@ try {
     window.stepFrame?.()
     return document.getElementById('time').textContent.startsWith('00')
   })
+  await inspectBag(c.page, shot)
   assert.equal(errors.length, 0)
   console.log('Three heroes, chat, shared combat, sprint, night and menu OK')
 } finally {

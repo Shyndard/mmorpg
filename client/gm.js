@@ -145,7 +145,7 @@ function bagEditor(parent, bag) {
         rows.delete(id)
         markDirty()
         draw()
-      })
+      }).type = 'button'
       list.append(line)
     }
   }
@@ -162,7 +162,7 @@ function bagEditor(parent, bag) {
     rows.set(pick.value, (rows.get(pick.value) || 0) + (Number(amount.value) || 1))
     markDirty()
     draw()
-  })
+  }).type = 'button'
   return () => Object.fromEntries([...rows].filter(([, quantity]) => quantity > 0))
 }
 

@@ -1,5 +1,5 @@
 import { $ } from './hud.js'
-import { element, button, row } from './ui.js'
+import { element, button, row, itemRow } from './ui.js'
 import classes from '../config/classes.json' with { type: 'json' }
 import rules from '../config/social.json' with { type: 'json' }
 import { guildRank } from '../shared/social.js'
@@ -194,7 +194,7 @@ function storage(content, profile, bag, house, room) {
   element(pack, 'h3', 'Mon sac')
 
   for (const [item, count] of Object.entries(bag || {})) {
-    const box = row(store, items[item]?.icon || 'bag', items[item].name + ' × ' + count, 'Stockage')
+    const box = itemRow(store, item, items[item].name + ' × ' + count, 'Stockage')
     const take = (quantity) => house(stash ? 'withdrawStash' : 'withdraw', { item, quantity, room })
     button(box, 'Retirer', () => take(1))
     if (count > 1) button(box, 'Tout retirer', () => take(count))

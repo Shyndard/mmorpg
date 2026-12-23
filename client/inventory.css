@@ -1,0 +1,378 @@
+.itemImage {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 2px #030816ad);
+}
+.symbol .itemImage {
+  width: 2.35em;
+  height: 2.35em;
+}
+#slots .itemImage {
+  width: 3.1em;
+  height: 3.1em;
+}
+
+#book[data-section='i'] #content {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+}
+#book .bagTabs {
+  margin-bottom: 0.65em;
+}
+.bagLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(215px, 33%, 285px);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0.9em;
+}
+.bagStorage {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  border: 1px solid #53677e;
+  border-radius: 8px;
+  padding: 0.55em;
+  background: linear-gradient(145deg, #172e44, #091828 62%);
+  box-shadow: inset 0 0 0 2px #091625;
+}
+.bagToolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  margin: 0 0.18em 0.55em;
+  color: #bed1df;
+  white-space: nowrap;
+}
+#book .bagToolbar :is(input, select) {
+  font-size: 0.92em;
+  background: #061523;
+  border-color: #415974;
+  margin: 0;
+  padding: 0.45em 0.6em;
+  text-align: left;
+  height: 2.4em;
+  border-radius: 5px;
+  color-scheme: dark;
+}
+#book .bagToolbar input {
+  flex: 1;
+}
+#book .bagToolbar input::placeholder {
+  color: #b4c6d6;
+}
+#book .bagToolbar select {
+  width: auto;
+  max-width: 39%;
+  cursor: pointer;
+}
+.bagToolbar span {
+  font-size: 0.88em;
+  font-variant-numeric: tabular-nums;
+  padding-inline: 0.18em;
+}
+.bagScroll {
+  container-type: inline-size;
+  overflow: auto;
+  scrollbar-color: #96754b #101a28;
+  scrollbar-width: thin;
+}
+.bagCells {
+  --columns: 9;
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  align-content: start;
+  min-height: 100%;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'%3E%3Crect x='3' y='3' width='54' height='54' rx='6' fill='%2307101d' fill-opacity='.67' stroke='%232d4256'/%3E%3Cpath d='M30 19l4 7 6 4-6 4-4 7-4-7-6-4 6-4Z' fill='%23102235' stroke='%231b3046'/%3E%3C/svg%3E")
+    0 0 / calc(100% / var(--columns)) auto;
+}
+@container (max-width:445px) {
+  .bagCells {
+    --columns: 8;
+  }
+}
+@container (max-width:370px) {
+  .bagCells {
+    --columns: 7;
+  }
+}
+@container (max-width:310px) {
+  .bagCells {
+    --columns: 6;
+  }
+}
+@container (max-width:253px) {
+  .bagCells {
+    --columns: 5;
+  }
+}
+#book .bagCells .bagSlot {
+  position: relative;
+  display: block;
+  aspect-ratio: 1;
+  width: 90%;
+  margin: 5%;
+  padding: 0;
+  border: 1px solid var(--quality);
+  border-radius: 11%;
+  background: radial-gradient(
+    ellipse at 42% 42%,
+    color-mix(in srgb, var(--quality) 50%, #11243b),
+    #101828 77%
+  );
+  box-shadow:
+    0 2px 4px #01061388,
+    inset 0 0 0 2px #040d1ebe,
+    inset 0 0 9px var(--quality);
+  transition:
+    filter 0.12s,
+    border 0.12s;
+  isolation: isolate;
+}
+#book .bagCells .bagSlot[data-tier='0']:not([aria-pressed='true']):not(:hover) {
+  border-color: #8194a3;
+  box-shadow:
+    inset 0 0 0 2px #040d1ebe,
+    inset 0 0 6px #8295a866;
+}
+.bagSlot .itemImage {
+  position: absolute;
+  inset: 0;
+}
+#book .bagCells .bagSlot:hover {
+  border-color: #fff1b1;
+}
+#book .bagCells .bagSlot[aria-pressed='true'] {
+  border-color: #fff6bd;
+  box-shadow:
+    0 0 0 1.5px #f4a949,
+    0 0 10px #ffc75477,
+    inset 0 0 8px #f3b352;
+  z-index: 1;
+}
+#book .bagSlot:focus-visible {
+  outline: 2px solid #a7f4ff;
+  outline-offset: 0;
+}
+.bagSlot b,
+.bagSlot kbd {
+  position: absolute;
+  right: 4%;
+  bottom: 2%;
+  font:
+    bold clamp(12px, 3.3cqw, 17px) / 1.1 Lato,
+    sans-serif;
+  color: white;
+  text-shadow:
+    -1px -1px 1px black,
+    1px -1px 1px black,
+    1px 1px 1px black,
+    -1px 1px 1px black,
+    0 0 4px black;
+  font-variant-numeric: tabular-nums;
+}
+.bagSlot b.largeStack {
+  font-size: clamp(10px, 2.4cqw, 13px);
+}
+.bagSlot kbd {
+  inset: -1px auto auto -1px;
+  padding: 0 0.25em;
+  background: #142134;
+  border: 1px solid var(--brass);
+  border-radius: 4px;
+  color: #ffe1a3;
+  font-size: 0.81em;
+}
+.bagScroll .emptyBag {
+  margin: 0;
+  padding: 1.2em 0.5em;
+  text-align: center;
+}
+.bagCells:empty {
+  display: none;
+}
+
+.itemPanel {
+  min-width: 0;
+  overflow: auto;
+  border: 1px solid #43607b;
+  border-radius: 8px;
+  background: #0b1b2c;
+  box-shadow: inset 0 0 0 2px #081727;
+  scrollbar-width: thin;
+}
+.itemHeading {
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+  background: linear-gradient(115deg, color-mix(in srgb, var(--quality) 19%, #122740), #142940);
+  padding: 0.85em;
+  border-bottom: 1px solid var(--rim);
+  overflow-wrap: anywhere;
+}
+.itemHeading .itemImage {
+  width: 4.3em;
+  height: 4.3em;
+  flex: none;
+  background: #0d192c;
+  border: 1px solid var(--quality);
+  border-radius: 6px;
+}
+.itemHeading b {
+  font-size: 1.06em;
+  line-height: 1.25;
+  color: var(--quality);
+}
+#content .itemHeading small {
+  color: #cedae7;
+}
+.itemBody,
+.noItem {
+  padding: 0.9em;
+}
+#content .itemBody .copy small {
+  font-size: 0.95em;
+  line-height: 1.42;
+  margin: 0;
+}
+#content .itemBody .copy p {
+  margin: 0.3em 0;
+}
+.foodEffect {
+  display: block;
+  color: #86eaba;
+  margin-top: 0.3em;
+}
+.itemActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45em;
+  margin-top: 0.7em;
+}
+.itemActions:empty {
+  display: none;
+}
+#book .itemActions button {
+  flex: auto;
+  padding: 0.53em 0.45em;
+}
+#book .itemActions button:first-child {
+  background: linear-gradient(#62492d, #30251d);
+  border-color: #caa15c;
+  color: #ffe3a2;
+}
+.itemSale {
+  margin-top: 0.85em;
+  padding-top: 0.75em;
+  border-top: 1px solid var(--rim);
+  font-size: 0.93em;
+  color: #cadcea;
+  display: flex;
+  gap: 0.35em;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.itemSale b {
+  color: #ffdc81;
+}
+#content .itemBody details {
+  margin: 0.8em 0 0;
+  border-top: 1px solid var(--rim);
+  padding-top: 0.75em;
+}
+#content .itemBody summary {
+  color: #bad5e8;
+}
+.recipePreview {
+  display: flex;
+  gap: 0.5em;
+  align-items: center;
+  margin-top: 0.6em;
+  color: #e3eefa;
+  font-size: 0.92em;
+}
+.recipePreview img {
+  width: 2.5em;
+  height: 2.5em;
+}
+#content .recipePreview small {
+  color: #a7bfd0;
+  margin: 0;
+}
+@media (max-height: 520px), (max-width: 760px) {
+  .bagLayout {
+    gap: 0.6em;
+  }
+  #book .bagTabs {
+    margin-bottom: 0.45em;
+  }
+  .bagStorage {
+    padding: 0.35em;
+  }
+  .itemHeading,
+  .itemBody {
+    padding: 0.55em;
+  }
+  .itemHeading .itemImage {
+    width: 3em;
+    height: 3em;
+  }
+  .itemActions,
+  .itemSale,
+  #content .itemBody details {
+    margin-top: 0.44em;
+  }
+  .itemSale,
+  #content .itemBody details {
+    padding-top: 0.44em;
+  }
+  .itemBody {
+    font-size: 0.94em;
+  }
+}
+@media (max-width: 600px) {
+  .bagLayout {
+    grid-template-columns: 100%;
+    grid-template-rows: minmax(0, 1.3fr) minmax(0, 1fr);
+  }
+  #book .bagTabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    gap: 0.1em;
+  }
+  #book .bagTabs button {
+    font-size: 0.92em;
+    padding: 0.35em 0.45em;
+  }
+  .itemHeading .itemImage {
+    width: 2.65em;
+    height: 2.65em;
+  }
+  .bagToolbar span {
+    display: none;
+  }
+}
+
+@media (max-width: 540px) {
+  #book.journal #pages button svg {
+    display: none;
+  }
+  #book.journal #pages button {
+    padding: 0.52em 0;
+    font-size: clamp(10px, 2.95vw, 13px);
+  }
+  #book.journal #pages {
+    column-gap: 0.08em;
+    padding-inline: 0.3em;
+  }
+  #book .bagTabs {
+    justify-content: space-between;
+    gap: 0;
+  }
+  #book .bagTabs button {
+    padding: 0.5em 0.24em;
+    font-size: clamp(10px, 3.05vw, 13px);
+  }
+}

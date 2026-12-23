@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Scene, Vector3 } from 'three'
+import { itemArt } from '../client/item-art.js'
+import { items } from '../shared/items.js'
 import { Controls } from '../client/control.js'
 import { nearestMob } from '../client/targeting.js'
 import { updateShoal } from '../client/world/fishing.js'
@@ -284,4 +286,15 @@ test('Equipping a complete suit changes only the intended player rig', () => {
     assert.equal(other[key].children.length, original[key].children.length)
   }
   assert.equal(worn['weapon-1'].children[0].name, 'gear-steelblade')
+})
+
+test('Each catalog item has distinct, locally generated inventory art', () => {
+  const icons = new Set()
+  for (const id of Object.keys(items)) {
+    const svg = decodeURIComponent(itemArt(id))
+    assert(svg.startsWith('data:image/svg+xml;charset=utf-8,<svg'), id)
+    assert(!/undefined|NaN|Infinity|<image|<script/.test(svg), id)
+    assert(!icons.has(svg), id)
+    icons.add(svg)
+  }
 })
