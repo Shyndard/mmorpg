@@ -8,6 +8,7 @@ import { threatened } from '../shared/raid.js'
 import { move as walk, atDungeonDoor } from '../shared/world.js'
 import bosses from '../config/bosses.json' with { type: 'json' }
 import economy from '../config/economy.json' with { type: 'json' }
+import quests from '../config/quests.json' with { type: 'json' }
 import socialRules from '../config/social.json' with { type: 'json' }
 import cutting from '../config/woodcutting.json' with { type: 'json' }
 import zones from '../config/zones.json' with { type: 'json' }
@@ -38,6 +39,44 @@ function join(sim, job = 0) {
 }
 function advance(sim, seconds) {
   for (let i = 0; i < Math.ceil(seconds / dt); i++) sim.tick()
+}
+function slay(sim, user, type, boss = false) {
+  const mob = sim.spawn(type, user.p.x, user.p.z + 2.4, boss)
+  assert(mob)
+  user.move({ x: mob.x, z: mob.z + 1.2 })
+  hit(sim, user.p, mob, 100000)
+  assert.equal(mob.hp, 0)
+  return mob
+}
+function craftAt(user, sim, station, item, quantity = 1) {
+  const spot = sim.stations.get(station)
+  user.move({ x: spot.x, z: spot.z + 1.6 })
+  user.action('craft', { item, target: station, quantity })
+}
+function claimQuest(user, index) {
+  const quest = quests[index]
+  const gold = user.profile.gold
+  user.visit(quest.npc)
+  user.action('claim', { target: quest.npc, index })
+  assert.equal(user.profile.quests[index], -1)
+  assert.equal(user.profile.gold, gold + quest.gold)
+}
+function refuseClaim(user, index, target, text = 'Quête indisponible.') {
+  const progress = user.profile.quests.slice()
+  const gold = user.profile.gold
+  const start = user.messages.length
+  user.action('claim', { target, index })
+  assert.deepEqual(user.profile.quests, progress)
+  assert.equal(user.profile.gold, gold)
+  assert.equal(user.messages.slice(start).find((m) => m.op === 'error')?.text, text)
+}
+function unlockSled(profile) {
+  profile.trades.lumber = 18
+  for (const id of [3, 5]) if (!profile.skills.lumber.includes(id)) profile.skills.lumber.push(id)
+}
+function unlockPie(profile) {
+  profile.trades.farm = 10
+  if (!profile.skills.farm.includes(5)) profile.skills.farm.push(5)
 }
 
 test('Market holds lots, checks funds and ownership, and pays for a single sale only', () => {
@@ -1983,4 +2022,239 @@ test('Relays require discovery and proximity, survive saving and preserve old qu
   a.visit('n7')
   a.action('list', { item: 'bread', target: 'n7', quantity: 1, price: 20 })
   assert.equal(sim.lots.size, 1)
+})
+
+test('The nine quests follow their chain, pay once and unlock the next objective', () => {
+  const sim = new Simulation()
+  sim.mobs.clear()
+  const user = join(sim)
+  const { profile } = user
+  assert.equal(profile.quests.length, quests.length)
+  assert.deepEqual(
+    quests.map((_, i) => activeQuest(profile.quests, i)),
+    [true, true, true, false, false, false, false, false, false],
+  )
+  slay(sim, user, 0)
+  slay(sim, user, 0)
+  assert.equal(profile.quests[0], 2)
+  assert(user.messages.some((m) => m.channel === 'Quête' && m.text?.includes('Réveil en fanfare')))
+  claimQuest(user, 0)
+  assert(activeQuest(profile.quests, 3))
+  profile.bag.log = 4
+  craftAt(user, sim, 'bench', 'plank', 2)
+  assert.equal(profile.bag.plank, 2)
+  assert.equal(profile.quests[1], 2)
+  claimQuest(user, 1)
+  assert(activeQuest(profile.quests, 4))
+  profile.bag.wheat = (profile.bag.wheat || 0) + 2
+  craftAt(user, sim, 'oven', 'bread')
+  assert.equal(profile.quests[2], 1)
+  claimQuest(user, 2)
+  assert(activeQuest(profile.quests, 5))
+  slay(sim, user, 0, true)
+  assert.equal(profile.quests[3], 1)
+  claimQuest(user, 3)
+  assert(activeQuest(profile.quests, 6))
+  unlockSled(profile)
+  profile.bag.plank = 2
+  profile.bag.tusk = 1
+  craftAt(user, sim, 'bench', 'sled')
+  assert.equal(profile.bag.sled, 1)
+  assert.equal(profile.quests[4], 1)
+  claimQuest(user, 4)
+  unlockPie(profile)
+  Object.assign(profile.bag, { wheat: 2, rye: 2, bread: 1 })
+  craftAt(user, sim, 'oven', 'pie')
+  assert.equal(profile.bag.pie, 1)
+  assert.equal(profile.quests[5], 1)
+  claimQuest(user, 5)
+  slay(sim, user, 4, true)
+  assert.equal(profile.quests[6], 1)
+  claimQuest(user, 6)
+  assert(activeQuest(profile.quests, 7) && activeQuest(profile.quests, 8))
+  for (let i = 0; i < 3; i++) slay(sim, user, 22)
+  assert.equal(profile.quests[7], 3)
+  claimQuest(user, 7)
+  for (let i = 0; i < 4; i++) slay(sim, user, 20)
+  assert.equal(profile.quests[8], 4)
+  claimQuest(user, 8)
+  assert.deepEqual(
+    profile.quests,
+    quests.map(() => -1),
+  )
+  const gold = profile.gold
+  user.visit('n7')
+  user.action('claim', { target: 'n7', index: 8 })
+  assert.equal(profile.gold, gold)
+  assert.equal(profile.quests[8], -1)
+})
+
+test('Quest progress and claims require the right target, NPC, range and prerequisite', () => {
+  const sim = new Simulation()
+  sim.mobs.clear()
+  const user = join(sim)
+  const { profile, visit, move } = user
+  slay(sim, user, 1)
+  assert.equal(profile.quests[0], 0)
+  slay(sim, user, 0)
+  assert.equal(profile.quests[0], 1)
+  visit('n3')
+  refuseClaim(user, 0, 'n3')
+  slay(sim, user, 0)
+  slay(sim, user, 0)
+  assert.equal(profile.quests[0], 2)
+  visit('n0')
+  refuseClaim(user, 0, 'n0')
+  move({ x: 0, z: 10 })
+  refuseClaim(user, 0, 'n3', 'Approchez-vous du marchand.')
+  visit('n3')
+  refuseClaim(user, 3, 'n3')
+  refuseClaim(user, 99, 'n3')
+  refuseClaim(user, '0', 'n3')
+  claimQuest(user, 0)
+  slay(sim, user, 0)
+  assert.equal(profile.quests[0], -1)
+  assert.equal(profile.quests[3], 0)
+  profile.bag.log = 2
+  craftAt(user, sim, 'bench', 'plank')
+  assert.equal(profile.quests[1], 1)
+  unlockSled(profile)
+  profile.bag.plank = 2
+  profile.bag.tusk = 1
+  craftAt(user, sim, 'bench', 'sled')
+  assert.equal(profile.bag.sled, 1)
+  assert.equal(profile.quests[4], 0)
+  profile.bag.wheat = (profile.bag.wheat || 0) + 2
+  craftAt(user, sim, 'oven', 'bread')
+  claimQuest(user, 2)
+  unlockPie(profile)
+  Object.assign(profile.bag, { wheat: 2, rye: 2, bread: 1 })
+  craftAt(user, sim, 'oven', 'pie')
+  assert.equal(profile.quests[5], 1)
+  visit('n0')
+  refuseClaim(user, 5, 'n0')
+  slay(sim, user, 4, true)
+  assert.equal(profile.quests[6], 0)
+  slay(sim, user, 22)
+  slay(sim, user, 20)
+  assert.equal(profile.quests[7], 0)
+  assert.equal(profile.quests[8], 0)
+})
+
+test('Quest progress and claimed rewards survive disconnect and reload', () => {
+  const saveDir = mkdtempSync(joinPath(tmpdir(), 'frostvale-quests-'))
+  const sim = new Simulation({ saveDir })
+  sim.mobs.clear()
+  const a = join(sim)
+  slay(sim, a, 0)
+  a.profile.bag.log = 2
+  craftAt(a, sim, 'bench', 'plank')
+  a.profile.bag.wheat = 2
+  craftAt(a, sim, 'oven', 'bread')
+  claimQuest(a, 2)
+  const saved = a.profile.quests.slice()
+  assert.deepEqual(saved, [1, 1, -1, 0, 0, 0, 0, 0, 0])
+  sim.disconnect(a.client)
+  const again = new Simulation({ saveDir })
+  const client = again.connect(() => {})
+  again.receive(client, { op: 'join', job: 1, race: 1, name: a.p.name, color: '#abcdef' })
+  assert.deepEqual(again.players.get(client.id).profile.quests, saved)
+})
+
+test('Death keeps the bag, gold and quests until the hero respawns in the village', () => {
+  const sim = new Simulation()
+  sim.mobs.clear()
+  const user = join(sim)
+  const { p, profile, action, visit, send } = user
+  slay(sim, user, 0)
+  slay(sim, user, 0)
+  const bag = { ...profile.bag }
+  const gold = profile.gold
+  const progress = profile.quests.slice()
+  p.hp = 0
+  visit('n3')
+  action('claim', { target: 'n3', index: 0 })
+  action('craft', { item: 'bread', target: 'oven' })
+  action('eat', { item: 'bread' })
+  send({ op: 'skill', skill: 0 })
+  assert.deepEqual(profile.bag, bag)
+  assert.equal(profile.gold, gold)
+  assert.deepEqual(profile.quests, progress)
+  assert.equal(p.hp, 0)
+  send({ op: 'respawn' })
+  assert.equal(p.hp, p.maxHp)
+  assert.equal(p.x, game.spawn.x)
+  assert.equal(p.z, game.spawn.z)
+  assert.deepEqual(profile.bag, bag)
+  assert.equal(profile.gold, gold)
+  assert.deepEqual(profile.quests, progress)
+  claimQuest(user, 0)
+})
+
+test('Kill rewards and quest credit stay with a living attacker inside the reward radius', () => {
+  const sim = new Simulation()
+  sim.mobs.clear()
+  const far = join(sim),
+    near = join(sim),
+    fallen = join(sim)
+  const remote = sim.spawn(0, 0, 42)
+  far.move({ x: 0, z: 42 + game.rewardRadius + 2 })
+  hit(sim, far.p, remote, 100000)
+  assert.equal(remote.hp, 0)
+  assert.equal(far.profile.quests[0], 0)
+  assert.equal(far.profile.gold, economy.startingGold)
+  assert.equal(far.profile.bag.fur, undefined)
+  const close = sim.spawn(0, 0, 42)
+  near.move({ x: 0, z: 43 })
+  hit(sim, near.p, close, 100000)
+  assert.equal(near.profile.quests[0], 1)
+  assert(near.profile.gold > economy.startingGold)
+  assert(near.profile.bag.fur >= 1)
+  const shared = sim.spawn(0, 0, 42)
+  fallen.move({ x: 0, z: 43 })
+  near.move({ x: 0, z: 43 })
+  hit(sim, fallen.p, shared, 1)
+  fallen.p.hp = 0
+  hit(sim, near.p, shared, 100000)
+  assert.equal(fallen.profile.quests[0], 0)
+  assert.equal(fallen.profile.gold, economy.startingGold)
+  assert.equal(near.profile.quests[0], 2)
+})
+
+test('A basic attack can finish a marmot and advance the opening quest', () => {
+  const sim = new Simulation()
+  sim.mobs.clear()
+  const user = join(sim)
+  user.move({ x: 0, z: 40 })
+  const mob = sim.spawn(0, 0, 42)
+  user.move({ x: mob.x, z: mob.z + 1.4 })
+  const gold = user.profile.gold
+  for (let i = 0; i < 24 && mob.hp > 0; i++) {
+    user.send({ op: 'skill', skill: 0, target: mob.id })
+    advance(sim, 0.5)
+  }
+  assert.equal(mob.hp, 0)
+  assert.equal(user.profile.quests[0], 1)
+  assert(user.profile.gold > gold)
+  assert(user.profile.bag.fur >= 1)
+  assert(user.p.xp > 0 || user.p.level > 1)
+})
+
+test('Harvesting wheat, baking bread and eating it restores health', () => {
+  const sim = new Simulation()
+  sim.mobs.clear()
+  const user = join(sim)
+  const node = [...sim.nodes.values()].find((n) => n.item === 'wheat' && n.hp)
+  user.move(node)
+  user.send({ op: 'auto', target: node.id })
+  playCut(sim, user, cutting.rounds)
+  assert(user.profile.bag.wheat >= 2)
+  craftAt(user, sim, 'oven', 'bread')
+  assert.equal(user.profile.quests[2], 1)
+  assert.equal(user.profile.bag.bread, 2)
+  user.p.hp = 10
+  user.p.foodUntil = 0
+  user.action('eat', { item: 'bread' })
+  assert(user.p.hp > 10)
+  assert.equal(user.profile.bag.bread, 1)
 })
