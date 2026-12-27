@@ -237,18 +237,34 @@ export function teamChat(sim, p, kind, text) {
     })
 }
 
-// The directory contains no positions. Only party members receive remote vitals.
-export function socialState(sim, p, c, changes) {
-  const info = {
-    players: Array.from(sim.players.values(), (a) => ({
-      id: a.id,
-      name: a.name,
-      job: a.job,
-      level: a.level,
-      party: !!a.party,
-      guild: !!a.guild,
-    })),
+// Public presence is shared. Invitations, house contents and vitals stay per recipient.
+export function updateDirectory(sim) {
+  const previous = sim.directory
+  const entries = new Map()
+  const upsert = [],
+    remove = []
+  for (const { id, name, job, level, party, guild } of sim.players.values()) {
+    let row = previous?.entries.get(id)
+    if (
+      !row ||
+      row.name !== name ||
+      row.job !== job ||
+      row.level !== level ||
+      row.party !== !!party ||
+      row.guild !== !!guild
+    ) {
+      row = { id, name, job, level, party: !!party, guild: !!guild }
+      upsert.push(row)
+    }
+    entries.set(id, row)
   }
+  if (previous) for (const id of previous.entries.keys()) if (!entries.has(id)) remove.push(id)
+  if (!previous || upsert.length || remove.length)
+    sim.directory = { entries, players: [...entries.values()], delta: { upsert, remove } }
+}
+
+export function socialState(sim, p, c, changes) {
+  const info = {}
   for (const kind of ['party', 'guild']) {
     const team = p[kind]
     const from = invitation(sim, p, kind)
@@ -278,10 +294,15 @@ export function socialState(sim, p, c, changes) {
       }
   }
   const version = JSON.stringify(info)
-  if (c.social !== version) {
-    c.social = version
-    changes.social = info
+  if (!c.compact || !c.directory) {
+    if (c.social !== version || c.directory !== sim.directory)
+      changes.social = { ...info, players: sim.directory.players }
+  } else {
+    if (c.social !== version) changes.social = info
+    if (c.directory !== sim.directory) changes.roster = sim.directory.delta
   }
+  c.directory = sim.directory
+  c.social = version
   if (!p.party && !c.allies) return
   const allies = []
   for (const id of p.party?.members || []) {

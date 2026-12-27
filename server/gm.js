@@ -362,6 +362,7 @@ export function gmState(sim) {
       paused: sim.players.size === 0,
       hour: sim.hour,
       tickRate: server.tickRate,
+      timings: sim.timings.report(),
       mobs: sim.mobs.size,
       extraMobs: sim.extra,
       pets: sim.pets.size,

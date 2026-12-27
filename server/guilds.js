@@ -11,8 +11,7 @@ const memberKey = /^(account|name)-[A-Za-z0-9_]+$/
 export const guildPath = (dir) => join(dir, 'guilds.json')
 
 export function onlineMember(sim, key) {
-  for (const p of sim.players.values()) if (p.saveKey === key) return p
-  return null
+  return sim.online.get(key) ?? null
 }
 
 export function guildKey(sim, team, target) {

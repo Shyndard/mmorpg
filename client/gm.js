@@ -811,6 +811,15 @@ function statsTab(body) {
         ['Simulation', server.paused ? 'En pause' : 'En cours'],
         ['Heure', Math.floor(server.hour ?? state.hour) + ' h'],
         ['Cadence', server.tickRate + ' Hz'],
+        ...(server.timings
+          ? [
+              ['Cycle p95 / p99', server.timings.p95 + ' / ' + server.timings.p99 + ' ms'],
+              ['Cycles hors délai', server.timings.late + ' / ' + server.timings.count],
+              ['IA p95', server.timings.aiP95 + ' ms'],
+              ['Réplication p95', server.timings.replicationP95 + ' ms'],
+              ['Sauvegarde max.', server.timings.saveMax + ' ms'],
+            ]
+          : []),
         ['Créatures', server.mobs],
         ['Créatures ajoutées', server.extraMobs],
         ['Familiers', server.pets],

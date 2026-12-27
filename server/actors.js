@@ -224,8 +224,8 @@ function walk(m, dest, speed, anim) {
   if (!m.action) m.anim = anim
 }
 
-export function stepMob(sim, m) {
-  if (m.mega) return stepRaid(sim, m)
+export function stepMob(sim, m, nearby) {
+  if (m.mega) return stepRaid(sim, m, nearby)
   if ((m.summon || m.rift) && !living(m)) {
     sim.mobs.delete(m.id)
     return
@@ -288,7 +288,8 @@ export function stepMob(sim, m) {
   }
   if (!target) {
     let best = stats.aggro
-    for (const p of sim.players.values()) {
+    for (const p of nearby) {
+      if (p.kind !== 'player') continue
       const d = distance(p, m)
       if (living(p) && d < best && clearLine(m, p)) {
         best = d
@@ -297,7 +298,8 @@ export function stepMob(sim, m) {
       }
     }
     if (!target)
-      for (const pet of sim.pets.values()) {
+      for (const pet of nearby) {
+        if (pet.kind !== 'pet') continue
         const d = distance(pet, m)
         if (living(pet) && d < best && clearLine(m, pet)) {
           best = d
@@ -322,8 +324,8 @@ export function stepMob(sim, m) {
       if (!m.wave) {
         if (m.spent) m.finalWave = true
         m.spent = true
-        for (const p of sim.players.values())
-          if (living(p) && distance(p, m) <= wave.radius && clearLine(m, p))
+        for (const p of nearby)
+          if (p.kind === 'player' && living(p) && distance(p, m) <= wave.radius && clearLine(m, p))
             hit(sim, m, p, m.damage * wave.power)
       }
       return

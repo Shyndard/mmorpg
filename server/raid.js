@@ -54,7 +54,7 @@ function clearBrood(sim, m) {
   m.shield = count > 0
 }
 
-export function stepRaid(sim, m) {
+export function stepRaid(sim, m, candidates) {
   if (m.shield) clearBrood(sim, m)
   if (!living(m)) {
     if (m.dungeon) return
@@ -62,7 +62,7 @@ export function stepRaid(sim, m) {
     if (m.respawn <= 0) awaken(m)
     return
   }
-  const nearby = [...sim.players.values()].filter((p) => living(p) && distance(p, m) <= raid.radius)
+  const nearby = candidates.filter((p) => p.kind === 'player' && living(p) && distance(p, m) <= raid.radius)
   if (!nearby.length) {
     if (m.aggro || m.partySize) {
       awaken(m)

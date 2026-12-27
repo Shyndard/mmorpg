@@ -111,7 +111,7 @@ const saveDir =
   process.env.FROSTVALE_SAVE === '0'
     ? null
     : process.env.FROSTVALE_SAVE_DIR || join(root, server.saveDir || 'save')
-const sim = new Simulation({
+export const sim = new Simulation({
   saveDir,
   onEvent: ({ type, name, account }) => {
     const owner = account || 'sans compte'

@@ -21,7 +21,7 @@ export function connect(join, input, handle, lost) {
   const timeout = setTimeout(() => {
     if (!active) socket.close()
   }, 12000)
-  socket.onopen = () => send({ ...join, delta: true })
+  socket.onopen = () => send({ ...join, delta: true, stream: 2 })
   socket.onmessage = (event) => {
     const msg = JSON.parse(event.data)
     if (msg.op === 'welcome') active = true

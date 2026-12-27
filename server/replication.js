@@ -1,5 +1,7 @@
-import { socialState } from './social.js'
-import { distance, server, game, travelDelay } from './data.js'
+import { entityPatch } from '../shared/stream.js'
+import { SpatialIndex } from './spatial.js'
+import { socialState, updateDirectory } from './social.js'
+import { server, game, travelDelay } from './data.js'
 
 // Only send the public view of simulation objects. Quantization suppresses
 // micro-updates, particularly for regen and floating-point movement.
@@ -88,52 +90,155 @@ export function snapshot(e, time = 0) {
   return view
 }
 
-export function replicate(sim) {
-  if (!sim.players.size) return
-  const views = []
-  const viewers = [...sim.players.values()]
-  for (const list of [sim.players, sim.guards, sim.npcs, sim.mobs, sim.pets, sim.fields, sim.stations])
-    for (const e of list.values()) {
-      if (e.kind === 'pet' && e.instance) continue
-      // Cull before quantizing and serializing the expanded wilderness population.
-      if (
-        e.kind === 'mob' &&
-        !e.instance &&
-        !e.mega &&
-        !viewers.some(
-          (p) =>
-            !p.instance &&
-            Math.abs(e.x - p.x) <= game.mobDistance + 0.01 &&
-            Math.abs(e.z - p.z) <= game.mobDistance + 0.01,
-        )
-      )
-        continue
-      const current = snapshot(e, sim.time)
-      views.push([current, JSON.stringify(current)])
+// Peers have no use for input acknowledgements or the owner's ability timers.
+function publicPlayer({ seq, cd, auto, foodCooldown, travelDelay, nextXp, ...peer }) {
+  return peer
+}
+
+// Changes are computed once per entity. Keep only the last snapshot, never a
+// chain of old frames. Each observer remembers the state it actually received.
+function frameFor(sim, e, view) {
+  const previous = sim.views.get(e)
+  const patch = entityPatch(previous, view)
+  if (patch) sim.views.set(e, view)
+  else view = previous
+  const frame = { view, previous, patch }
+  if (e.kind === 'player' || e.kind === 'pet') {
+    const peer = e.kind === 'player' && patch ? publicPlayer(patch) : patch
+    const keys = peer ? Object.keys(peer) : []
+    frame.peer = keys.length > 1 ? peer : null
+    frame.motionOnly = keys.every((k) => ['id', 'x', 'y', 'z', 'yaw'].includes(k))
+    // Stagger the same actor identically across all observers.
+    frame.phase = sim.frameNumber + Number(e.id.slice(e.kind === 'pet' ? 2 : 1))
+  }
+  return frame
+}
+
+function publish(observer, frame, distanceSquared) {
+  const { c, p, next, entities } = observer
+  const { view, patch, previous } = frame
+  const id = view.id
+  const seen = c.seen.get(id)
+  next.set(id, view)
+  if (seen === view) return
+  const remote = c.compact && p.id !== id && frame.phase !== undefined
+  if (!seen || !c.delta) {
+    if (remote && view.kind === 'player') entities.push((frame.publicView ??= publicPlayer(view)))
+    else entities.push(view)
+    return
+  }
+  if (!remote) {
+    entities.push(seen === previous && patch ? patch : view)
+    return
+  }
+  if (frame.motionOnly) {
+    if (!frame.peer && seen === previous) return
+    const interval =
+      distanceSquared >= server.distantRange ** 2 ? server.distantMotionTicks : server.peerMotionTicks
+    if (frame.phase % interval !== 0) {
+      next.set(id, seen)
+      return
     }
-  for (const [id, p] of sim.players) {
-    const c = sim.clients.get(id)
-    const entities = [],
-      remove = [],
-      next = new Map()
-    for (const [entity, version] of views) {
-      const range =
-        entity.kind === 'mob'
-          ? game.mobDistance
-          : ['npc', 'station', 'guard'].includes(entity.kind)
-            ? game.npcDistance
-            : server.viewRange
-      if (distance(p, entity) > (p.dungeon || entity.mega ? server.viewRange : range)) continue
-      next.set(entity.id, version)
-      if (c.seen.get(entity.id) !== version) entities.push(entity)
-    }
-    for (const tree of p.instance ? [] : [...sim.nearbyTrees(p), ...sim.regrowing]) {
-      if (tree.fir === undefined) continue
-      const version = tree.hp ? tree.cutter || true : false
+    entities.push((frame.motion ??= [id, view.x, view.y, view.z, view.yaw]))
+    return
+  }
+  // An animation, hit, equipment change etc. must also flush any held position.
+  if (seen !== previous && !frame.peer.kind) {
+    entities.push((frame.catchUp ??= { ...frame.peer, x: view.x, y: view.y, z: view.z, yaw: view.yaw }))
+  } else entities.push(frame.peer)
+}
+
+function distribute(sim, e, index, range) {
+  let frame
+  for (const observer of index.at(e)) {
+    const { p } = observer
+    const dx = p.x - round(e.x),
+      dz = p.z - round(e.z)
+    const squared = dx * dx + dz * dz
+    if (squared > range * range) continue
+    frame ??= frameFor(sim, e, snapshot(e, sim.time))
+    publish(observer, frame, squared)
+  }
+}
+
+function updateMarket(sim) {
+  const old = sim.market
+  if (old?.version === sim.marketVersion) return
+  const lots = [...sim.lots.values()]
+  const upsert = lots.filter((lot) => old?.entries.get(lot.id) !== lot)
+  const remove = old ? old.lots.filter((lot) => !sim.lots.has(lot.id)).map((lot) => lot.id) : []
+  sim.market = { version: sim.marketVersion, lots, entries: new Map(sim.lots), delta: { upsert, remove } }
+}
+
+// Trees are also drawn by the static forest beyond the entity radius. Share
+// one set of fallen trees and only broadcast transitions, including on login.
+function updateStumps(sim) {
+  const previous = sim.stumps
+  const stumps = new Map()
+  for (const tree of sim.regrowing) {
+    if (tree.fir === undefined) continue
+    stumps.set(tree.id, previous?.get(tree.id) ?? snapshot(tree))
+  }
+  if (!previous || previous.size !== stumps.size || [...stumps.keys()].some((id) => !previous.has(id)))
+    sim.stumps = stumps
+}
+
+function syncTrees(sim, observer, remove) {
+  const { p, c, next, entities } = observer
+  const stumps = p.instance ? null : sim.stumps
+  if (!p.instance) {
+    for (const tree of sim.nearbyTrees(p)) {
+      const version = tree.cutter || true
       next.set(tree.id, version)
       if (c.seen.get(tree.id) !== version) entities.push(snapshot(tree))
     }
-    for (const key of c.seen.keys()) if (!next.has(key)) remove.push(key)
+  }
+  if (c.stumps !== stumps) {
+    if (stumps) for (const [id, tree] of stumps) if (!c.stumps?.has(id)) entities.push(tree)
+    if (c.stumps) for (const id of c.stumps.keys()) if (!stumps?.has(id) && !next.has(id)) remove.push(id)
+    c.stumps = stumps
+  }
+}
+
+export function replicate(sim) {
+  if (!sim.players.size) return
+  sim.views ??= new WeakMap()
+  sim.frameNumber = (sim.frameNumber ?? 0) + 1
+  updateDirectory(sim)
+  updateMarket(sim)
+  updateStumps(sim)
+  const local = new SpatialIndex(),
+    regional = new SpatialIndex()
+  const observers = []
+  for (const p of sim.players.values()) {
+    const observer = { p, c: sim.clients.get(p.id), entities: [], next: new Map() }
+    observers.push(observer)
+    // Include a margin for the rounding of entity positions at cell boundaries.
+    local.add(p, Math.max(game.mobDistance, game.npcDistance) + 0.01, observer)
+    regional.add(p, server.viewRange + 0.01, observer)
+  }
+  for (const e of sim.players.values()) distribute(sim, e, regional, server.viewRange)
+  for (const list of [sim.guards, sim.npcs, sim.stations])
+    for (const e of list.values()) distribute(sim, e, local, game.npcDistance)
+  for (const e of sim.mobs.values()) {
+    if (e.mega || e.instance) distribute(sim, e, regional, server.viewRange)
+    else distribute(sim, e, local, game.mobDistance)
+  }
+  for (const e of sim.pets.values()) if (!e.instance) distribute(sim, e, regional, server.viewRange)
+  for (const e of sim.fields) distribute(sim, e, regional, server.viewRange)
+  const total =
+    sim.players.size +
+    sim.guards.size +
+    sim.npcs.size +
+    sim.stations.size +
+    sim.mobs.size +
+    sim.pets.size +
+    sim.nodes.size
+  for (const observer of observers) {
+    const { p, c, entities, next } = observer
+    const remove = []
+    syncTrees(sim, observer, remove)
+    for (const key of c.seen.keys()) if (!next.has(key) && !c.stumps?.has(key)) remove.push(key)
     const changes = {}
     socialState(sim, p, c, changes)
     if (p.cut || c.cutting) {
@@ -145,7 +250,8 @@ export function replicate(sim) {
       p.profileDirty = false
     }
     if (c.marketVersion !== sim.marketVersion) {
-      changes.lots = [...sim.lots.values()]
+      if (c.compact && c.marketVersion !== undefined) changes.market = sim.market.delta
+      else changes.lots = sim.market.lots
       c.marketVersion = sim.marketVersion
     }
     c.seen = next
@@ -158,14 +264,6 @@ export function replicate(sim) {
     )
       continue
     c.lastState = sim.time
-    c.send({
-      ...changes,
-      op: 'state',
-      hour: sim.hour,
-      players: sim.players.size,
-      total: views.length + sim.nodes.size - sim.fields.length,
-      entities,
-      remove,
-    })
+    c.send({ ...changes, op: 'state', hour: sim.hour, players: sim.players.size, total, entities, remove })
   }
 }

@@ -16,7 +16,7 @@ async function measure(count, dense) {
   const { server, game, setLevel } = await import('../server/data.js')
   const { maxLevel } = await import('../shared/rules.js')
   const { movePetToInstance } = await import('../server/familiars.js')
-  const { socialState } = await import('../server/social.js')
+  const { socialState, updateDirectory } = await import('../server/social.js')
   const { limit, height, blocked } = await import('../shared/world.js')
   // Only this disposable child sees a different limit. No file or socket is opened for players.
   server.maxPlayers = count
@@ -29,7 +29,7 @@ async function measure(count, dense) {
     const c = sim.connect((msg) => {
       bytes += Buffer.byteLength(JSON.stringify(msg))
     })
-    sim.receive(c, { op: 'join', name: 'Bot' + i, race: 0, job: 0, color: '#336699', delta: true })
+    sim.receive(c, { op: 'join', name: 'Bot' + i, race: 0, job: 0, color: '#336699', delta: true, stream: 2 })
     const p = sim.players.get(c.id)
     if (!p) throw new Error('Join rejected for bot ' + i)
     setLevel(p, maxLevel)
@@ -72,6 +72,7 @@ async function measure(count, dense) {
   const social = []
   for (let i = 0; i < 5; i++) {
     const t = performance.now()
+    updateDirectory(sim)
     for (const c of clients) socialState(sim, sim.players.get(c.id), c, {})
     social.push(performance.now() - t)
   }
@@ -155,6 +156,7 @@ if (process.argv[2] === '--saves') {
     JSON.stringify(
       {
         started,
+        stream: 2,
         node: process.version,
         cpu: cpus()[0].model,
         platform: process.platform,

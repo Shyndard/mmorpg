@@ -1,5 +1,6 @@
 import { dismount, ride } from './mounts.js'
-import { entityStream } from '../shared/stream.js'
+import { SpatialIndex } from './spatial.js'
+import { TickTimings } from './timings.js'
 import { leaveTeams, socialAction, teamChat } from './social.js'
 import economy from '../config/economy.json' with { type: 'json' }
 import raid from '../config/raid.json' with { type: 'json' }
@@ -11,8 +12,8 @@ import { action, gather, harvest } from './economy.js'
 import { removeListings } from './market.js'
 import { exitHouse as housingExit, housingAction } from './housing.js'
 import { spawnPet, stepPet, movePetToInstance } from './familiars.js'
-import { height, npcs, sites, trees, canInteract, cityTree } from '../shared/world.js'
-import { game, server, races, classes, dt, distance, living, resetPlayer } from './data.js'
+import { height, npcs, sites, trees, canInteract, cityTree, blocked, inTown } from '../shared/world.js'
+import { game, server, races, classes, monsters, dt, distance, living, resetPlayer } from './data.js'
 import { nearRelay, relays, lairPoints } from '../shared/geography.js'
 import { places } from '../shared/world.js'
 import { notify, progress } from './progression.js'
@@ -29,6 +30,33 @@ import { attachGuild, readGuilds, rememberMember, writeGuilds } from './guilds.j
 import { mkdirSync } from 'node:fs'
 
 const forestKey = (x, z) => Math.floor(x / server.treeRange) + ',' + Math.floor(z / server.treeRange)
+const wakeRange = game.mobDistance + 10
+const perceptionRange = Math.max(
+  wakeRange,
+  raid.radius,
+  bosses.shockwave.radius,
+  ...monsters.map((m) => m.aggro),
+)
+const offset = (index) => (index % 2 ? 1 : -1) * Math.ceil(index / 2) * server.spawnSpacing
+
+// Keep arrivals in the starter town even when many heroes join simultaneously.
+function placeArrival(p, players) {
+  for (let i = 0; i < server.spawnColumns ** 2; i++) {
+    const x = game.spawn.x + offset(i % server.spawnColumns)
+    const z = game.spawn.z + offset(Math.floor(i / server.spawnColumns))
+    if (!inTown(x, z) || blocked(x, z)) continue
+    let occupied = false
+    for (const other of players.values())
+      if (!other.instance && (other.x - x) ** 2 + (other.z - z) ** 2 < 1) {
+        occupied = true
+        break
+      }
+    if (!occupied) {
+      Object.assign(p, { x, z, y: height(x, z) })
+      return
+    }
+  }
+}
 function input(p, msg, time) {
   const { x, z, yaw, seq } = msg
   if (
@@ -56,6 +84,7 @@ function input(p, msg, time) {
 export class Simulation {
   constructor({ saveDir = null, saveSeconds = server.saveSeconds, onEvent = () => {} } = {}) {
     this.time = 0
+    this.timings = new TickTimings()
     this.hour = game.startingHour
     this.saveDir = saveDir
     this.saveSeconds = saveSeconds
@@ -66,6 +95,7 @@ export class Simulation {
     this.rifts = new Map()
     this.wellTimers = new Map()
     this.players = new Map()
+    this.online = new Map()
     this.mobs = new Map()
     this.pets = new Map()
     this.guards = createGuards()
@@ -216,6 +246,7 @@ export class Simulation {
     const pet = p?.pet
     if (pet) this.pets.delete(pet)
     this.players.delete(c.id)
+    if (p) this.online.delete(p.saveKey)
     maintainDungeons(this)
     for (const mob of this.mobs.values()) mob.participants.delete(c.id)
   }
@@ -272,16 +303,9 @@ export class Simulation {
     p.account = c.account
     p.saveKey = heroKey(p.name)
     p.gm = isGmEntitlements(c.entitlements)
-    // Stagger new arrivals so that two players can immediately see each other.
-    if (!saved)
-      for (let i = 0; i < server.maxPlayers; i++) {
-        const x = game.spawn.x + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 1.25
-        if (!Array.from(this.players.values()).some((other) => distance({ x, z: p.z }, other) < 1)) {
-          p.x = x
-          break
-        }
-      }
+    if (!saved) placeArrival(p, this.players)
     this.players.set(c.id, p)
+    this.online.set(p.saveKey, p)
     spawnPet(this, p)
     attachGuild(this, p)
     this.onEvent({
@@ -289,12 +313,8 @@ export class Simulation {
       name: p.name,
       account: c.account,
     })
-    if (msg.delta === true) {
-      c.delta = true
-      const encode = entityStream(true),
-        send = c.send
-      c.send = (message) => send(encode(message))
-    }
+    c.delta = msg.delta === true
+    c.compact = c.delta && msg.stream === 2
     c.send({ op: 'welcome', id: c.id })
   }
 
@@ -376,6 +396,7 @@ export class Simulation {
 
   tick() {
     if (!this.players.size) return
+    const start = performance.now()
     this.time += dt
     this.hour = (this.hour + (24 * dt) / game.daySeconds) % 24
     maintainDungeons(this)
@@ -410,9 +431,14 @@ export class Simulation {
         )
       }
     }
+    const beforeAI = performance.now()
     for (const pet of this.pets.values()) if (!pet.instance) stepPet(this, pet)
-    const nearby = [...this.players.values(), ...this.pets.values()].filter((e) => !e.instance)
+    // Positions are stable during the monster phase, including dungeon summons.
+    const targets = new SpatialIndex()
+    for (const p of this.players.values()) targets.add(p, perceptionRange)
+    for (const pet of this.pets.values()) targets.add(pet, perceptionRange)
     for (const m of this.mobs.values()) {
+      const nearby = targets.at(m)
       if (
         m.hp &&
         !m.mega &&
@@ -421,14 +447,13 @@ export class Simulation {
         !m.summon &&
         !m.intruder &&
         !m.instance &&
-        !nearby.some(
-          (e) => Math.abs(e.x - m.x) < game.mobDistance + 10 && Math.abs(e.z - m.z) < game.mobDistance + 10,
-        )
+        !nearby.some((e) => Math.abs(e.x - m.x) < wakeRange && Math.abs(e.z - m.z) < wakeRange)
       )
         continue
-      stepMob(this, m)
+      stepMob(this, m, nearby)
     }
     stepGuards(this)
+    const afterAI = performance.now()
     for (const p of this.players.values())
       if (p.cut) {
         const result = stepCut(this, p)
@@ -439,7 +464,10 @@ export class Simulation {
         node.hp = 1
         this.regrowing.delete(node)
       }
+    const beforeSend = performance.now()
     replicate(this)
+    const afterSend = performance.now()
     if (this.saveDir && Date.now() - this.savedAt >= this.saveSeconds * 1000) this.saveAll()
+    this.timings.record(start, beforeAI, afterAI, beforeSend, afterSend, performance.now())
   }
 }

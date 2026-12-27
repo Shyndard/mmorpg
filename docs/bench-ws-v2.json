@@ -1,0 +1,21 @@
+{
+  "node": "v26.15.1",
+  "count": 50,
+  "seconds": 65,
+  "saved": 50,
+  "movesPerClient": 1587,
+  "acknowledgements": 79092,
+  "ackP95Ms": 49.7,
+  "ackP99Ms": 50.8,
+  "payloadMbps": 15.48,
+  "timings": {
+    "count": 1500,
+    "p95": 7.76,
+    "p99": 8.14,
+    "max": 14.85,
+    "late": 0,
+    "aiP95": 1.92,
+    "replicationP95": 5.04,
+    "saveMax": 10.28
+  }
+}

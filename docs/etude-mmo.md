@@ -2,6 +2,8 @@
 
 Étude technique du 27 décembre 2026 · Copie de travail issue de `63e142f`, modifications locales incluses, après retrait de l’éditeur.
 
+**Mise à jour du 28 décembre 2026** · La [première refonte de la réplication](replication-v2.md) a été implémentée et mesurée. Les chiffres ci-dessous décrivent la version antérieure. Le banc actuel demande désormais le flux compact.
+
 ## Décision proposée
 
 Viser **2 000 joueurs simultanés dans un même royaume**, avec un premier rassemblement de **100 combattants** puis un essai à **200**. Ces seuils sont des objectifs de validation. Les joueurs partagent les mêmes ressources, les mêmes boss, les guildes et le commerce. Plusieurs processus peuvent calculer ce monde sans créer de copies de la carte. Garder la limite publique à 10 pendant la qualification.
