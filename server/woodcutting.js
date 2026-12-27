@@ -1,5 +1,6 @@
+import { dismount } from './mounts.js'
 import economy from '../config/economy.json' with { type: 'json' }
-import { grade } from '../shared/harvest.js'
+import { grade, targetTime } from '../shared/harvest.js'
 import rules from '../config/woodcutting.json' with { type: 'json' }
 import { canInteract, move, height, swimming } from '../shared/world.js'
 import { act, dt, face, distance, living } from './data.js'
@@ -13,9 +14,19 @@ export function beginCut(sim, p, node) {
     )
   if (((p.vy || p.jump) && !p.swim) || p.action)
     return sim.error(p, 'Posez les pieds au sol et attendez la fin de votre geste.')
+  dismount(p)
   node.cutter = p.id
+  const difficulty = rules.difficulty[node.item] ?? 0
+  const challenge = rules.challenges[difficulty]
   p.cut = {
-    precision: rules.difficulty[node.item] ?? 1,
+    difficulty,
+    precision: challenge.precision,
+    rounds: rules.rounds + challenge.extra,
+    required: challenge.required,
+    sweep: rules.sweep,
+    drift: 0,
+    reverse: false,
+    code: 'Space',
     id: ++sim.serial,
     target: node.id,
     round: -1,
@@ -42,15 +53,17 @@ export function chop(sim, p, msg) {
   if (msg.op === 'cancelCut') return endCut(sim, p, 'Récolte interrompue.')
   if (cut.round < 0 || cut.results.length !== cut.round || msg.round !== cut.round || cut.swing || !living(p))
     return
-  const delta = cut.elapsed - cut.center
+  const delta = cut.elapsed - targetTime(cut, cut.elapsed)
   const result =
-    Math.abs(delta) <= rules.perfect * cut.precision
-      ? 'perfect'
-      : Math.abs(delta) <= rules.window * cut.precision
-        ? 'hit'
-        : delta < 0
-          ? 'early'
-          : 'late'
+    (msg.code ?? 'Space') !== cut.code
+      ? 'wrong'
+      : Math.abs(delta) <= rules.perfect * cut.precision
+        ? 'perfect'
+        : Math.abs(delta) <= rules.window * cut.precision
+          ? 'hit'
+          : delta < 0
+            ? 'early'
+            : 'late'
   cut.results.push(result)
   cut.swing = rules.swing
 }
@@ -58,7 +71,13 @@ export function chop(sim, p, msg) {
 function nextPass(cut) {
   cut.round++
   cut.elapsed = 0
-  cut.center = rules.sweep * (rules.centerMin + Math.random() * (rules.centerMax - rules.centerMin))
+  const spec = rules.challenges[cut.difficulty]
+  const choices = spec.keys.filter((code) => code !== cut.code)
+  cut.code = cut.round && choices.length ? choices[Math.floor(Math.random() * choices.length)] : 'Space'
+  cut.reverse = cut.difficulty >= 2 ? Math.random() < 0.5 : !!(cut.round % 2)
+  cut.sweep = rules.sweep / (spec.speed * (cut.difficulty >= 2 ? 0.91 + Math.random() * 0.18 : 1))
+  cut.drift = (Math.random() < 0.5 ? -1 : 1) * spec.drift
+  cut.center = cut.sweep * (rules.centerMin + Math.random() * (rules.centerMax - rules.centerMin))
 }
 
 export function stepCut(sim, p) {
@@ -125,10 +144,10 @@ export function stepCut(sim, p) {
     }
     cut.swing = Math.max(0, cut.swing - dt)
   }
-  if (cut.elapsed < rules.sweep || cut.swing) return
+  if (cut.elapsed < cut.sweep || cut.swing) return
   if (cut.results.length === cut.round) cut.results.push('miss')
-  if (cut.results.length < rules.rounds) return nextPass(cut)
-  const score = grade(cut.results)
+  if (cut.results.length < cut.rounds) return nextPass(cut)
+  const score = grade(cut.results, cut)
   endCut(sim, p)
   if (!score.quantity)
     return sim.error(

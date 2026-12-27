@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join as joinPath } from 'node:path'
 import test from 'node:test'
+import terrain from '../config/terrain.json' with { type: 'json' }
 import raid from '../config/raid.json' with { type: 'json' }
 import { threatened } from '../shared/raid.js'
 import { move as walk, atDungeonDoor } from '../shared/world.js'
@@ -28,7 +29,17 @@ import { items, rarity } from '../shared/items.js'
 import { professions, unlockedGather, unlockedRecipe } from '../shared/professions.js'
 import talents from '../config/talents.json' with { type: 'json' }
 import { activeQuest, dangerTier, killXp, maxLevel, rank, tooDangerous, zoneGap } from '../shared/rules.js'
-import { blocked, canInteract, height, houseWorld, random, trees, places } from '../shared/world.js'
+import {
+  blocked,
+  canInteract,
+  height,
+  houseWorld,
+  random,
+  trees,
+  places,
+  zone,
+  areaLevel,
+} from '../shared/world.js'
 
 function join(sim, job = 0, account = null, entitlements = []) {
   const messages = []
@@ -171,11 +182,12 @@ test('Market holds lots, checks funds and ownership, and pays for a single sale 
 
 function playCut(sim, user, hits) {
   const cut = user.p.cut
-  for (let i = 0; i < cutting.rounds; i++) {
+  if (hits === cutting.rounds) hits = cut.rounds
+  for (let i = 0; i < cut.rounds; i++) {
     for (let t = 0; t < 3 / dt && cut.round < i; t++) sim.tick()
     assert.equal(cut.round, i)
-    if (i < hits) advance(sim, cut.center)
-    const input = { op: 'chop', id: cut.id, round: i }
+    if (i < hits) advance(sim, Math.max(0, cut.center - cut.elapsed - dt / 2))
+    const input = { op: 'chop', id: cut.id, round: i, code: cut.code }
     user.send(input)
     user.send(input)
     assert.equal(cut.results.length, i + 1)
@@ -993,6 +1005,46 @@ test('Game master no clip flies through obstacles and lands on solid ground', ()
   gm.send({ op: 'gm', action: 'noclip' })
   assert.equal(gm.messages.at(-1).text, 'Action réservée au maître du jeu.')
   assert.equal(gm.p.noclip, false)
+})
+
+test('Game masters inspect connected heroes and instance usage', () => {
+  const saveDir = mkdtempSync(joinPath(tmpdir(), 'frostvale-gm-stats-'))
+  const sim = new Simulation({ saveDir })
+  const gm = join(sim, 0, 'veille', ['game-master'])
+  const guest = join(sim, 1)
+  guest.send({ op: 'gm', action: 'inspect' })
+  assert.equal(guest.messages.at(-1).text, 'Action réservée au maître du jeu.')
+  assert.equal(
+    guest.messages.some((message) => message.op === 'gm'),
+    false,
+  )
+  gm.send({ op: 'gm', action: 'inspect' })
+  const roster = gm.messages.at(-1)
+  assert.equal(roster.op, 'gm')
+  assert.equal(roster.server.online, 2)
+  assert.equal(roster.server.maxPlayers, server.maxPlayers)
+  assert.equal(roster.server.connections, 2)
+  assert.equal(roster.server.paused, false)
+  assert.equal(roster.server.guilds, 0)
+  assert.ok(roster.server.mobs > 0)
+  assert.equal(roster.server.guards, sim.guards.size)
+  const sheet = roster.players.find((hero) => hero.id === guest.p.id)
+  assert.equal(sheet.level, guest.p.level)
+  assert.equal(sheet.zone, zone(guest.p.x, guest.p.z))
+  assert.equal(sheet.areaLevel, areaLevel(guest.p))
+  assert.equal(sheet.account, '')
+  assert.equal(sheet.dead, false)
+  assert.equal(roster.players.find((hero) => hero.id === gm.p.id).account, 'veille')
+  assert.equal(roster.players.find((hero) => hero.id === gm.p.id).gm, true)
+  assert.ok(roster.instance.memory.rss > 0)
+  assert.ok(roster.instance.memory.heapUsed > 0)
+  assert.ok(roster.instance.ram.total > 0)
+  assert.ok(roster.instance.ram.used >= 0)
+  assert.ok(roster.instance.disk.total > 0)
+  assert.equal(roster.instance.cpuCount >= 1, true)
+  assert.equal(roster.instance.load.length, 3)
+  assert.equal(Number.isFinite(roster.instance.cpuPercent), true)
+  assert.equal(roster.instance.pid, process.pid)
 })
 
 test('The action-bar consumable eats the assigned inventory item', () => {
@@ -2784,4 +2836,106 @@ test('Water cancels jump impulses and level gaps amplify incoming damage', () =>
   }
   const same = damage(1)
   assert(damage(3) > same * 1.35)
+})
+
+test('Mounts enforce unlocks and dismount on water, instance entry or combat', () => {
+  const sim = new Simulation()
+  sim.mobs.clear()
+  const u = join(sim)
+  const ride = (index) => u.send({ op: 'mount', index })
+  ride(1)
+  assert(u.p.mount == null)
+  ride(0)
+  sim.tick()
+  assert.equal(u.p.mount, 0)
+  assert(u.p.speed > game.speed)
+  u.send({ op: 'skill', skill: 1 })
+  u.send({ op: 'auto', target: 'r0' })
+  assert.equal(u.p.mount, 0)
+  const wheat = sim.fields.find((n) => n.item === 'wheat')
+  u.move(harvestSpot(wheat))
+  u.send({ op: 'auto', target: wheat.id })
+  assert(u.p.cut)
+  assert.equal(u.p.mount, null)
+  u.send({ op: 'cancelCut', id: u.p.cut.id })
+  ride(0)
+  assert.equal(u.p.mount, 0)
+  u.move({ x: 119, z: -31 })
+  sim.tick()
+  ride(0)
+  assert.equal(u.p.mount, null)
+  u.move(game.spawn)
+  sim.tick()
+  setLevel(u.p, 9)
+  ride(2)
+  assert.equal(u.p.mount, 2)
+  u.p.instance = 'hall'
+  sim.tick()
+  ride(0)
+  assert.equal(u.p.mount, null)
+  u.p.instance = null
+  ride(0)
+  assert.equal(u.p.mount, 0)
+  hit(sim, sim.spawn(0, 0, 35), u.p, 1)
+  ride(0)
+  assert.equal(u.p.mount, null)
+})
+
+test('Rare nodes require the announced key and enough hits across six passes', () => {
+  const sim = new Simulation()
+  sim.mobs.clear()
+  const u = join(sim)
+  learnAllTrades(u)
+  const node = sim.fields.find((n) => n.item === 'shard')
+  u.move(harvestSpot(node))
+  u.send({ op: 'auto', target: node.id })
+  const cut = u.p.cut
+  assert.equal(cut.rounds, 6)
+  assert.equal(cut.required, 4)
+  advance(sim, 2 * dt)
+  for (let i = 0; i < 6; i++) {
+    for (let n = 0; n < 3 / dt && cut.round < i; n++) sim.tick()
+    assert.equal(cut.round, i)
+    advance(sim, Math.max(0, cut.center - cut.elapsed - dt / 2))
+    u.send({
+      op: 'chop',
+      id: cut.id,
+      round: i,
+      code: i < 3 ? cut.code : cut.code === 'Space' ? 'KeyF' : 'Space',
+    })
+    assert.equal(cut.results[i], i < 3 ? 'perfect' : 'wrong')
+  }
+  advance(sim, 2)
+  assert(!u.profile.bag.shard)
+  assert(node.hp)
+})
+
+test('Arena and warning margins remain level even on uneven ground', () => {
+  const old = terrain.offset
+  try {
+    terrain.offset = {}
+    for (let x = -15; x <= 15; x++)
+      for (let z = 40; z <= 75; z++) terrain.offset[x + ',' + z] = x % 2 ? 7 : -5
+    for (let a = 0; a < 6.28; a += 0.1)
+      for (let r = 0; r <= raid.radius + 8; r += 2)
+        assert.equal(height(raid.x + r * Math.sin(a), raid.z + r * Math.cos(a)), 0)
+  } finally {
+    terrain.offset = old
+  }
+})
+
+test('Crops and rare nodes follow the level of their actual territory', () => {
+  const { fields } = new Simulation()
+  for (const [item, min, max] of [
+    ['wheat', 1, 3],
+    ['rye', 1, 6],
+    ['herb', 4, 10],
+    ['shard', 7, 10],
+  ]) {
+    const levels = fields.filter((n) => n.item === item).map(areaLevel)
+    assert.equal(Math.min(...levels), min, item)
+    assert.equal(Math.max(...levels), max, item)
+    if (item === 'wheat')
+      for (let level = 1; level <= 3; level++) assert(levels.filter((n) => n === level).length >= 12)
+  }
 })

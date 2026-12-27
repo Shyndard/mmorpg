@@ -41,6 +41,12 @@ try {
       if (msg.type() === 'error') console.error(msg.text())
     })
     await page.addInitScript(() => {
+      window.audioClips = []
+      const start = AudioBufferSourceNode.prototype.start
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        window.audioClips.push(this.loop ? 'music' : 'effect')
+        return start.apply(this, args)
+      }
       window.fullscreenRequests = 0
       Element.prototype.requestFullscreen = function () {
         window.fullscreenRequests++
@@ -159,6 +165,19 @@ try {
   if (!process.env.STEP_FRAMES) console.log(await a.page.locator('#debug').textContent())
   await say(a.page, '/teleport 0')
   await wait(() => a.seen.get('Astrid').z === 10)
+  await a.page.keyboard.press('r')
+  await wait(() => b.seen.get('Astrid')?.mount === 0)
+  await a.page.mouse.move(160, 160)
+  await a.page.mouse.down()
+  await a.page.mouse.move(425, 160)
+  await a.page.mouse.up()
+  await a.page.waitForTimeout(300)
+  if (process.env.SHOTS) await a.page.screenshot({ path: process.env.SHOTS + '/riding.jpg' })
+  await a.page.mouse.down()
+  await a.page.mouse.move(160, 160)
+  await a.page.mouse.up()
+  await a.page.keyboard.press('r')
+  await wait(() => b.seen.get('Astrid')?.mount === null)
   await say(a.page, '/spawn 0')
   await wait(() => a.seen.get('Astrid').z === 10 && a.events.some((e) => e.text?.includes('apparaît')))
   const nearMarmot = (peer) =>
@@ -174,7 +193,10 @@ try {
   await wait(() => a.events.filter((e) => e.op === 'xp').length >= 2)
   await wait(() => a.seen.get('Borin').xp === 30 && b.seen.get('Astrid').xp === 30)
   assert.equal(b.seen.get('Astrid').xp, 30)
-  console.log('Cooperation and XP')
+  await a.page.waitForFunction(
+    () => window.audioClips.includes('music') && window.audioClips.includes('effect'),
+  )
+  console.log('Cooperation, XP and audio')
   if (process.env.SHOTS) await a.page.screenshot({ path: process.env.SHOTS + '/duo.jpg' })
   await a.page.keyboard.press('Escape')
   if (await a.page.locator('#overlay').isHidden()) await a.page.keyboard.press('Escape')
@@ -187,6 +209,10 @@ try {
   await a.page.keyboard.press('Escape')
   if (await a.page.locator('#overlay').isHidden()) await a.page.keyboard.press('Escape')
   await a.page.waitForSelector('#menu button')
+  await a.page.getByText('Son', { exact: true }).click()
+  await a.page.locator('#sound-music').fill('24')
+  assert.equal(await a.page.evaluate(() => localStorage.getItem('frostvale.music')), '24')
+  await a.page.getByText('Retour', { exact: true }).click()
   const panelSize = (el) => [el.offsetWidth, el.offsetHeight]
   const menuSize = await a.page.locator('#menu').evaluate(panelSize)
   await a.page.getByText('Graphismes', { exact: true }).dispatchEvent('click')
@@ -435,7 +461,9 @@ try {
   await click(page, 'Panoplies')
   await shot(page, 'sets')
   await key(page, 'Escape')
-  await go(a, 34, 8)
+  await go(a, 27, 35)
+  await shot(page, 'wheat')
+  await wait(() => a.seen.get('Astrid').z === 35)
   await page.waitForFunction(() => document.querySelector('#near').textContent.includes('Blé'))
   await page.waitForSelector('#near:enabled')
   await shot(page, 'field')
@@ -593,6 +621,8 @@ try {
   await key(page, 'Escape')
   await rewriteSave(page, saveDir, 'Astrid', (data) => {
     data.profile.gold = 50
+    data.profile.trades.mine = 18
+    data.profile.skills.mine = [0, 1, 2, 4]
   })
   a.seen.clear()
   await rejoinHero(page, url, 'Astrid')
@@ -671,6 +701,20 @@ try {
   console.log('Party, guild, atlas, wild tree and contracts OK')
   await b.page.context().close()
   await page.waitForSelector('#allies .frame', { state: 'detached' })
+  await go(a, 47.75, 392.75)
+  await page.locator('#near').filter({ hasText: 'Veine cristalline' }).waitFor()
+  await key(page, 'e')
+  await page.waitForSelector('#gestures button.expected:enabled')
+  assert.equal(await page.locator('#beats i').count(), 6)
+  assert.equal(await page.locator('#gestures button:visible').count(), 3)
+  await page.locator('#gestures [data-code=KeyF]').dispatchEvent('click')
+  await page.locator('#cutHint').filter({ hasText: 'Mauvaise touche' }).waitFor()
+  await page.waitForSelector('#beats i:nth-child(2).current')
+  await shot(page, 'crystal')
+  await key(page, 'Escape')
+  await page.waitForSelector('#cutting', { state: 'hidden' })
+  await say(page, '/teleport 0')
+  await wait(() => a.seen.get('Astrid').z === 10)
   const c = await open('Balin', 2, 2)
   await say(c.page, '/teleport 1.5 33')
   await wait(() => c.seen.get('Garde du Sud')?.kind === 'guard')
@@ -825,6 +869,16 @@ try {
   await c.page.locator('#near').filter({ hasText: 'Nora' }).waitFor()
   await c.page.waitForTimeout(500)
   await shot(c.page, 'pinson')
+  await key(c.page, 'Escape')
+  if (await c.page.locator('#overlay').isHidden()) await key(c.page, 'Escape')
+  await c.page.getByText('Écurie · R', { exact: true }).click()
+  await shot(c.page, 'stable')
+  await c.page.locator('#menu button').filter({ hasText: 'Cerf des aurores' }).click()
+  await wait(() => c.seen.get('Balin').mount === 1)
+  await c.page.waitForTimeout(300)
+  await shot(c.page, 'stag')
+  await key(c.page, 'r')
+  await wait(() => c.seen.get('Balin').mount === null)
   await key(c.page, 'e')
   await c.page.locator('.quest').first().waitFor()
   await shot(c.page, 'hamlet-quests')
@@ -856,6 +910,7 @@ try {
   await say(c.page, '/teleport 0 249')
   await c.page.locator('#raid').filter({ hasText: 'Désastroïde' }).waitFor()
   await c.page.waitForTimeout(400)
+  await c.page.waitForFunction(() => document.querySelector('#raid b').textContent.includes(' s'))
   await shot(c.page, 'vesper')
   await say(c.page, '/teleport 119 -59')
   await c.page.locator('#near').filter({ hasText: 'Grotte' }).waitFor()
@@ -864,6 +919,7 @@ try {
   await key(c.page, 'e')
   await c.page.locator('#raid').filter({ hasText: 'Poulpocalypse' }).waitFor()
   await c.page.waitForTimeout(500)
+  await c.page.waitForFunction(() => document.querySelector('#raid b').textContent.includes(' s'))
   await shot(c.page, 'abyss')
   await key(c.page, 'c')
   await c.page.locator('#content .legend p').filter({ hasText: 'Grotte des marées' }).first().waitFor()

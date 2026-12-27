@@ -1,3 +1,4 @@
+import world from '../../config/world.json' with { type: 'json' }
 import { Batch, tint, snow, ice, beam, wood, stone, gold, iron } from './geometry.js'
 import { river, random, ruins, height } from '../../shared/world.js'
 import * as T from 'three'
@@ -10,6 +11,46 @@ function crystal({ b, l, glow }, x, y, z, h) {
   l.gem(x + 0.23 * h, y, z + 0.16 * h, 0.09 * h, h * 0.38, 0x78f5fe, 5)
   glow(x, y + h * 0.56, z, h * 1.72, 0x2995ff)
 }
+// Local seeds keep the original lake and waterfall unchanged when adding a pond.
+function pond(waves, ripples, bank, { x, z, radius }) {
+  const rng = random(Math.round(x * 7381 + z * 193))
+  const steps = 64
+  const rim = (i, band) => {
+    const a = (2 * Math.PI * i) / steps
+    const r = radius * (band === 1 ? 1 : band * (1 + 0.055 * Math.sin(5 * a) + 0.034 * Math.cos(8 * a)))
+    return [x + r * Math.sin(a), 0.018, z + r * Math.cos(a)]
+  }
+  for (let i = 0; i < steps; i++) {
+    let inner = 0.46,
+      previous = 0x226d9d
+    waves.tri([x, 0.018, z], rim(i, inner), rim(i + 1, inner), 0x226d9d)
+    for (const [outer, color] of [
+      [0.72, 0x2184a8],
+      [0.88, 0x249eb8],
+      [1, 0x57c6cc],
+    ]) {
+      const a = rim(i, inner),
+        b = rim(i, outer),
+        c = rim(i + 1, outer),
+        d = rim(i + 1, inner)
+      waves.tri(a, b, c, previous, color, color)
+      waves.tri(c, d, a, color, previous, previous)
+      previous = color
+      inner = outer
+    }
+    const [u, , v] = rim(i, 1)
+    if (rng() < 0.43) {
+      const size = (0.26 + rng() * 0.68) * Math.min(1, radius / 9)
+      bank.tube(u, -0.12, v, size, size * 0.8, size * 0.54, stone, 6)
+      bank.tube(u, size * 0.54 - 0.12, v, size * 0.82, size * 0.48, size * 0.25, snow, 6)
+    }
+  }
+  for (let i = 0; i < Math.min(180, radius * 3); i++) {
+    const [u, , v] = rim(rng() * steps, Math.sqrt(rng()) * 0.72)
+    ripples.box(u, 0, v, Math.min(radius * 0.2, 0.36 + rng() * 1.7), 0.01, 0.04 + rng() * 0.075, 0x9deeff)
+  }
+}
+
 export function landmarks(ctx) {
   const { b, l, shadow, scene } = ctx,
     rng = random(4444)
@@ -115,6 +156,8 @@ export function landmarks(ctx) {
   crystal(ctx, 3.1, 6.78, -227.6, 0.89)
   // Water and ice
   const waves = new Batch()
+  const ripples = new Batch()
+  for (const lake of world.ponds ?? []) pond(waves, ripples, b, lake)
   for (let z = -34; z < 90; z++) {
     const x = river(z),
       k = river(z + 1)
@@ -210,7 +253,6 @@ export function landmarks(ctx) {
   }
   const spray = foam.mesh(scene, new T.MeshLambertMaterial({ vertexColors: true }), false)
   const water = waves.mesh(scene, new T.MeshLambertMaterial({ vertexColors: true }), false)
-  const ripples = new Batch()
   for (let i = 0; i < 127; i++) {
     const x = rng() * 76 + 81,
       z = -39 + 32 * rng()

@@ -11,6 +11,9 @@
   pointer-events: auto;
   font-size: clamp(13px, 1.8vh, 18px);
 }
+#cutting header {
+  flex-wrap: wrap;
+}
 #cutting header,
 #cutting footer,
 #beats {
@@ -59,12 +62,15 @@
   color: #85ffd9;
   border-color: #51d8ae;
 }
-#beats .perfect,#cutHint.perfect{
- color:#ffdf75;
- border-color:#ffcf56;
- text-shadow:0 0 7px #ffae2366;
+#beats .perfect,
+#cutHint.perfect {
+  color: #ffdf75;
+  border-color: #ffcf56;
+  text-shadow: 0 0 7px #ffae2366;
 }
-#beats .perfect{background:#634818}
+#beats .perfect {
+  background: #634818;
+}
 #beats .bad,
 #cutHint.bad {
   color: #ff9979;
@@ -125,13 +131,25 @@
 #rhythm.onBeat {
   box-shadow: 0 0 0.85em #5ffaca82;
 }
-#strike {
+#gestures {
+  display: flex;
+  gap: 0.3em;
+}
+#gestures button {
+  min-width: 2.2em;
+  padding: 0.45em 0.6em;
+  border: 1px solid #6f839a;
+  border-radius: 0.25em;
+  color: #b1c8db;
+  background: #112437;
+}
+#gestures button.expected {
   padding: 0.45em 0.7em;
   background: linear-gradient(#ffdf93, #d49a48);
   color: #281c14;
   border-radius: 0.25em;
 }
-#strike:disabled {
+#gestures button:disabled {
   opacity: 0.72;
   cursor: default;
 }

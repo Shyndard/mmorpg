@@ -4,7 +4,7 @@ import { items } from '../shared/items.js'
 import { addItem, notify } from './progression.js'
 import { contribute } from './social.js'
 
-// One measured specimen per successful cast. Food yields still follow the three passes.
+// One measured specimen per successful cast. Food yields follow the site’s timing challenge.
 export function recordCatch(sim, p, site, perfect, random = Math.random) {
   const profile = p.profile
   const journal = profile.fishing

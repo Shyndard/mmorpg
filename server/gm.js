@@ -1,4 +1,4 @@
-import { places, limit, blocked, height } from '../shared/world.js'
+import { places, limit, blocked, height, zone, areaLevel } from '../shared/world.js'
 import {
   monsters,
   server,
@@ -24,11 +24,13 @@ import familiars from '../config/familiars.json' with { type: 'json' }
 import fishing from '../config/fishing.json' with { type: 'json' }
 import social from '../config/social.json' with { type: 'json' }
 import auth from '../config/auth.json' with { type: 'json' }
+import raid from '../config/raid.json' with { type: 'json' }
 import { onlineMember, writeGuilds } from './guilds.js'
 import { dropMember } from './social.js'
 import { refreshPet } from './familiars.js'
 import { exitHouse } from './housing.js'
 import { landNoclip } from './actors.js'
+import { instanceStats } from './metrics.js'
 
 const fold = (value) =>
   String(value || '')
@@ -255,11 +257,18 @@ function homeOk(team, home) {
   return { rooms, stashes, stash }
 }
 
+function heroPlace(hero) {
+  if (hero.dungeon) return raid.dungeon.arena
+  if (hero.instance) return Number.isInteger(hero.room) ? 'Chambre de guilde' : 'Maison de guilde'
+  return zone(hero.x, hero.z)
+}
+
 function playerSheet(hero) {
   const profile = hero.profile
   return {
     id: hero.id,
     name: hero.name,
+    account: hero.account || '',
     race: hero.race,
     job: hero.job,
     color: hero.color,
@@ -299,7 +308,13 @@ function playerSheet(hero) {
     x: Math.round(hero.x * 10) / 10,
     z: Math.round(hero.z * 10) / 10,
     instance: hero.instance || '',
+    zone: heroPlace(hero),
+    areaLevel: areaLevel(hero),
+    party: hero.party ? hero.party.members.size : 0,
+    dungeon: !!hero.dungeon,
+    dead: !hero.hp,
     guild: hero.guild?.name || '',
+    gm: !!hero.gm,
     god: !!hero.god,
     noclip: !!hero.noclip,
   }
@@ -334,10 +349,29 @@ function guildSheet(sim, team) {
 }
 
 export function gmState(sim) {
+  const parties = new Set()
+  for (const hero of sim.players.values()) if (hero.party) parties.add(hero.party.id)
   return {
     hour: sim.hour,
     players: [...sim.players.values()].map(playerSheet),
     guilds: [...sim.guilds.values()].map((team) => guildSheet(sim, team)),
+    server: {
+      online: sim.players.size,
+      maxPlayers: server.maxPlayers,
+      connections: sim.clients.size,
+      paused: sim.players.size === 0,
+      hour: sim.hour,
+      tickRate: server.tickRate,
+      mobs: sim.mobs.size,
+      extraMobs: sim.extra,
+      pets: sim.pets.size,
+      guards: sim.guards.size,
+      guilds: sim.guilds.size,
+      parties: parties.size,
+      rifts: sim.rifts.size,
+      lots: sim.lots.size,
+    },
+    instance: instanceStats(sim.saveDir),
   }
 }
 

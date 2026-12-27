@@ -71,6 +71,7 @@ export function snapshot(e, time = 0) {
       toolSwing: round(e.cut?.swing || 0),
       vy: round(e.vy),
       swim: !!e.swim,
+      mount: e.mount ?? null,
       noclip: !!e.noclip,
       guild: e.guild?.name || '',
       gear: { ...e.profile?.gear },

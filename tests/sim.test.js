@@ -46,6 +46,28 @@ test('All race and class combinations, ten slots, disconnect and reuse', () => {
   assert.equal(sim.players.size, server.maxPlayers)
 })
 
+test('Simulation reports character creation and restoration events', () => {
+  const saveDir = mkdtempSync(joinPath(tmpdir(), 'frostvale-save-'))
+  const events = []
+  const sim = new Simulation({ saveDir, onEvent: (event) => events.push(event) })
+  const client = sim.connect(() => {}, false, undefined, 'test-account')
+  sim.receive(client, { op: 'join', job: 0, race: 0, name: 'Journal', color: '#abcdef' })
+  assert.deepEqual(events, [{ type: 'character-created', name: 'Journal', account: 'test-account' }])
+  sim.disconnect(client)
+
+  const restoredEvents = []
+  const restored = new Simulation({ saveDir, onEvent: (event) => restoredEvents.push(event) })
+  const returningClient = restored.connect(() => {}, false, undefined, 'test-account')
+  restored.receive(returningClient, {
+    op: 'join',
+    job: 0,
+    race: 0,
+    name: 'Journal',
+    color: '#abcdef',
+  })
+  assert.deepEqual(restoredEvents, [{ type: 'character-loaded', name: 'Journal', account: 'test-account' }])
+})
+
 test('Untrusted input, malformed data, no implicit PvP, no remote commands', () => {
   const sim = new Simulation()
   const a = join(sim),

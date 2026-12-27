@@ -2,6 +2,8 @@
 
 Les héros, habits, armes, monstres, maisons, végétaux, symboles, particules, paysages et animations ont été créés pour Frostvale en géométrie procédurale, SVG, CSS et shaders. Le projet contient leurs sources modifiables. Aucun modèle, son ou personnage extrait d’un autre jeu n’est inclus.
 
+Les étangs, reflets et pierres des berges sont des géométries procédurales originales de `client/world/landmarks.js`.
+
 La capitale de Soléclat, le château du Zénith, les monuments des huit autres régions et les cristaux de voyage sont des géométries originales de `client/world/provinces.js`. La roue du moulin tourne autour de son axe. Les reliefs, pictogrammes de paysage, contours et chemins de la carte sont calculés localement par `client/cartography.js` à partir des données du monde. Aucun téléchargement supplémentaire.
 
 | Ressource              | Provenance                                                                                       | Licence                                |
@@ -35,6 +37,12 @@ La grotte, son portail et les surfaces d’attaque sont construits dans `client/
 
 ## Sac, tenue et zones de chasse
 
-Les 111 illustrations du sac sont des dessins vectoriels originaux générés localement dans `client/item-art.js`. Les couleurs des poissons suivent `config/fishing.json`. Les emplacements vides sont dessinés en SVG dans `client/wardrobe.js`. L’essayage utilise le modèle du joueur, ses pièces et le moteur Three.js déjà distribué avec le jeu.
+Les 123 illustrations du sac sont des dessins vectoriels originaux générés localement dans `client/item-art.js`. Les couleurs des poissons suivent `config/fishing.json`. Les emplacements vides sont dessinés en SVG dans `client/wardrobe.js`. L’essayage utilise le modèle du joueur, ses pièces et le moteur Three.js déjà distribué avec le jeu.
 
 Les dix créatures supplémentaires, leurs armes, leurs animations et la nage sont des créations procédurales de `client/models.js`. Les décors de repaires et les motifs des arènes sont produits par `client/world/landmarks.js` et `client/world/arena.js`. Les références visuelles fournies pour [la disposition des emplacements](https://staticns.ankama.com/comm/news/dofus/devblog/05_2010/inventaire.jpg), [la vue du personnage](https://cdn-wow.mmoui.com/preview/pvw71811.png) et [la variété du bestiaire](https://wowpedia.fandom.com/wiki/Category:Bosses) ont servi d’inspiration. Tous les modèles et les illustrations restent locaux.
+
+## Voyages, musique et récolte
+
+Les trois montures et leur animation dans `client/riding.js`, la porte de guilde dans `client/world/village.js` et les rangées de céréales dans `client/world/resources.js` sont des modèles procéduraux originaux. Les ateliers utilisent les illustrations locales du sac. La [référence d’atelier fournie](https://i.pinimg.com/564x/b3/05/99/b30599497bbbd84762ed80b4890d1325.jpg) a inspiré la disposition des recettes et des ingrédients.
+
+Les musiques instrumentales et les effets originaux ont été générés pour Frostvale avec Sound. Les deux ambiances de la vallée et des profondeurs ont été découpées avec des fondus et encodées en MP3 dans `assets/audio/`. Les bruitages de créatures, d’armes, de magie, d’eau et de déplacement sont regroupés dans `foley.wav` et `magic.wav`. Le moteur Web Audio de `client/sound.js` lit les extraits localement, sans service audio distant.

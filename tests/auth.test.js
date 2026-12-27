@@ -1,10 +1,10 @@
-import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { spawn } from 'node:child_process'
+import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import test from 'node:test'
 import { WebSocket } from 'ws'
 import { createAuth } from '../server/auth.js'
 
@@ -13,7 +13,7 @@ const env = {
   AUTHENTIK_ISSUER: issuer,
   AUTHENTIK_CLIENT_ID: 'frostvale-client',
   AUTHENTIK_CLIENT_SECRET: 'private-secret',
-  AUTHENTIK_REDIRECT_URI: 'http://192.168.1.25:3000/auth/callback',
+  AUTHENTIK_REDIRECT_URI: 'http://192.168.1.2:3000/auth/callback',
 }
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
 const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'test-key', alg: 'RS256' }
@@ -120,7 +120,7 @@ test('Production refuses an HTTP Authentik redirect', async () => {
       IAM_CLIENT_ID: '',
       IAM_CLIENT_SECRET: '',
       IAM_REDIRECT_URI: '',
-      AUTHENTIK_REDIRECT_URI: 'http://192.168.1.25:3000/auth/callback',
+      AUTHENTIK_REDIRECT_URI: 'http://192.168.1.2:3000/auth/callback',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
@@ -139,10 +139,7 @@ test('Production refuses an HTTP Authentik redirect', async () => {
 })
 
 test('IAM configuration must be complete', () => {
-  assert.throws(
-    () => createAuth({ IAM_ISSUER: issuer }),
-    /requires all environment variables/,
-  )
+  assert.throws(() => createAuth({ IAM_ISSUER: issuer }), /requires all environment variables/)
   assert.throws(
     () => createAuth({ AUTHENTIK_ISSUER: env.AUTHENTIK_ISSUER }),
     /requires all environment variables/,
@@ -200,10 +197,13 @@ test('WebSocket connections require an Authentik session when enabled', async (t
   assert.equal(character.status, 401)
   const home = await fetch(`http://127.0.0.1:${port}/`, { redirect: 'manual' })
   assert.equal(home.status, 302)
-  assert.equal(home.headers.get('location'), '/auth/login')
+  assert.equal(home.headers.get('location'), 'http://192.168.1.2:3000/auth/login')
   const page = await fetch(`http://127.0.0.1:${port}/client/index.html`, { redirect: 'manual' })
   assert.equal(page.status, 302)
-  assert.equal(page.headers.get('location'), '/auth/login')
+  assert.equal(page.headers.get('location'), 'http://192.168.1.2:3000/auth/login')
+  const localLogin = await fetch(`http://127.0.0.1:${port}/auth/login`, { redirect: 'manual' })
+  assert.equal(localLogin.status, 302)
+  assert.equal(localLogin.headers.get('location'), 'http://192.168.1.2:3000/auth/login')
   assert.equal((await fetch(`http://127.0.0.1:${port}/healthz`)).status, 200)
 })
 
@@ -232,7 +232,10 @@ test('OIDC login verifies state, PKCE, ID-token signature, nonce, and userinfo',
     throw Error(`Unexpected Authentik request: ${url}`)
   })
 
-  const login = await request(auth, 'GET', '/auth/login')
+  const mismatched = await request(auth, 'GET', '/auth/login', { host: 'localhost:3000' })
+  assert.equal(mismatched.status, 302)
+  assert.equal(mismatched.headers.Location, 'http://192.168.1.2:3000/auth/login')
+  const login = await request(auth, 'GET', '/auth/login', { host: '192.168.1.2:3000' })
   const authUrl = new URL(login.headers.Location)
   nonce = authUrl.searchParams.get('nonce')
   assert.equal(authUrl.searchParams.get('response_type'), 'code')
@@ -263,8 +266,8 @@ test('OIDC login verifies state, PKCE, ID-token signature, nonce, and userinfo',
   assert.equal(auth.validSession(null), false)
   const logout = await request(auth, 'POST', '/auth/logout', {
     cookie: sessionCookie,
-    host: '192.168.1.25:3000',
-    origin: 'http://192.168.1.25:3000',
+    host: '192.168.1.2:3000',
+    origin: 'http://192.168.1.2:3000',
   })
   assert.equal(logout.status, 204)
   assert.equal(auth.validSession(sessionCookie.split('=')[1]), false)

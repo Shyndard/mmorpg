@@ -1,3 +1,4 @@
+import { ridingPose } from './riding.js'
 import { warnings, impact } from './world/arena.js'
 import { updateShoal } from './world/fishing.js'
 import * as T from 'three'
@@ -174,7 +175,7 @@ export function roster(scene, camera, controls, replaceFir) {
   }
   function update(p, target, t, dt, ping) {
     controls.predict(p, dt, ping)
-    const show = controls.update(p.obj.position, dt, p.obj.userData.height, p.dungeon)
+    const show = controls.update(p.obj.position, dt, p.obj.userData.height, p.dungeon, p.mount != null)
     for (const e of all.values()) {
       const obj = e.obj,
         loc = obj.position,
@@ -207,6 +208,7 @@ export function roster(scene, camera, controls, replaceFir) {
           if (economy.fields[e.item]?.trade === 'fish') updateShoal(e, all, t, dt)
           else updateResource(e, dt, camera.position, controls.focus)
         } else if (e.kind !== 'station') animate(obj, e, t, dt)
+        if (e.kind === 'player') ridingPose(obj, e, t)
         if (e.boss) {
           obj.userData.wave.visible = !!e.wave
           updateBossWarning(e)
@@ -239,7 +241,9 @@ export function roster(scene, camera, controls, replaceFir) {
             : e.fir !== undefined
               ? 4
               : e.kind === 'node'
-                ? 13
+                ? ['wheat', 'rye'].includes(e.item)
+                  ? 2
+                  : 13
                 : 32
       if (e === p || e.cutter === p.id || d > far || (!e.hp && e.kind !== 'pet' && e.kind !== 'player')) {
         el.hidden = true
@@ -250,7 +254,7 @@ export function roster(scene, camera, controls, replaceFir) {
         continue
       }
       const anchor = loc.clone()
-      anchor.y += obj.userData.height + 0.22
+      anchor.y += obj.userData.height + (e.mount != null ? 1.06 : 0.22)
       const view = camera.position.clone().sub(anchor),
         len = view.length()
       let covered = false

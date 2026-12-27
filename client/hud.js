@@ -1,3 +1,5 @@
+import { raidLairId, bossLairId } from '../shared/geography.js'
+import mounts from '../config/mounts.json' with { type: 'json' }
 import { itemImage } from './item-art.js'
 import { icon, icons } from './icons.js'
 import game from '../config/game.json' with { type: 'json' }
@@ -54,7 +56,7 @@ export function initHUD(p, use, consume) {
     'Système',
   )
   line('V pour tourner la vue · E pour interagir · J pour les quêtes · Tab pour cibler', undefined, 'Aide')
-  line('M pour les métiers · L pour la collection de poissons', undefined, 'Aide')
+  line('R pour monter · M pour les métiers · L pour les collections', undefined, 'Aide')
   line('P pour le JcJ · Dans le périmètre bleu, la garde poursuit les agresseurs.', undefined, 'Aide')
   line(
     'G · Groupe   U · Guilde   C · Carte   K · Équipement   F · Familier   5 · Consommable',
@@ -256,6 +258,11 @@ export function map(p, entities, angle, hour, allies, lairs) {
   ctx.beginPath()
   ctx.ellipse(119, -31, 42, 28, 0, 0, 7)
   ctx.fill()
+  for (const { x, z, radius } of world.ponds ?? []) {
+    ctx.beginPath()
+    ctx.arc(x, z, radius, 0, Math.PI * 2)
+    ctx.fill()
+  }
   ctx.fillStyle = '#775d43'
   ctx.fillRect(70, -2, 12, 4)
   trees.forEach(([x, z, r], i) => {
@@ -274,12 +281,11 @@ export function map(p, entities, angle, hour, allies, lairs) {
   ctx.fillStyle = '#84869d'
   ctx.fillRect(-4, -258, 8, 63)
   for (const [i, boss] of [...bosses.variants, raid].entries()) {
-    if (!lairs.includes(i)) continue
+    if (boss.disabled || !lairs.includes(boss === raid ? raidLairId : bossLairId(i))) continue
     dot(boss.x, boss.z, 3.8, '#182130')
     dot(boss.x, boss.z, 2.7, boss === raid ? '#ff785f' : '#ffce67')
   }
-  if (lairs.includes(bosses.variants.length + 1))
-    dot(raid.dungeon.door.x, raid.dungeon.door.z, 2.5, '#be7fff')
+  if (lairs.includes(raidLairId + 1)) dot(raid.dungeon.door.x, raid.dungeon.door.z, 2.5, '#be7fff')
   if (p.dungeon) {
     ctx.fillStyle = '#19213f'
     ctx.fillRect(p.x - 50, p.z - 50, 100, 100)
@@ -474,7 +480,7 @@ export function menu(mode, app) {
           'Tab · Monstre le plus proche  /  1 à 4 · Compétences  /  5 · Consommable',
           'P · Attaquer le joueur sélectionné. En ville, la garde intervient.',
           'E · Parler, ouvrir un atelier ou récolter',
-          'Récolte · Espace dans le jaune, Échap pour arrêter',
+          'Récolte · Touche affichée dans le jaune, Échap pour arrêter',
         ],
       ],
       [
@@ -482,7 +488,7 @@ export function menu(mode, app) {
         [
           'I · Inventaire  /  K · Équipement  /  T · Talents',
           'J · Quêtes  /  F · Familier',
-          'M · Métiers  /  L · Collection de poissons',
+          'R · Monter ou descendre  /  M · Métiers  /  L · Collections',
         ],
       ],
       [
@@ -501,7 +507,7 @@ export function menu(mode, app) {
         [
           'Plein écran · dès l’entrée dans le monde',
           'Échap · Fermer ou désélectionner  /  F3 · Diagnostic',
-          ...(app.isGm ? ['F4 · Maître du jeu  /  No clip dans l’onglet Monde'] : []),
+          ...(app.isGm ? ['F4 · Maître du jeu  /  Stats du serveur  /  No clip dans l’onglet Monde'] : []),
         ],
       ],
     ]) {
@@ -514,6 +520,48 @@ export function menu(mode, app) {
         const line = document.createElement('p')
         line.textContent = text
         section.append(line)
+      }
+    }
+    button('Retour', back)
+  } else if (mode === 'stable') {
+    add('h2', 'Écurie')
+    add('p', 'R · Monter ou descendre. Le combat, la nage et les intérieurs vous font descendre.')
+    for (const [i, spec] of mounts.entries()) {
+      const riding = app.self.mount === i
+      const choice = button(
+        spec.name +
+          ' · Niv. ' +
+          spec.level +
+          ' · ' +
+          spec.speed.toLocaleString('fr') +
+          ' m/s' +
+          (riding ? ' · Descendre' : ''),
+        () => {
+          app.open('')
+          app.ride(riding ? null : i)
+        },
+      )
+      choice.disabled = app.self.level < spec.level
+    }
+    button('Retour', back)
+  } else if (mode === 'sound') {
+    add('h2', 'Son')
+    for (const [key, title] of [
+      ['music', 'Musique'],
+      ['effects', 'Effets sonores'],
+    ]) {
+      const label = add('label', '')
+      const range = add('input', '')
+      Object.assign(range, { type: 'range', min: 0, max: 100, value: app.sound.level(key), ariaLabel: title })
+      range.id = 'sound-' + key
+      label.htmlFor = range.id
+      range.oninput = () => {
+        app.sound.set(key, Number(range.value))
+        label.textContent = title + ' · ' + range.value + ' %'
+      }
+      label.textContent = title + ' · ' + range.value + ' %'
+      range.onchange = () => {
+        if (key === 'effects') app.sound.preview()
       }
     }
     button('Retour', back)
@@ -632,6 +680,8 @@ export function menu(mode, app) {
   } else {
     add('h2', 'Frostvale')
     button('Reprendre', () => app.open('')).className = 'primary'
+    button('Écurie · R', () => app.open('stable'))
+    button('Son', () => app.open('sound'))
     button('Graphismes', () => app.open('settings'))
     button('Commandes', () => app.open('help'))
     button('Changer de héros', () => app.open('confirm'))

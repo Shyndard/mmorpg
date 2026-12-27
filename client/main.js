@@ -1,3 +1,5 @@
+import mounts from '../config/mounts.json' with { type: 'json' }
+import { sound } from './sound.js'
 import { victory } from './rewards.js'
 import expeditions from '../config/expeditions.json' with { type: 'json' }
 import * as T from 'three'
@@ -171,6 +173,21 @@ const app = {
     rememberGraphics()
   },
   hint: toast,
+  sound,
+  ride(index) {
+    const player = me()
+    if (!player) return
+    if (index === undefined) {
+      const selected = Number(localStorage.getItem('frostvale.mount') ?? -1)
+      index =
+        player.mount != null
+          ? null
+          : mounts[selected]?.level <= player.level
+            ? selected
+            : mounts.findLastIndex((m) => m.level <= player.level)
+    } else if (index !== null) localStorage.setItem('frostvale.mount', String(index))
+    send({ op: 'mount', index })
+  },
   get cutter() {
     return cutter
   },
@@ -221,7 +238,7 @@ const app = {
       return
     }
     if (dialog === 'dead' || dialog === 'lost') return
-    if (dialog) this.open(['settings', 'help', 'confirm'].includes(dialog) ? 'pause' : '')
+    if (dialog) this.open(['settings', 'help', 'confirm', 'sound', 'stable'].includes(dialog) ? 'pause' : '')
     else if (target) select(null)
     else this.open('pause')
   },
@@ -241,6 +258,7 @@ const app = {
     target = null
   },
   leave() {
+    sound.stop()
     $('victory')?.remove()
     socket?.close()
     socket = null
@@ -377,6 +395,7 @@ say.onfocus = () => controls.stop()
 $('pause').onclick = () => app.open('pause')
 mountGm(app)
 function join(data) {
+  sound.unlock()
   if (socket) return
   pendingName = data.name
   enterFullscreen()
@@ -431,6 +450,7 @@ function raidHud(p) {
       : 'Évitez les zones rouges.'
 }
 function receive(msg) {
+  if (playing) sound.event(msg, me(), entities.all)
   switch (msg.op) {
     case 'victory':
       return victory(msg)
@@ -454,6 +474,7 @@ function receive(msg) {
         controls.pitch = 0.27
       }
       controls.acknowledge(p.seq)
+      sound.update(p)
       if (!playing) {
         playing = true
         creator.group.visible = false

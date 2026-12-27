@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-La première commande télécharge les dépendances. Laissez le terminal ouvert pendant la partie. Le serveur fournit aussi le client, le moteur 3D et les polices.
+La première commande télécharge les dépendances. Laissez le terminal ouvert pendant la partie. Le serveur fournit aussi le client, le moteur 3D, les polices, les musiques et les bruitages.
 
 1. Sur la machine hôte, ouvrez [localhost:3000](http://localhost:3000) dans un navigateur récent avec WebGL 2 et accélération graphique.
 2. Sur les autres ordinateurs du **même réseau local**, ouvrez l’adresse indiquée par la ligne « Réseau local » du terminal. Si plusieurs adresses apparaissent, utilisez celle de l’interface qui relie les joueurs. Les invités ont seulement besoin de leur navigateur.
@@ -40,7 +40,7 @@ export IAM_REDIRECT_URI="http://adresse-du-serveur:3000/auth/callback"
 npm run dev
 ```
 
-Le fournisseur doit autoriser les scopes `openid`, `profile`, `email` et `entitlements`. Sans session valide, l’ouverture du jeu redirige directement vers l’IAM. Le nom d’utilisateur IAM (`preferred_username`) est proposé comme pseudonyme initial lors de la création; le joueur peut alors le modifier. Un héros déjà sauvegardé conserve son nom, sa race, sa classe et sa couleur. Le même compte peut créer d’autres héros, chacun avec sa propre progression et sa propre guilde. Sur l’application IAM, créez l’entitlement `game-master` et liez-y les comptes ou les groupes concernés. Le serveur lit cette entitlement à la connexion et donne alors le rôle de maître du jeu. La connexion utilise PKCE et des sessions temporaires conservées en mémoire; un redémarrage du serveur invalide les sessions. Le serveur refuse les WebSocket non authentifiés. L’adresse HTTP convient au réseau local, mais ne chiffre pas le trafic ni le cookie de session sur le réseau; pour un accès Internet ou un réseau non fiable, utilisez une URL HTTPS stable et remplacez cette URI par `https://votre-domaine/auth/callback`.
+Le fournisseur doit autoriser les scopes `openid`, `profile`, `email` et `entitlements`. Sans session valide, l’ouverture du jeu redirige directement vers l’IAM. Si le navigateur ouvre le jeu sur un autre hôte que celui de `IAM_REDIRECT_URI`, le serveur renvoie d’abord vers cet hôte, afin que le cookie de connexion et le retour `/auth/callback` restent sur la même adresse. Le nom d’utilisateur IAM (`preferred_username`) est proposé comme pseudonyme initial lors de la création; le joueur peut alors le modifier. Un héros déjà sauvegardé conserve son nom, sa race, sa classe et sa couleur. Le même compte peut créer d’autres héros, chacun avec sa propre progression et sa propre guilde. Sur l’application IAM, créez l’entitlement `game-master` et liez-y les comptes ou les groupes concernés. Le serveur lit cette entitlement à la connexion et donne alors le rôle de maître du jeu. La connexion utilise PKCE et des sessions temporaires conservées en mémoire; un redémarrage du serveur invalide les sessions. Le serveur refuse les WebSocket non authentifiés. L’adresse HTTP convient au réseau local, mais ne chiffre pas le trafic ni le cookie de session sur le réseau; pour un accès Internet ou un réseau non fiable, utilisez une URL HTTPS stable et remplacez cette URI par `https://votre-domaine/auth/callback`.
 
 ## Déploiement derrière un reverse proxy
 
@@ -78,7 +78,7 @@ Le processus tourne sous l’utilisateur 10001. Le volume `/app/save` doit être
 
 ### Publication sur GitHub Container Registry et CapRover
 
-Chaque envoi sur `main` ou création d’un tag `vX.Y.Z` déclenche `.github/workflows/caprover.yml`. Le workflow construit l’image Linux AMD64, y lance `npm test`, la publie sur GHCR avec `GITHUB_TOKEN`, puis la déploie sur CapRover. Sur `main`, le tag Docker est `ci-<sha>`. Le tag Git `v1.0.0` donne le tag Docker `1.0.0`. L’image publiée est `ghcr.io/shyndard/frostvale`.
+Chaque envoi sur `main` ou création d’un tag `vX.Y.Z` déclenche `.github/workflows/caprover.yml`. Le workflow construit l’image Linux AMD64, y lance `npm test`, la publie sur GHCR avec `GITHUB_TOKEN`, puis la déploie sur CapRover. Sur `main`, le tag Docker est `dev-<sha>`. Le tag Git `v1.0.0` donne le tag Docker `1.0.0`. L’image publiée est `ghcr.io/shyndard/mmorpg`.
 
 1. Dans CapRover, créer une application avec **une seule instance**, port HTTP du conteneur `8080`, HTTPS forcé, et support WebSocket. Ajouter le répertoire persistant `/app/save`, accessible en écriture à l’utilisateur 10001. Définir les quatre variables IAM, avec `IAM_REDIRECT_URI=https://frostvale.example.org/auth/callback`.
 2. GHCR publie les nouveaux paquets en mode privé par défaut. Dans CapRover, ajouter le registre `ghcr.io` avec le nom d’utilisateur GitHub et un jeton disposant de `read:packages`. Pour une image publique, rendre le paquet public après la première publication.
@@ -137,7 +137,7 @@ Le prêtre soigne un allié, ou lui-même sans cible, et inflige peu de dégâts
 
 Ses cinq phases alternent fouets en éventail, taches d’encre ciblées et marées. À 76 % puis à 30 %, détruisez les huit rejetons pour briser la carapace. À 13 %, gardez de la place pour esquiver les attaques accélérées. Les rejetons ne donnent ni XP ni butin. Les deux géants gagnent 62 % de leurs PV de base par combattant supplémentaire. Si plus personne ne reste en vie dans l’arène, le combat recommence.
 
-**Quêtes.** Ouvrez le journal avec J. Trois premières missions démarrent automatiquement. Tuez deux marmottes, fabriquez deux planches ou cuisez un pain. Les objectifs accomplis se valident près du personnage indiqué par un point d’interrogation. Les missions suivantes s’ouvrent après validation. Dans les hameaux, les missions de chasse et d’artisanat marquées d’un ↻ se refont au bout d’un jour. Le journal indique aussi la direction des cinq repaires.
+**Quêtes.** Ouvrez le journal avec J. Trois premières missions démarrent automatiquement. Tuez deux marmottes, fabriquez deux planches ou cuisez un pain. Les objectifs accomplis se valident près du personnage indiqué par un point d’interrogation. Les missions suivantes s’ouvrent après validation. Dans les hameaux, les missions de chasse et d’artisanat marquées d’un ↻ se refont au bout d’un jour. Le journal indique aussi la direction des repaires déjà découverts.
 
 **Dialogues des habitants.** Avec E ou un clic droit, ouvrez le portrait du personnage. **Quêtes** affiche ses objectifs, leur progression et les récompenses. Cet onglet s’ouvre automatiquement si vous pouvez valider une quête. Dans **Boutique**, choisissez **Acheter** pour voir le stock ou **Vendre** pour proposer les objets de votre sac. Les ateliers s’ouvrent auprès des meubles : établi, four, ponton et enclume. Chez Ilwen, l’hôtel des ventes et la redistribution des talents ont chacun leur onglet. Haldor, à la forge, vend les armures et armes de base adaptées à chaque classe. Joël, à l’infirmerie, soigne les familiers tombés.
 
@@ -145,24 +145,30 @@ Ses cinq phases alternent fouets en éventail, taches d’encre ciblées et mar�
 
 Fort-Givre reste le point de départ. Le monde fait 1 920 m de côté, soit environ 3,69 km². Les dix territoires se partagent les cols, la forêt, la plaine du sud et le plateau de la capitale. Les chemins ocre relient les lieux habités. Pour rejoindre Soléclat, sortez au nord, bifurquez vers l’est à la forêt puis suivez la route du camp des pisteurs vers le nord. La route traverse des territoires de haut niveau.
 
-**C** ouvre la carte. Faites-la glisser, zoomez à la molette ou recentrez sur un allié. Cliquez pour poser un repère. La mini-carte affiche un drapeau et la distance à vol d’oiseau. Le repère disparaît à moins de 5 m ou en cliquant sur « Effacer le repère ». Dans **Zones**, sélectionnez un niveau pour voir ses espèces terrestres. **Repaires** localise les cinq mini-boss, Désastroïde et le passage derrière la cascade. Le zoom montre aussi les habitants, les parcelles et les ennemis proches.
+**C** ouvre la carte. Faites-la glisser, zoomez à la molette ou recentrez sur un allié. Cliquez pour poser un repère. La mini-carte affiche un drapeau et la distance à vol d’oiseau. Le repère disparaît à moins de 5 m ou en cliquant sur « Effacer le repère ». Dans **Zones**, sélectionnez un niveau pour voir ses espèces terrestres. **Repaires** localise les mini-boss, Désastroïde et le passage derrière la cascade après découverte. Le zoom montre aussi les habitants, les parcelles et les ennemis proches.
+
+**Montures terrestres.** Appuyez sur **R** pour monter ou descendre. Le poney des neiges est disponible dès le niveau 1 (12,5 m/s), le cerf des aurores au niveau 5 (14,5 m/s) et le destrier du Zénith au niveau 9 (16 m/s). Sans préférence, R appelle la monture la plus rapide débloquée. Choisissez votre favorite dans **Échap → Écurie**. La nage, une récolte, le combat et les intérieurs vous font descendre. Attendez la fin du combat pour remonter.
+
+**Son.** Le jeu lance la musique après interaction avec le navigateur. Les grottes et les puits ont leur propre ambiance. Réglez séparément la musique et les effets dans **Échap → Son**. Le navigateur mémorise ces niveaux et votre choix de monture.
+
+**Exploration.** Guettez les puits temporaires près des chemins. Ils donnent accès à des combats en instance à durée limitée, en solo ou en groupe, et ne figurent pas sur la carte. Retrouvez les variantes chromatiques vaincues dans **L → Tableau de chasse**.
 
 **Relais** montre les dix cristaux. Celui de Fort-Givre se trouve juste avant la sortie sud. Approchez à moins de 6 m des autres pour les découvrir. Les découvertes sont enregistrées par héros. Appuyez sur **E** près d’un cristal et choisissez une destination découverte pour voyager gratuitement avec votre familier. Le voyage est indisponible en combat, pendant une poursuite par la garde et pendant deux secondes après l’arrivée.
 
 La mini-carte affiche le niveau du secteur. Au-delà de cinq niveaux d’écart, un bandeau signale le danger. Les adversaires conservent la puissance de leur territoire d’origine si vous les attirez ailleurs.
 
-| Zone | Direction depuis Fort-Givre | Relais | Niv. | PV | Dégâts | XP avant écart |
-| --- | --- | --- | --- | --- | --- | --- |
-| Lisière | Centre | Fort-Givre | 1 | ×1 | ×1 | ×1 |
-| Bois sauvages | Nord-est | Camp des pisteurs | 2 | ×1,12 | ×1,08 | ×1,12 |
-| Terres gelées | Est | Moulin des Brisants | 3 | ×1,25 | ×1,16 | ×1,25 |
-| Hautes neiges | Ouest | Cromlech des Anciens | 4 | ×1,38 | ×1,24 | ×1,40 |
-| Confins | Nord-ouest | Bastion de la Veille | 5 | ×1,55 | ×1,32 | ×1,60 |
-| Forêt de braise | Sud-ouest | Forges du Couchant | 6 | ×1,70 | ×1,45 | ×1,80 |
-| Landes de jade | Sud | Jardins suspendus | 7 | ×1,92 | ×1,58 | ×1,80 |
-| Terres du tonnerre | Sud-est | Observatoire des tempêtes | 8 | ×2,14 | ×1,71 | ×1,90 |
-| Glacier noir | Nord-est, au-delà des bois | Aiguilles de minuit | 9 | ×2,36 | ×1,84 | ×2 |
-| Couronne solaire | Grand nord | Soléclat | 10 | ×2,58 | ×1,97 | ×2,10 |
+| Zone               | Direction depuis Fort-Givre | Relais                    | Niv. | PV    | Dégâts | XP avant écart |
+| ------------------ | --------------------------- | ------------------------- | ---- | ----- | ------ | -------------- |
+| Lisière            | Centre                      | Fort-Givre                | 1    | ×1    | ×1     | ×1             |
+| Bois sauvages      | Nord-est                    | Camp des pisteurs         | 2    | ×1,12 | ×1,08  | ×1,12          |
+| Terres gelées      | Est                         | Moulin des Brisants       | 3    | ×1,25 | ×1,16  | ×1,25          |
+| Hautes neiges      | Ouest                       | Cromlech des Anciens      | 4    | ×1,38 | ×1,24  | ×1,40          |
+| Confins            | Nord-ouest                  | Bastion de la Veille      | 5    | ×1,55 | ×1,32  | ×1,60          |
+| Forêt de braise    | Sud-ouest                   | Forges du Couchant        | 6    | ×1,70 | ×1,45  | ×1,80          |
+| Landes de jade     | Sud                         | Jardins suspendus         | 7    | ×1,92 | ×1,58  | ×1,80          |
+| Terres du tonnerre | Sud-est                     | Observatoire des tempêtes | 8    | ×2,14 | ×1,71  | ×1,90          |
+| Glacier noir       | Nord-est, au-delà des bois  | Aiguilles de minuit       | 9    | ×2,36 | ×1,84  | ×2             |
+| Couronne solaire   | Grand nord                  | Soléclat                  | 10   | ×2,58 | ×1,97  | ×2,10          |
 
 **Soléclat** occupe un plateau à (128, −740). La grande avenue mène à la cour du château du Zénith et au trône. Les maisons et le donjon royal servent de décor. Ysilde donne accès aux mêmes enchères qu’Ilwen, Gaspard tient l’arsenal et Estelle vend des provisions. Après « Le dernier écho », retrouvez « La garde déchue » et « La caravane disparue » dans le journal.
 
@@ -181,13 +187,13 @@ Si un membre obtient le butin d’un combat, ses alliés vivants à 15 m ou moin
 - Chaque contrat rapporte de l’or au coffre de guilde et de la renommée. Au rang Gardiens (40 points), le butin rapporte 1 or supplémentaire par victoire. Au rang Légendes (100 points), le bonus passe à 2 or.
 - Dans **U → Trésorerie**, chaque membre peut donner de l’or. Les marchands versent aussi à la guilde 15 % du montant de chaque vente au PNJ, arrondis à l’entier inférieur avec un minimum de 1 or. Le vendeur garde la totalité du prix. Les enchères entre joueurs sont exclues.
 - Dans **U → Maison**, le chef ou un officier peut acheter la maison de guilde pour 45 or. Chaque guilde n’en possède qu’une. Choisissez **Voir la carte** pour centrer le plan sur le portail rose ⌂, au sud-est de la place, vers (18, 14). Rejoignez les deux bannières puis appuyez sur **E** pour entrer directement dans la maison. Une poursuite ou un combat en cours bloque l’entrée.
-- La maison a sa propre réserve commune de 12 emplacements. À l’intérieur, approchez-vous d’un coffre et appuyez sur **E** pour ouvrir l’interface du coffre, distincte du menu de guilde. La porte du hall permet de sortir avec **E**. Pour 20 or par extension, la réserve passe à 24 puis 36 emplacements. Le chef ou un officier peut acheter et attribuer jusqu’à dix chambres à 25 or chacune, depuis **U → Maison**. Au fond à gauche, approchez-vous de la rampe et pressez **E** pour choisir votre étage. Si aucune chambre ne vous est attribuée, adressez-vous au chef de guilde. Un coffre de chambre coûte 15 or. Le titulaire, le chef et les officiers peuvent y accéder une fois dans la chambre. Videz le coffre avant de réattribuer la chambre.
+- La réserve commune commence avec cinq emplacements. À l’intérieur, approchez-vous d’un coffre et appuyez sur **E** pour ouvrir l’interface du coffre, distincte du menu de guilde. La porte en bois encadrée de deux lanternes permet de sortir avec **E**. Le sac et le coffre sont côte à côte. Chaque extension de cinq emplacements coûte 250 or, jusqu’à 60 emplacements. Le chef ou un officier peut acheter et attribuer jusqu’à dix chambres à 25 or chacune, depuis **U → Maison**. Au fond à gauche, approchez-vous de la rampe et pressez **E** pour choisir votre étage. Si aucune chambre ne vous est attribuée, adressez-vous au chef de guilde. Un coffre de chambre coûte 15 or. Seul le titulaire peut entrer dans cette chambre et utiliser les 12 emplacements de son coffre. Videz le coffre avant de réattribuer la chambre.
 - Votre départ ou votre déconnexion libère votre place. Si le chef part, un officier ou le premier membre restant prend la relève. Le dernier départ dissout le groupe ou la guilde et efface sa progression.
 - Le nom de guilde s’affiche sous le nom du joueur. Les messages de groupe, de guilde et les annonces du maître du jeu portent leur origine en préfixe, `[Groupe]`, `[Guilde]` ou `[Annonce]`. Le chat global s’affiche avec le nom du joueur. Chaque message système porte aussi son origine, par exemple `[Quête]`, `[Sac]`, `[Aide]` ou `[Maître du jeu]`.
 
 ## Récoltes et commerce
 
-Les quatre métiers se pratiquent avec le même héros : bûcheron, paysan, pêcheur et mineur. Chaque récolte et chaque fabrication donnent un point dans le métier. L’arbre de métier (M) débloque les ressources à récolter et les recettes. Les rangs 2, 3 et 4 demandent 4, 10 puis 18 points. Au dernier rang, chaque récolte donne une unité supplémentaire. Les ressources sont partagées et repoussent après 32 secondes. Les arbres du village ne peuvent pas être coupés.
+Les quatre métiers se pratiquent avec le même héros : bûcheron, paysan, pêcheur et mineur. Chaque récolte et chaque fabrication donnent un point dans le métier. L’arbre de métier (M) débloque les ressources à récolter et les recettes. Les rangs 2 à 8 demandent 4, 10, 18, 30, 48, 72 puis 100 points. Au dernier rang, chaque récolte donne une unité supplémentaire. Les ressources sont partagées et repoussent après 32 secondes. Les arbres du village ne peuvent pas être coupés.
 
 | Où aller                            | Que faire                                                                                  |
 | ----------------------------------- | ------------------------------------------------------------------------------------------ |
@@ -196,7 +202,7 @@ Les quatre métiers se pratiquent avec le même héros : bûcheron, paysan, pêc
 | Champs et lisières                  | Le blé pousse à l’est, le seigle à l’ouest, les simples plus loin.                         |
 | Four, devant l’auberge              | Cuisez du pain, une infusion ou une tourte.                                                |
 | Lac et rivière                      | Pêchez les truites puis les ombles, et cuisinez au ponton.                                 |
-| Mine, au nord                       | Extrayez cuivre, fer et éclats, puis fondez les lingots à l’enclume.                       |
+| Mine, au nord                       | Extrayez le cuivre et le fer, puis fondez les lingots à l’enclume.                       |
 | Haldor, à la forge                  | Achetez l’équipement de base, ou forgez les pièces de maître avec les crafts des métiers.  |
 | Veilleur, route du nord             | Achetez ou revendez du duvet, des défenses et des rouages.                                 |
 | Ilwen, au nord-ouest de la fontaine | Commerce de cristaux et de runes, rachat des couronnes et hôtel des ventes entre joueurs.  |
@@ -215,11 +221,23 @@ Les quatre métiers se pratiquent avec le même héros : bûcheron, paysan, pêc
 
 **Familier (F).** Boule, un poulpe dans une sphère d’eau, vous accompagne dès le départ. Le Poulpe impérial du lac se reconnaît à sa couronne. Il prépare sa frappe puis esquive. Chaque participant admissible au butin a sa propre chance de débloquer un compagnon. Comptez 2 % pour une marmotte, un sanglier des neiges, un loup de cristal, un gobelin frigorifié ou un golem de glace, 25 % pour le mini-boss correspondant et 50 % pour Désastroïde. Dans `config/familiars.json`, les trois valeurs de `dropChance` vont de 0 (jamais) à 1 (toujours). Invoquez ou révoquez le compagnon, changez de familier débloqué, puis activez ou désactivez ses tâches. L’attaque du monstre que vous visez est active par défaut. La récolte des ressources est désactivée. La garde s’active une fois apprise. Vous pouvez le renommer et lui apprendre à mordre, cueillir et garder. Il n’apparaît sur la carte que pour son propriétaire. S’il tombe, ramenez-le chez Joël. Il accélère pour vous rattraper et suit sa cible jusqu’à la fin de sa tâche. Une récolte prend trois secondes. Si vous dépassez 18 m, il abandonne la tâche et vous rejoint. Dans une maison de guilde ou dans le donjon, il reste en repos et revient à la sortie avec ses PV précédents.
 
-**Maître du jeu.** Seule l’entitlement IAM `game-master` donne ce rôle. Le nom est précédé de ✦. Le panneau s’ouvre en jeu avec **F4** ou le bouton ✦. Trois onglets regroupent le monde, les joueurs et les guildes. On peut annoncer un message, régler l’heure, soigner, passer tout le monde au niveau 10, apparaître une créature, se téléporter, y compris vers des coordonnées, ou activer le no clip pour voler à travers la carte. Une fois le no clip actif, ZQSD déplace le héros, Espace le fait monter et Ctrl le fait descendre. Pour un joueur, le maître du jeu modifie la race, la classe, la couleur, la position, le niveau, l’expérience, l’or, la vie, la ressource, le sac, l’équipement, le consommable, les quêtes, les talents, les métiers, le familier et le carnet de pêche, puis peut le soigner, l’amener ou l’exclure. Les dégâts, l’armure et les maxima restent calculés à partir de la classe, du niveau et de l’équipement. Pour une guilde, il règle le nom, le coffre, la renommée, les dons, les commissions, les contrats, les membres, les officiers et la maison, ou dissout la guilde. Le passage au niveau maximum remet l’expérience à zéro et restaure la vie.
+**Maître du jeu.** Seule l’entitlement IAM `game-master` donne ce rôle. Le nom est précédé de ✦. Le panneau s’ouvre en jeu avec **F4** ou le bouton ✦. Quatre onglets regroupent le monde, les joueurs, les guildes et les statistiques. L’onglet Stats liste les héros connectés, leur compte, leur zone, leur niveau et leur état, ainsi que l’usage mémoire, processeur et disque de l’instance. Ces relevés restent réservés au maître du jeu. On peut annoncer un message, régler l’heure, soigner, passer tout le monde au niveau 10, apparaître une créature, se téléporter, y compris vers des coordonnées, ou activer le no clip pour voler à travers la carte. Une fois le no clip actif, ZQSD déplace le héros, Espace le fait monter et Ctrl le fait descendre. Pour un joueur, le maître du jeu modifie la race, la classe, la couleur, la position, le niveau, l’expérience, l’or, la vie, la ressource, le sac, l’équipement, le consommable, les quêtes, les talents, les métiers, le familier et le carnet de pêche, puis peut le soigner, l’amener ou l’exclure. Les dégâts, l’armure et les maxima restent calculés à partir de la classe, du niveau et de l’équipement. Pour une guilde, il règle le nom, le coffre, la renommée, les dons, les commissions, les contrats, les membres, les officiers et la maison, ou dissout la guilde. Le passage au niveau maximum remet l’expérience à zéro et restaure la vie.
 
-**Couper, moissonner, pêcher ou miner.** Appuyez sur E près d’une ressource. Le curseur traverse la jauge trois fois. À chaque passage, appuyez une fois sur Espace ou E. Visez le vert pour réussir et le centre doré pour un geste parfait.
+**Couper, moissonner, pêcher ou miner.** Appuyez sur E près d’une ressource. Visez le vert pour réussir et le centre doré pour un geste parfait. À chaque passage, pressez la touche indiquée ou cliquez sur le bouton éclairé. Sur les ressources communes, E fonctionne aussi. Pour les ressources rares, surveillez la direction, la vitesse, le déplacement de la cible et les changements de touche.
 
-**Pêche depuis la berge.** Une fois dans l’eau, vous nagez et la pêche est bloquée. Rejoignez une rive avant de lancer votre ligne. Repérez les bancs de truites dans la rivière à l’est ou les ombles au lac. Sur la carte agrandie, repérez le signe ≈ en zoomant. Approchez à 6 m ou moins puis appuyez sur E pour lancer la ligne. Le flotteur plonge quand le poisson mord. Ferrez avec Espace au centre de la jauge. Le ponton près du pont permet de transformer vos prises.
+| Ressources | Gestes réussis au minimum | Touches |
+| --- | --- | --- |
+| Sapin, blé, cuivre, truite | 1 sur 3 | Espace |
+| Seigle | 1 sur 3 | Espace |
+| Cèdre, fer, poisson du lac | 2 sur 4 | Espace, E |
+| Simple des neiges | 3 sur 5 | Espace, E, F |
+| Éclat de mine | 4 sur 6 | Espace, E, F |
+
+Les champs de blé bordent Fort-Givre à l’est, puis Pinson et Givreval. Cherchez les simples près des hameaux de niveau 4 à 10 et les veines cristallines dans ceux de niveau 7 à 10. Les anciens bosquets restent intacts.
+
+Pour régler ces mécaniques, modifiez les seuils et vitesses dans `config/mounts.json`, les gestes dans `config/woodcutting.json` et les parcelles et ressources des hameaux dans `config/economy.json`. Le serveur choisit les touches et évalue le moment des frappes. Le sol reste plat dans les deux arènes et sur leur pourtour pour garder les zones d’attaque visibles.
+
+**Pêche depuis la berge.** Une fois dans l’eau, vous nagez et la pêche est bloquée. Rejoignez une rive avant de lancer votre ligne. Repérez les bancs de truites dans la rivière à l’est ou les ombles au lac. Sur la carte agrandie, repérez le signe ≈ en zoomant. Approchez à 6 m ou moins puis appuyez sur E pour lancer la ligne. Le flotteur plonge quand le poisson mord. Ferrez avec la touche indiquée au centre de la jauge. Le ponton près du pont permet de transformer vos prises.
 
 **Collection de poissons (L).** Chaque pêche réussie inscrit un poisson mesuré dans le carnet, en plus des ressources de cuisine. Découvrez six espèces en rivière et six au lac. Apprenez Pêche au lac dans M → Pêcheur → Talents dès 4 XP. Les fiches indiquent le milieu, les horaires, la rareté, votre record de taille et les trophées de chaque espèce. Le jour va de 6 h à 18 h. La perche solaire mord le jour et l’anguille spectrale la nuit.
 
@@ -227,7 +245,7 @@ Les quatre métiers se pratiquent avec le même héros : bûcheron, paysan, pêc
 - Une prise d’au moins 90 % de la taille maximale rapporte un appât. Dès la rareté inhabituelle, vous obtenez aussi un spécimen à vendre à Alma ou aux enchères.
 - Les paliers de 3, 6, 9 et 12 espèces donnent respectivement quatre appâts, trois perles, deux alliages et une étoile. Le carnet reste lié à la session du personnage.
 
-Tous les gestes ratés font échouer la récolte. Une ou deux réussites donnent une unité. Trois verts n’ajoutent aucun bonus. Un mélange avec du jaune ajoute une unité. Trois jaunes ajoutent trois unités.
+En dessous du minimum, la ressource reste disponible et la récolte échoue. Une réussite partielle donne une unité avant bonus de maîtrise. Une série complète de verts donne le rendement normal. Une série complète mêlant vert et jaune ajoute une unité. Un sans-faute en jaune ajoute trois unités.
 
 Pendant la récolte, vous avez l’exclusivité de l’arbre ou de la parcelle. Un déplacement, des dégâts, Échap ou l’ouverture d’un menu interrompent l’action. En cas d’échec, la ressource reste disponible et vous pouvez réessayer tout de suite.
 
@@ -237,28 +255,29 @@ L’auberge est à l’ouest de la place, au point (-10, -8). Son entrée donne 
 
 ## Commandes
 
-| Action                                                     | Commande                            |
-| ---------------------------------------------------------- | ----------------------------------- |
-| Avancer, se décaler, reculer                               | Z, Q, D, S ou W, A, D, S            |
-| Marcher, sauter, course automatique                        | Maj maintenue, Espace, Verr Num     |
-| Tourner en suivant la souris, libérer le curseur           | V, puis V ou Échap pour sortir      |
-| Regarder autour du héros                                   | Glisser avec le bouton gauche       |
-| Orienter le héros                                          | Glisser avec le bouton droit        |
-| Avancer à la souris                                        | Maintenir les deux boutons          |
-| Zoom                                                       | Molette                             |
-| Sélectionner une cible                                     | Clic gauche                         |
-| Cibler le monstre vivant le plus proche à 34 m ou moins    | Tab                                 |
-| Attaquer le joueur ciblé ou arrêter l’attaque automatique  | P ou bouton JcJ                     |
-| Attaquer, parler ou récolter                               | Clic droit                          |
-| Parler ou récolter à proximité                             | E                                   |
-| Inventaire, équipement, quêtes, talents, métiers, familier | I, K, J, T, M, F                    |
-| Collection de poissons                                     | L                                   |
-| Groupe, guilde, carte du monde                             | G, U, C                             |
-| Compétences, consommable                                   | 1, 2, 3, 4, 5 ou icônes de la barre |
-| Ouvrir le chat puis envoyer                                | Entrée                              |
-| Fermer, annuler le ciblage, ouvrir le menu                 | Échap                               |
-| Mesures de rendu et de réseau                              | F3                                  |
-| Maître du jeu                                              | F4                                  |
+| Action                                                     | Commande                                      |
+| ---------------------------------------------------------- | --------------------------------------------- |
+| Avancer, se décaler, reculer                               | Z, Q, D, S ou W, A, D, S                      |
+| Monter ou descendre, choisir une monture                   | R, Échap → Écurie                             |
+| Marcher, sauter, course automatique                        | Maj maintenue, Espace, Verr Num               |
+| Tourner en suivant la souris, libérer le curseur           | V, puis V ou Échap pour sortir                |
+| Regarder autour du héros                                   | Glisser avec le bouton gauche                 |
+| Orienter le héros                                          | Glisser avec le bouton droit                  |
+| Avancer à la souris                                        | Maintenir les deux boutons                    |
+| Zoom                                                       | Molette                                       |
+| Sélectionner une cible                                     | Clic gauche                                   |
+| Cibler le monstre vivant le plus proche à 34 m ou moins    | Tab                                           |
+| Attaquer le joueur ciblé ou arrêter l’attaque automatique  | P ou bouton JcJ                               |
+| Attaquer, parler ou récolter                               | Clic droit                                    |
+| Parler ou récolter à proximité                             | E                                             |
+| Inventaire, équipement, quêtes, talents, métiers, familier | I, K, J, T, M, F                              |
+| Collection de poissons et tableau de chasse                | L                                             |
+| Groupe, guilde, carte du monde                             | G, U, C                                       |
+| Compétences, consommable                                   | 1, 2, 3, 4, 5 ou icônes de la barre           |
+| Ouvrir le chat puis envoyer                                | Entrée                                        |
+| Fermer, annuler le ciblage, ouvrir le menu                 | Échap                                         |
+| Mesures de rendu et de réseau                              | F3                                            |
+| Maître du jeu                                              | F4                                            |
 | No clip, une fois activé                                   | ZQSD, Espace pour monter, Ctrl pour descendre |
 
 Le journal, les boutiques, les ateliers, la carte et les menus système utilisent une fenêtre de mêmes dimensions. Les rubriques sont à gauche sur grand écran et en haut sur petit écran. Le menu permet de régler les graphismes et de retrouver les commandes. Ouvrez [le profil faible](http://localhost:3000/?quality=0) pour démarrer avec une résolution réduite et sans anticrénelage. Les profils 1 et 2 activent respectivement les réglages moyen et élevé. Le paramètre d’adresse reste prioritaire pour ce chargement. Le menu laisse la partie en cours.
@@ -273,16 +292,16 @@ Le jeu se joue sur ordinateur, au clavier et à la souris. Dans l’eau, le hér
 
 Sur la machine hôte, avec une connexion directe à localhost ou 127.0.0.1, entrez ces commandes dans le chat. Fixez la variable d’environnement `FROSTVALE_DEV` à `0` avant le démarrage pour les désactiver.
 
-| Commande                      | Effet                                                  |
-| ----------------------------- | ------------------------------------------------------ |
-| `/teleport 0` à `/teleport 4` | Village, forêt, lac, ruines, mine                      |
+| Commande                       | Effet                                                              |
+| ------------------------------ | ------------------------------------------------------------------ |
+| `/teleport 0` à `/teleport 4`  | Village, forêt, lac, ruines, mine                                  |
 | `/teleport 5` à `/teleport 14` | Lieux des provinces, dont Soléclat (12) et la cour du château (13) |
-| `/teleport -10 -8`            | Aller aux coordonnées X et Z si elles sont accessibles |
-| `/level 10`                   | Choisir le niveau, de 1 à 10                           |
-| `/heal`                       | Restaurer la vie et la ressource                       |
-| `/spawn 0` à `/spawn 22`      | Faire apparaître un monstre, de la marmotte au paladin |
-| `/time 22`                    | Régler l’heure de tous les joueurs                     |
-| `/god`                        | Basculer l’invincibilité du personnage local           |
+| `/teleport -10 -8`             | Aller aux coordonnées X et Z si elles sont accessibles             |
+| `/level 10`                    | Choisir le niveau, de 1 à 10                                       |
+| `/heal`                        | Restaurer la vie et la ressource                                   |
+| `/spawn 0` à `/spawn 22`       | Faire apparaître un monstre, de la marmotte au paladin             |
+| `/time 22`                     | Régler l’heure de tous les joueurs                                 |
+| `/god`                         | Basculer l’invincibilité du personnage local                       |
 
 ## Tests
 
@@ -292,6 +311,6 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-Les tests démarrent leurs propres serveurs temporaires. Chromium est requis uniquement pour la suite Playwright. La variable `CHROMIUM_PATH` permet d’utiliser un exécutable existant. Consultez PROGRESS.md pour les vérifications, ARCHITECTURE.md pour les données et le protocole et ASSETS.md pour les ressources.
+Les tests démarrent leurs propres serveurs temporaires. Chromium est requis uniquement pour la suite Playwright. La variable `CHROMIUM_PATH` permet d’utiliser un exécutable existant. `npm test` vérifie la simulation et la persistance. `npm run test:browser` vérifie le parcours multijoueur dans Chromium. Consultez PROGRESS.md pour les vérifications, ARCHITECTURE.md pour les données et le protocole et ASSETS.md pour les ressources.
 
 Le flux OIDC est testé avec un fournisseur simulé; l’application IAM réelle doit encore être créée et ses identifiants configurés avant de valider la connexion de bout en bout.

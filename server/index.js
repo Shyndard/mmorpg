@@ -20,12 +20,17 @@ function json(res, status, body) {
   res.end(JSON.stringify(body))
 }
 
+function logServer(message) {
+  console.log(new Date().toISOString(), '[serveur]', message)
+}
+
 function liveCharacters(account, names) {
   const found = []
   for (const p of sim.players.values()) {
     if (account) {
       if (p.account && p.account.toLowerCase() === account.toLowerCase()) found.push(characterSummary(p))
-    } else if (names.some((name) => p.name.toLowerCase() === name.toLowerCase())) found.push(characterSummary(p))
+    } else if (names.some((name) => p.name.toLowerCase() === name.toLowerCase()))
+      found.push(characterSummary(p))
   }
   return found
 }
@@ -103,8 +108,17 @@ function serveCharacter(req, res) {
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const saveDir =
-  process.env.FROSTVALE_SAVE === '0' ? null : process.env.FROSTVALE_SAVE_DIR || join(root, server.saveDir || 'save')
-const sim = new Simulation({ saveDir })
+  process.env.FROSTVALE_SAVE === '0'
+    ? null
+    : process.env.FROSTVALE_SAVE_DIR || join(root, server.saveDir || 'save')
+const sim = new Simulation({
+  saveDir,
+  onEvent: ({ type, name, account }) => {
+    const owner = account || 'sans compte'
+    if (type === 'character-created') logServer(`Personnage créé : ${name} (${owner}).`)
+    else if (type === 'character-loaded') logServer(`Personnage chargé : ${name} (${owner}).`)
+  },
+})
 const auth = createAuth()
 if (process.env.FROSTVALE_PRODUCTION === '1') {
   const redirect = process.env.IAM_REDIRECT_URI || process.env.AUTHENTIK_REDIRECT_URI || ''
@@ -138,7 +152,7 @@ function redirectToLogin(req, res) {
   if (path !== '/' && path !== '/client/index.html') return false
   if (auth.validSession(auth.sessionToken(req))) return false
   res.writeHead(302, {
-    Location: '/auth/login',
+    Location: auth.canonicalHref(req, '/auth/login') || '/auth/login',
     'Cache-Control': 'no-store',
   })
   res.end()
@@ -170,6 +184,8 @@ const sockets = new WebSocketServer({
 
 sockets.on('connection', (ws, req) => {
   const authToken = auth.sessionToken(req)
+  const account = auth.username(authToken)
+  logServer(`Connexion de jeu : ${account || 'sans compte'}.`)
   const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
   const localHost = /^(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?$/i.test(req.headers.host)
   const dev =
@@ -186,7 +202,7 @@ sockets.on('connection', (ws, req) => {
     },
     dev,
     () => ws.close(4000, 'Exclu'),
-    auth.username(authToken),
+    account,
     auth.entitlements(authToken),
   )
   ws.authToken = authToken
@@ -196,8 +212,15 @@ sockets.on('connection', (ws, req) => {
   ws.on('pong', () => {
     ws.alive = true
   })
-  ws.on('error', () => ws.terminate())
-  ws.on('close', () => {
+  ws.on('error', () => {
+    logServer(`Erreur WebSocket : ${account || 'sans compte'}.`)
+    ws.terminate()
+  })
+  ws.on('close', (code) => {
+    const character = sim.players.get(client.id)
+    logServer(
+      `Déconnexion de jeu : ${character?.name || account || 'connexion sans personnage'} (code ${code}).`,
+    )
     sim.disconnect(client)
     syncWorld()
   })

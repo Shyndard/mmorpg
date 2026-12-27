@@ -227,6 +227,12 @@
   gap: 0.4em;
   margin-bottom: 0.55em;
 }
+#gm .gmStatsWide {
+  grid-template-columns: repeat(auto-fit, minmax(9.4em, 1fr));
+}
+#gm .gmStat b {
+  overflow-wrap: anywhere;
+}
 #gm .gmStat {
   padding: 0.4em 0.5em;
   border: 1px solid #6889a344;
@@ -293,6 +299,36 @@
 #gm .gmFoot {
   padding-top: 0.35em;
   border-top: 1px solid #dcb47544;
+}
+#gm .gmTableWrap {
+  overflow: auto;
+}
+#gm .gmTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9em;
+}
+#gm .gmTable th,
+#gm .gmTable td {
+  text-align: left;
+  padding: 0.38em 0.45em;
+  border-bottom: 1px solid #6889a333;
+  vertical-align: top;
+}
+#gm .gmTable th {
+  color: #d7c39a;
+  font-weight: 500;
+}
+#gm .gmTable tbody tr {
+  cursor: pointer;
+}
+#gm .gmTable tbody tr:hover,
+#gm .gmTable tbody tr:focus {
+  background: #2a241866;
+  outline: none;
+}
+#gm .gmCard + .gmCard {
+  margin-top: 0.7em;
 }
 #gm .guide {
   margin: 0.3em 0;

@@ -58,12 +58,16 @@ function build(item) {
     const rng = random(33)
     const herb = item === 'herb'
     const color = item === 'wheat' ? 0xffc42e : herb ? 0x7dce6a : 0x64bfff
-    base.tube(0, -0.1, 0, 1.3, 1.14, 0.24, herb ? 0x3d5a32 : 0x70403a, 10, 0.83)
-    for (let i = 0; i < (herb ? 18 : 42); i++) {
+    if (herb) base.tube(0, -0.1, 0, 1.3, 1.14, 0.24, 0x3d5a32, 10, 0.83)
+    else {
+      base.box(0, -0.13, 0, 2.49, 0.34, 1.99, 0x603a30)
+      for (let row = 0; row < 5; row++) base.box(row * 0.5 - 1, 0, 0, 0.39, 0.18, 1.98, 0x915137)
+    }
+    for (let i = 0; i < (herb ? 18 : 40); i++) {
       const a = i * 2.4,
         r = Math.sqrt(rng()),
-        x = Math.cos(a) * r,
-        z = Math.sin(a) * r * 0.8
+        x = herb ? Math.cos(a) * r : ((i % 5) - 2) * 0.5 + (rng() - 0.5) * 0.16,
+        z = herb ? Math.sin(a) * r * 0.8 : (Math.floor(i / 5) - 3.5) * 0.24 + (rng() - 0.5) * 0.12
       const h = (herb ? 0.38 : 0.68) + rng() * 0.45
       base.tube(x, 0.11, z, 0.035, 0.025, 0.16, 0xd78d3e, 4)
       crop.beam([x, 0.18, z], [x * 1.12, h, z], 0.042, 0.042, herb ? 0x4f8a3c : 0xe89d32)

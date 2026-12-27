@@ -1,3 +1,4 @@
+import { dismount } from './mounts.js'
 import { endCut } from './woodcutting.js'
 import raid from '../config/raid.json' with { type: 'json' }
 import social from '../config/social.json' with { type: 'json' }
@@ -135,6 +136,8 @@ export function hit(sim, source, target, base, skill = -1) {
     amount = Math.min(amount, Math.max(0, target.hp - Math.floor(target.maxHp * floor)))
     if (!amount) return
   }
+  if (victim) dismount(victim)
+  if (attacker) dismount(attacker)
   target.hp = Math.max(0, target.hp - amount)
   if (attackingPlayer) {
     attacker.recovery = game.recoveryDelay
@@ -291,6 +294,7 @@ export function useSkill(sim, p, index, id, pvp = false) {
     if (!healing) p.auto = id
     if (p !== target) face(p, target)
   }
+  dismount(p)
   p.resource = Math.min(p.maxResource, p.resource - skill.cost + (skill.gain || 0))
   p.cd[index] = skill.cd
   p.gcd = game.globalCooldown

@@ -1,4 +1,4 @@
-import { nearWell } from '../shared/geography.js'
+import { nearWell, raidLairId, bossLairId } from '../shared/geography.js'
 import { huntingJournal } from './rewards.js'
 import expeditions from '../config/expeditions.json' with { type: 'json' }
 import { itemImage } from './item-art.js'
@@ -439,9 +439,9 @@ export function journal(app, send, me, all, portrait, renderer) {
   function bossList() {
     const known = profile.lairs
     if (!known.length) return element(content, 'p', 'Approchez un repaire pour le découvrir.')
-    if (known.includes(bosses.variants.length) || known.includes(bosses.variants.length + 1))
+    if (known.includes(raidLairId) || known.includes(raidLairId + 1))
       element(content, 'h3', 'Méga-boss · Groupe conseillé')
-    if (known.includes(bosses.variants.length))
+    if (known.includes(raidLairId))
       row(
         content,
         'sun',
@@ -454,7 +454,7 @@ export function journal(app, send, me, all, portrait, renderer) {
           direction(me(), raid) +
           ' · Quatre phases · Évitez les faisceaux et les cercles.',
       )
-    if (known.includes(bosses.variants.length + 1))
+    if (known.includes(raidLairId + 1))
       row(
         content,
         'fish',
@@ -467,7 +467,7 @@ export function journal(app, send, me, all, portrait, renderer) {
       )
     element(content, 'h3', 'Mini-boss · Sortez du cercle rouge avant l’impact')
     for (const [i, boss] of bosses.variants.entries())
-      if (known.includes(i))
+      if (!boss.disabled && known.includes(bossLairId(i)))
         row(content, 'crown', boss.name, direction(me(), boss) + ' depuis votre position')
   }
   function tradePage(station) {

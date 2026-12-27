@@ -5,7 +5,11 @@ import world from '../config/world.json' with { type: 'json' }
 import zones from '../config/zones.json' with { type: 'json' }
 
 export const { capital, roads, relays } = world
-export const lairPoints = [...bosses.variants, raid, raid.dungeon.door]
+// Preserve both raid discovery IDs when adding encounters.
+export const raidLairId = 5
+export const bossLairId = (index) => (index < raidLairId ? index : index + 2)
+export const lairPoints = [...bosses.variants]
+lairPoints.splice(raidLairId, 0, raid, raid.dungeon.door)
 export const { wells } = expeditions
 export const nearWell = (p) =>
   p.instance ? -1 : wells.findIndex((w) => Math.hypot(w.x - p.x, w.z - p.z) < expeditions.reach)
@@ -89,41 +93,56 @@ export function roadDistance(x, z) {
 
 // Ground footprints in metres. Renderer, collision and maps all use this list.
 export const structures = []
-function build(type, u, v, w, d, h, style = 0) {
-  structures.push({ type, x: capital.x + u, z: capital.z + v, w, d, h, style })
-}
-const r = capital.radius
-for (const sign of [-1, 1]) {
-  for (const side of [-1, 1]) {
-    build('wall', sign * r, (side * (r + 6)) / 2, 1.3, (r - 6) / 2, 8)
-    build('wall', (side * (r + 6)) / 2, sign * r, (r - 6) / 2, 1.3, 8)
-    build('tower', sign * r, side * r, 5, 5, 18)
-    build('tower', sign * r, side * 8, 3.8, 3.8, 13)
-    build('tower', side * 8, sign * r, 3.8, 3.8, 13)
-    build('tower', sign * 26, -45 + side * 17, 4.7, 4.7, side === 1 ? 22 : 30)
+function castleBuildings() {
+  const parts = []
+  function build(type, u, v, w, d, h, style = 0) {
+    parts.push({ type, x: capital.x + u, z: capital.z + v, w, d, h, style })
   }
-  build('wall', sign * 26, -45, 1.4, 17, 12, 1)
-  build('wall', sign * 16, -28, 10, 1.5, 12, 1)
-  build('keep', sign * 16, -56, 8, 7, 23, 1)
-  build('tower', sign * 9, -28, 3.6, 3.6, 18)
-  for (const v of [-58, -34, -13, 15, 37, 60]) {
-    build('home', sign * 60, v, 6.6, 6, 7 + ((v + 60) % 4), sign)
-    build('home', sign * 42, v, 5.4, 5, 6 + ((v + 60) % 3), sign)
+  const r = capital.radius
+  for (const sign of [-1, 1]) {
+    for (const side of [-1, 1]) {
+      build('wall', sign * r, (side * (r + 6)) / 2, 1.3, (r - 6) / 2, 8)
+      build('wall', (side * (r + 6)) / 2, sign * r, (r - 6) / 2, 1.3, 8)
+      build('tower', sign * r, side * r, 5, 5, 18)
+      build('tower', sign * r, side * 8, 3.8, 3.8, 13)
+      build('tower', side * 8, sign * r, 3.8, 3.8, 13)
+      build('tower', sign * 26, -45 + side * 17, 4.7, 4.7, side === 1 ? 22 : 30)
+    }
+    build('wall', sign * 26, -45, 1.4, 17, 12, 1)
+    build('wall', sign * 16, -28, 10, 1.5, 12, 1)
+    build('keep', sign * 16, -56, 8, 7, 23, 1)
+    build('tower', sign * 9, -28, 3.6, 3.6, 18)
+    for (const v of [-37, -45]) build('column', sign * 9, v, 1.3, 1.3, 9)
   }
-  for (const v of [15, 37, 60]) build('home', sign * 21, v, 6, 5.6, 7, sign)
-  for (const v of [-8, 8, 24]) build('stall', sign * 12, v, 2.1, 2.3, 3, sign)
-  for (const v of [-37, -45]) build('column', sign * 9, v, 1.3, 1.3, 9)
+  build('keep', 0, -61, 11, 8, 35)
+  build('throne', 0, -51, 2, 1.4, 5)
+  build('gate', 0, r, 6, 1.5, 9)
+  build('gate', r, 0, 1.5, 6, 9, 1)
+  build('gate', 0, -r, 6, 1.5, 9, 2)
+  build('gate', -r, 0, 1.5, 6, 9, 3)
+  build('gate', 0, -28, 6, 1.5, 13)
+  return parts
 }
-build('keep', 0, -61, 11, 8, 35)
-build('throne', 0, -51, 2, 1.4, 5)
-for (const place of landmarks) {
-  if (place.kind === 'hamlet') {
+function generatedBuildings() {
+  const list = []
+  const add = (type, u, v, w, d, h, style = 0) =>
+    list.push({ type, x: capital.x + u, z: capital.z + v, w, d, h, style })
+  for (const sign of [-1, 1]) {
+    for (const v of [-58, -34, -13, 15, 37, 60]) {
+      add('home', sign * 60, v, 6.6, 6, 7 + ((v + 60) % 4), sign)
+      add('home', sign * 42, v, 5.4, 5, 6 + ((v + 60) % 3), sign)
+    }
+    for (const v of [15, 37, 60]) add('home', sign * 21, v, 6, 5.6, 7, sign)
+    for (const v of [-8, 8, 24]) add('stall', sign * 12, v, 2.1, 2.3, 3, sign)
+  }
+  for (const place of landmarks) {
+    if (place.kind !== 'hamlet') continue
     for (const dx of [-16, 0, 16])
       for (const dz of [-16, 0, 16]) {
         const x = place.x + dx,
           z = place.z + dz
         if (roadDistance(x, z) < 12 || (!dx && !dz)) continue
-        structures.push({
+        list.push({
           type: 'cottage',
           x,
           z,
@@ -133,8 +152,14 @@ for (const place of landmarks) {
           style: dx === 0 ? (dz < 0 ? 0 : 2) : Math.sign(dx),
         })
       }
-    continue
   }
+  return list
+}
+if (!world.customCastle) structures.push(...castleBuildings())
+const buildings = Array.isArray(world.buildings) ? world.buildings : generatedBuildings()
+structures.push(...buildings)
+for (const place of landmarks) {
+  if (place.kind === 'hamlet') continue
   structures.push({ type: place.kind, x: place.x, z: place.z - 10, w: 4, d: 3.5, h: 12 })
 }
 for (const { x, z } of relays) structures.push({ type: 'relay', x, z, w: 0.75, d: 0.75, h: 3.4 })

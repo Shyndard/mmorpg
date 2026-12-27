@@ -132,6 +132,20 @@ export function createAuth(env = process.env, fetcher = fetch) {
     return metadata
   }
 
+  function requestHost(req) {
+    return String(req.headers.host || '')
+      .trim()
+      .toLowerCase()
+  }
+
+  function canonicalHref(req, path) {
+    if (!config) return null
+    const expected = new URL(config.redirectUri)
+    const host = requestHost(req)
+    if (!host || host === expected.host.toLowerCase()) return null
+    return expected.origin + path
+  }
+
   function sessionToken(req) {
     const token = cookie(req, cookieName)
     const session = sessions.get(token)
@@ -217,9 +231,7 @@ export function createAuth(env = process.env, fetcher = fetch) {
     const user = await response.json()
     if (user.sub !== claims.sub) throw new Error('Authentik userinfo subject does not match')
     const username =
-      typeof user.preferred_username === 'string'
-        ? user.preferred_username.normalize('NFC').trim()
-        : ''
+      typeof user.preferred_username === 'string' ? user.preferred_username.normalize('NFC').trim() : ''
     if (!/^[\p{L}\p{N} _'’\-]{1,18}$/u.test(username)) return null
     return { username, entitlements: readEntitlements(user, claims) }
   }
@@ -256,14 +268,21 @@ export function createAuth(env = process.env, fetcher = fetch) {
     const browserState = cookie(req, stateCookieName)
     const flow = states.get(state)
     states.delete(state)
-    if (
-      !flow ||
-      flow.expiresAt <= Date.now() ||
-      !browserState ||
-      !secureEqual(state, browserState) ||
-      url.searchParams.has('error') ||
-      !url.searchParams.get('code')
-    ) {
+    const reason = !flow
+      ? 'unknown state'
+      : flow.expiresAt <= Date.now()
+        ? 'expired state'
+        : !browserState
+          ? 'missing state cookie'
+          : !secureEqual(state, browserState)
+            ? 'state cookie mismatch'
+            : url.searchParams.has('error')
+              ? 'provider error'
+              : !url.searchParams.get('code')
+                ? 'missing code'
+                : ''
+    if (reason) {
+      console.error('IAM callback rejected:', reason)
       return text(res, 400, 'Connexion Authentik invalide ou expirée.', {
         'Set-Cookie': cookieHeader(stateCookieName, '', 0, config.secureCookies),
       })
@@ -295,6 +314,11 @@ export function createAuth(env = process.env, fetcher = fetch) {
     const identity = await verifyIdentity(tokens.id_token, tokens.access_token, flow.nonce, metadata)
     const username = identity?.username ?? null
     const entitlements = identity?.entitlements ?? []
+    console.log(
+      new Date().toISOString(),
+      '[serveur]',
+      `Authentification réussie : ${username || 'identité sans nom de joueur'}.`,
+    )
 
     const token = randomBytes(32).toString('base64url')
     for (const [sessionToken, session] of sessions)
@@ -329,6 +353,12 @@ export function createAuth(env = process.env, fetcher = fetch) {
     if (!config || !url.pathname.startsWith('/auth/')) return false
 
     if (url.pathname === '/auth/login' && req.method === 'GET') {
+      const canonical = canonicalHref(req, '/auth/login')
+      if (canonical) {
+        res.writeHead(302, { Location: canonical, 'Cache-Control': 'no-store' })
+        res.end()
+        return true
+      }
       try {
         await login(req, res)
       } catch (error) {
@@ -354,7 +384,15 @@ export function createAuth(env = process.env, fetcher = fetch) {
       } catch {}
       if (!validOrigin) return text(res, 403, 'Origine invalide.')
       const token = sessionToken(req)
-      if (token) sessions.delete(token)
+      if (token) {
+        const username = sessions.get(token).username
+        console.log(
+          new Date().toISOString(),
+          '[serveur]',
+          `Déconnexion IAM : ${username || 'identité sans nom de joueur'}.`,
+        )
+        sessions.delete(token)
+      }
       res.writeHead(204, {
         'Cache-Control': 'no-store',
         'Set-Cookie': cookieHeader(cookieName, '', 0, config.secureCookies),
@@ -368,6 +406,7 @@ export function createAuth(env = process.env, fetcher = fetch) {
   return {
     enabled: !!config,
     handle,
+    canonicalHref,
     sessionToken,
     username(token) {
       if (!token) return null

@@ -1,3 +1,4 @@
+import { dismount } from './mounts.js'
 import { movePetToInstance } from './familiars.js'
 import rules from '../config/social.json' with { type: 'json' }
 import { guildRank } from '../shared/social.js'
@@ -43,6 +44,7 @@ export function houseState(team, p) {
 function transport(sim, p, index, point, room = null) {
   const instance =
     index === null ? null : room === null ? hallKey(p.guild, index) : roomKey(p.guild, index, room)
+  dismount(p)
   Object.assign(p, {
     instance,
     homeIndex: index,

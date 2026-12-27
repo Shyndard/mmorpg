@@ -152,7 +152,12 @@
         </header>
         <div id="rhythm"><span></span><i id="needle"></i></div>
         <footer>
-          <button id="strike">Espace · Frapper</button><span id="cutHint" aria-live="polite"></span
+          <div id="gestures">
+            <button id="strike" data-code="Space">Espace · Frapper</button>
+            <button data-code="KeyE" hidden>E</button>
+            <button data-code="KeyF" hidden>F</button>
+          </div>
+          <span id="cutHint" aria-live="polite"></span
           ><button id="stopCut" title="Annuler la récolte">Échap</button>
         </footer>
       </div>

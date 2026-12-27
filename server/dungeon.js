@@ -1,3 +1,4 @@
+import { dismount } from './mounts.js'
 import { movePetToInstance } from './familiars.js'
 import raid from '../config/raid.json' with { type: 'json' }
 import { nearWell } from '../shared/geography.js'
@@ -11,6 +12,7 @@ const spec = raid.dungeon
 const roomFor = (p) => 'abyss/' + (p.party ? 'party' + p.party.id : 'hero' + p.id)
 
 function transfer(sim, p, instance, point) {
+  dismount(p)
   Object.assign(p, {
     instance,
     dungeon: !!instance,

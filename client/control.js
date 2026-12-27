@@ -42,9 +42,9 @@ export class Controls {
       }
       if (app.cutter.active && !app.typing && !app.menu) {
         if (e.key === 'Escape') return app.cutter.cancel()
-        if (e.code === 'Space' || e.key.toLowerCase() === 'e') {
+        if (['Space', 'KeyE', 'KeyF'].includes(e.code)) {
           e.preventDefault()
-          if (!e.repeat) app.cutter.strike()
+          if (!e.repeat) app.cutter.strike(e.code)
           return
         }
         if (e.key === 'Enter' || e.key.toLowerCase() === 'v') return
@@ -101,6 +101,7 @@ export class Controls {
         canvas.requestPointerLock?.()?.catch(() => {})
       }
       if (e.code === 'Tab') app.next()
+      if (k === 'r') app.ride()
       if (k === 'p') app.togglePvp()
       if (e.code === 'F3') app.debug()
       if (e.code === 'Space' && !this.app?.self?.swim) this.jump = true
@@ -229,7 +230,7 @@ export class Controls {
     const h = swimming(p.x, p.z) ? 0.12 : height(p.x, p.z)
     p.y = Math.max(h, delta > 4 ? e.y : damp(p.y, e.y + e.vy * lead, 32, dt))
   }
-  update(p, dt, height, dungeon = false) {
+  update(p, dt, height, dungeon = false, mounted = false) {
     const { camera, focus } = this
     this.holdView = Math.max(0, this.holdView - dt)
     const weight = (this.viewWeight = damp(this.viewWeight, this.cutView || this.holdView ? 1 : 0, 10, dt))
@@ -239,7 +240,7 @@ export class Controls {
     const pitch = this.pitch + ((farm ? 0.32 : 0.24) - this.pitch) * weight
     const zoom =
       this.zoom + ((this.lineLength ? 4.3 + this.lineLength * 0.46 : farm ? 3.65 : 4.85) - this.zoom) * weight
-    const target = new Vector3(p.x, p.y + Math.min(1.62, height * 0.68), p.z)
+    const target = new Vector3(p.x, p.y + Math.min(1.62, height * 0.68) + (mounted ? 0.58 : 0), p.z)
     if (farm) {
       const offset = this.lineLength ? Math.max(1, this.lineLength / 2) : 0.6
       target.x += Math.sin(this.cropYaw) * offset * weight

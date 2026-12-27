@@ -1,6 +1,6 @@
 import expeditions from '../config/expeditions.json' with { type: 'json' }
 import { terrain, mark, waypoint } from './cartography.js'
-import { capital, relays, nearRelay } from '../shared/geography.js'
+import { raidLairId, bossLairId, capital, relays, nearRelay } from '../shared/geography.js'
 import { element, button } from './ui.js'
 import { trees, sites, places, limit, river, areaLevel, npcs, cityRadius } from '../shared/world.js'
 import zones from '../config/zones.json' with { type: 'json' }
@@ -75,9 +75,9 @@ export function atlas(parent, me, party, all, target, discovered, knownLairs, tr
     return element(line, 'small')
   })
   const lairs = [
-    { id: bosses.variants.length, ...raid, label: raid.name.split(',')[0], lair: raid.arena, mega: true },
+    { id: raidLairId, ...raid, label: raid.name.split(',')[0], lair: raid.arena, mega: true },
     {
-      id: bosses.variants.length + 1,
+      id: raidLairId + 1,
       ...raid.dungeon.door,
       label: raid.dungeon.name.split(',')[0],
       lair: raid.dungeon.arena,
@@ -85,12 +85,12 @@ export function atlas(parent, me, party, all, target, discovered, knownLairs, tr
       level: raid.dungeon.level,
     },
     ...bosses.variants.map((b, i) => ({
-      id: i,
+      id: bossLairId(i),
       ...b,
       label: b.name,
-      level: Math.max(monsters[i].level, areaLevel(b)),
+      level: Math.max(monsters[b.species ?? i].level, areaLevel(b)),
     })),
-  ].filter((point) => knownLairs.includes(point.id))
+  ].filter((point) => !point.disabled && knownLairs.includes(point.id))
   if (!lairs.length) element(lairsPanel, 'p', 'Explorez les environs des boss pour révéler leurs repaires.')
   for (const point of lairs) {
     const b = button(lairsPanel, '', () => {
@@ -249,6 +249,11 @@ export function atlas(parent, me, party, all, target, discovered, knownLairs, tr
     ctx.beginPath()
     ctx.ellipse(X(119), Z(-31), 42 * scale, 28 * scale, 0, 0, Math.PI * 2)
     ctx.fill()
+    for (const { x, z, radius } of world.ponds ?? []) {
+      ctx.beginPath()
+      ctx.arc(X(x), Z(z), radius * scale, 0, Math.PI * 2)
+      ctx.fill()
+    }
     for (let z = -38; z < 90; z++) ctx.fillRect(X(river(z) - 5), Z(z), 10 * scale, scale + 1)
     if (span < 375)
       trees.forEach(([x, z, r], i) => {

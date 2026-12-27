@@ -1,3 +1,4 @@
+import { dismount, ride } from './mounts.js'
 import { entityStream } from '../shared/stream.js'
 import { leaveTeams, socialAction, teamChat } from './social.js'
 import economy from '../config/economy.json' with { type: 'json' }
@@ -53,11 +54,12 @@ function input(p, msg, time) {
 // One instance per world. The transport provides the send callback and the
 // trusted authorization flag. Commands never accept positions or health as input.
 export class Simulation {
-  constructor({ saveDir = null, saveSeconds = server.saveSeconds } = {}) {
+  constructor({ saveDir = null, saveSeconds = server.saveSeconds, onEvent = () => {} } = {}) {
     this.time = 0
     this.hour = game.startingHour
     this.saveDir = saveDir
     this.saveSeconds = saveSeconds
+    this.onEvent = onEvent
     this.savedAt = Date.now()
     if (this.saveDir) mkdirSync(this.saveDir, { recursive: true })
     this.clients = new Map()
@@ -127,7 +129,11 @@ export class Simulation {
     for (const [type, x, z] of population) this.spawn(type, x, z)
     const mega = this.spawn(4, raid.x, raid.z)
     if (mega) awaken(mega)
-    bosses.variants.forEach(({ x, z }, type) => this.spawn(type, x, z, true))
+    bosses.variants.forEach(({ x, z, species, name, disabled }, index) => {
+      if (disabled) return
+      const boss = this.spawn(species ?? index, x, z, true)
+      if (boss) boss.name = name
+    })
     if (this.saveDir)
       for (const team of readGuilds(this.saveDir)) {
         this.guilds.set(team.id, team)
@@ -278,6 +284,11 @@ export class Simulation {
     this.players.set(c.id, p)
     spawnPet(this, p)
     attachGuild(this, p)
+    this.onEvent({
+      type: saved ? 'character-loaded' : 'character-created',
+      name: p.name,
+      account: c.account,
+    })
     if (msg.delta === true) {
       c.delta = true
       const encode = entityStream(true),
@@ -300,6 +311,8 @@ export class Simulation {
     if (p.cut && ['house', 'auto', 'action', 'skill', 'respawn', 'social'].includes(msg.op))
       return this.error(p, 'Terminez la récolte ou annulez avec Échap.')
     switch (msg.op) {
+      case 'mount':
+        return ride(this, p, msg.index)
       case 'dungeon':
         return dungeonAction(this, p)
       case 'social':
@@ -328,6 +341,7 @@ export class Simulation {
         const m = enemy(this, p, msg.target, msg.pvp === true)
         if (!m && msg.pvp === true) this.error(p, 'Cible protégée ou alliée.')
         p.auto = living(m) && distance(p, m) <= game.targetDistance ? m.id : null
+        if (p.auto) dismount(p)
         break
       }
       case 'skill':
@@ -369,6 +383,7 @@ export class Simulation {
       stepPlayer(this, p)
       if (living(p) && !p.instance && !p.noclip) {
         for (const [i, lair] of lairPoints.entries()) {
+          if (lair.disabled) continue
           if (!p.profile.lairs.includes(i) && Math.hypot(lair.x - p.x, lair.z - p.z) < game.discoveryRange) {
             p.profile.lairs.push(i)
             p.profileDirty = true

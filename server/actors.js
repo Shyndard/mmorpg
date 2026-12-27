@@ -1,3 +1,5 @@
+import mounts from '../config/mounts.json' with { type: 'json' }
+import { dismount, ridingAllowed } from './mounts.js'
 import { stepRaid } from './raid.js'
 import zones from '../config/zones.json' with { type: 'json' }
 import { dangerTier } from '../shared/rules.js'
@@ -50,7 +52,7 @@ export function creature(id, type, x, z, boss = false) {
   const level = Math.max(monsters[type].level, zone.level)
   const hp = Math.round(monsters[type].hp * zone.hp * game.mobHealth * (boss ? bosses.hpMultiplier : 1))
   const damage = monsters[type].damage * zone.damage
-  const name = boss ? bosses.variants[type].name : monsters[type].name
+  const name = boss ? (bosses.variants[type]?.name ?? monsters[type].name) : monsters[type].name
   return {
     ...origin,
     id,
@@ -115,6 +117,7 @@ export function stepPlayer(sim, p) {
   for (let i = 0; i < p.cd.length; i++) p.cd[i] = Math.max(0, p.cd[i] - dt)
   p.swim = swimming(p.x, p.z)
   p.slowTime = Math.max(0, p.slowTime - dt)
+  if (p.mount != null && (!ridingAllowed(p, sim.time) || mounts[p.mount].level > p.level)) dismount(p)
   if (p.noclip && !p.gm) landNoclip(p)
   if (p.noclip) {
     p.swim = false
@@ -145,7 +148,9 @@ export function stepPlayer(sim, p) {
     }
     return
   }
-  p.speed = (p.swim ? game.swim : p.sprint ? p.sprintSpeed : game.speed) * (p.slowTime ? 1 - p.slow : 1)
+  p.speed =
+    (p.swim ? game.swim : p.sprint ? p.sprintSpeed : (mounts[p.mount]?.speed ?? game.speed)) *
+    (p.slowTime ? 1 - p.slow : 1)
   p.resource = Math.min(
     p.maxResource,
     p.resource + dt * cls.regen * (p.recovery ? game.combatRegen : game.restRegen),
@@ -165,6 +170,7 @@ export function stepPlayer(sim, p) {
     if (moving) move(p, input.x * p.speed * dt, input.z * p.speed * dt)
   }
   p.swim = swimming(p.x, p.z)
+  if (p.mount != null && !ridingAllowed(p, sim.time)) dismount(p)
   if (p.swim) {
     p.vy = 0
     p.y = 0.12

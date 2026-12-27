@@ -19,6 +19,7 @@ const types = {
   '.ttf': 'font/ttf',
   '.glb': 'model/gltf-binary',
   '.ogg': 'audio/ogg',
+  '.mp3': 'audio/mpeg',
   '.wav': 'audio/wav',
 }
 

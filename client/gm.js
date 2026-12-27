@@ -15,7 +15,7 @@ import { professions, tradeRank } from '../shared/professions.js'
 import { items } from '../shared/items.js'
 import { equipment, canWear } from '../shared/equipment.js'
 
-const tabs = { world: 'Monde', players: 'Joueurs', guilds: 'Guildes' }
+const tabs = { world: 'Monde', players: 'Joueurs', guilds: 'Guildes', stats: 'Stats' }
 const playerSheets = {
   sheet: 'Fiche',
   bag: 'Sac',
@@ -41,7 +41,7 @@ const catalog = Object.entries(items)
   .sort((a, b) => a.name.localeCompare(b.name, 'fr'))
 
 let app
-let state = { hour: 12, players: [], guilds: [] }
+let state = { hour: 12, players: [], guilds: [], server: null, instance: null }
 let tab = 'world'
 let playerId = ''
 let guildId = 0
@@ -49,6 +49,7 @@ let playerSheet = 'sheet'
 let guildSheet = 'sheet'
 let query = ''
 let dirty = false
+let refresh = 0
 
 function talentName(job, node) {
   if (node.skill !== undefined) return skills[job][node.skill].name
@@ -109,6 +110,69 @@ function card(parent, title) {
   const box = element(parent, 'div', '', 'gmCard')
   element(box, 'h3', title)
   return box
+}
+
+function stopRefresh() {
+  if (!refresh) return
+  clearInterval(refresh)
+  refresh = 0
+}
+
+function startRefresh() {
+  stopRefresh()
+  if (tab !== 'stats' || $('gm').hidden) return
+  refresh = setInterval(() => {
+    if ($('gm').hidden || tab !== 'stats') return stopRefresh()
+    app.gmAction({ action: 'inspect' })
+  }, 2000)
+}
+
+function bytes(value) {
+  if (!Number.isFinite(value) || value < 0) return '—'
+  const units = ['o', 'Ko', 'Mo', 'Go', 'To']
+  let amount = value
+  let unit = 0
+  while (amount >= 1024 && unit < units.length - 1) {
+    amount /= 1024
+    unit++
+  }
+  const digits = unit === 0 ? 0 : amount >= 10 ? 1 : 2
+  return amount.toFixed(digits) + ' ' + units[unit]
+}
+
+function duration(seconds) {
+  const total = Math.max(0, Math.floor(seconds || 0))
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  if (hours) return hours + ' h ' + minutes + ' min'
+  if (minutes) return minutes + ' min ' + (total % 60) + ' s'
+  return total + ' s'
+}
+
+function ratio(used, total) {
+  if (!Number.isFinite(used) || !Number.isFinite(total) || total <= 0) return '—'
+  return Math.round((used / total) * 1000) / 10 + ' %'
+}
+
+function statGrid(parent, rows, wide = false) {
+  const grid = element(parent, 'div', '', wide ? 'gmStats gmStatsWide' : 'gmStats')
+  for (const [label, value] of rows) {
+    const cell = element(grid, 'div', '', 'gmStat')
+    element(cell, 'span', label)
+    element(cell, 'b', String(value))
+  }
+  return grid
+}
+
+function heroState(hero) {
+  const flags = []
+  if (hero.dead) flags.push('À terre')
+  if (hero.gm) flags.push('Maître du jeu')
+  if (hero.god) flags.push('Invincible')
+  if (hero.noclip) flags.push('No clip')
+  if (hero.dungeon) flags.push('Donjon')
+  else if (hero.instance) flags.push('Maison')
+  return flags.join(' · ') || 'En jeu'
 }
 
 function subnav(parent, sheets, current, pick) {
@@ -482,7 +546,7 @@ function playersTab(body) {
   side.append(search)
   const list = element(side, 'div', '', 'gmList')
   for (const peer of state.players) {
-    const item = button(list, peer.name + ' · ' + peer.level, () => {
+    const item = button(list, peer.name + ' · ' + peer.level + (peer.zone ? ' · ' + peer.zone : ''), () => {
       playerId = peer.id
       dirty = false
       render()
@@ -731,6 +795,131 @@ function guildsTab(body) {
   }
 }
 
+function statsTab(body) {
+  const tools = element(body, 'div', '', 'gmActions')
+  button(tools, 'Actualiser', () => app.gmAction({ action: 'inspect' }))
+  const server = state.server
+  const instance = state.instance
+  const world = card(body, 'Serveur')
+  if (!server) element(world, 'p', 'En attente des statistiques du serveur.', 'guide')
+  else {
+    statGrid(
+      world,
+      [
+        ['Connectés', server.online + ' / ' + server.maxPlayers],
+        ['Connexions', server.connections],
+        ['Simulation', server.paused ? 'En pause' : 'En cours'],
+        ['Heure', Math.floor(server.hour ?? state.hour) + ' h'],
+        ['Cadence', server.tickRate + ' Hz'],
+        ['Créatures', server.mobs],
+        ['Créatures ajoutées', server.extraMobs],
+        ['Familiers', server.pets],
+        ['Gardes', server.guards],
+        ['Guildes', server.guilds],
+        ['Groupes', server.parties],
+        ['Donjons', server.rifts],
+        ['Lots du marché', server.lots],
+      ],
+      true,
+    )
+  }
+  const roster = card(body, 'Héros connectés')
+  if (!state.players.length) element(roster, 'p', 'Aucun joueur connecté.', 'guide')
+  else {
+    const wrap = element(roster, 'div', '', 'gmTableWrap')
+    const table = element(wrap, 'table', '', 'gmTable')
+    const head = element(table, 'thead')
+    const titles = element(head, 'tr')
+    for (const label of [
+      'Héros',
+      'Compte',
+      'Classe',
+      'Niveau',
+      'Zone',
+      'Niv. zone',
+      'Vie',
+      'Position',
+      'Guilde',
+      'Groupe',
+      'État',
+    ])
+      element(titles, 'th', label)
+    const rows = element(table, 'tbody')
+    for (const hero of state.players) {
+      const line = element(rows, 'tr')
+      line.tabIndex = 0
+      const open = () => {
+        playerId = hero.id
+        tab = 'players'
+        query = ''
+        dirty = false
+        stopRefresh()
+        render()
+      }
+      line.onclick = open
+      line.onkeydown = (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          open()
+        }
+      }
+      const cells = [
+        hero.name,
+        hero.account || '—',
+        classes[hero.job]?.name || '—',
+        hero.level,
+        hero.zone || '—',
+        hero.areaLevel ?? '—',
+        hero.hp + ' / ' + hero.maxHp,
+        hero.instance ? hero.zone : hero.x + ' · ' + hero.z,
+        hero.guild || '—',
+        hero.party ? hero.party + ' héros' : '—',
+        heroState(hero),
+      ]
+      for (const value of cells) element(line, 'td', String(value))
+    }
+  }
+  const host = card(body, 'Instance')
+  if (!instance) element(host, 'p', 'En attente des statistiques de l’instance.', 'guide')
+  else {
+    const ram = instance.ram || {}
+    const disk = instance.disk || {}
+    const memory = instance.memory || {}
+    const saves = instance.saves || {}
+    const load = Array.isArray(instance.load) ? instance.load.join(' · ') : '—'
+    statGrid(
+      host,
+      [
+        ['RAM processus', bytes(memory.rss)],
+        ['Tas utilisé', bytes(memory.heapUsed) + ' / ' + bytes(memory.heapTotal)],
+        ['Mémoire externe', bytes(memory.external)],
+        [
+          'RAM ' + (ram.source === 'cgroup' ? 'conteneur' : 'machine'),
+          bytes(ram.used) + ' / ' + bytes(ram.total) + ' · ' + ratio(ram.used, ram.total),
+        ],
+        ['RAM libre', bytes(ram.free)],
+        ['CPU d’un cœur', (instance.cpuPercent ?? '—') + ' %'],
+        ['Charge 1 · 5 · 15 min', load],
+        [
+          'Cœurs',
+          instance.cpuCount +
+            (instance.cpuLimit !== instance.cpuCount ? ' · limite ' + instance.cpuLimit : ''),
+        ],
+        ['Disque', bytes(disk.used) + ' / ' + bytes(disk.total)],
+        ['Disque occupé', ratio(disk.used, disk.total)],
+        ['Disque libre', bytes(disk.free)],
+        ['Sauvegardes', bytes(saves.bytes) + ' · ' + (saves.files || 0) + ' fichiers'],
+        ['Uptime processus', duration(instance.processUptime)],
+        ['Uptime système', duration(instance.osUptime)],
+        ['Node', instance.node || '—'],
+        ['PID', instance.pid ?? '—'],
+        ['Plateforme', (instance.platform || '—') + ' · ' + (instance.arch || '—')],
+      ],
+      true,
+    )
+  }
+}
+
 function render() {
   const nav = $('gmTabs')
   const body = $('gmBody')
@@ -744,11 +933,14 @@ function render() {
       query = ''
       dirty = false
       render()
+      startRefresh()
+      if (tab === 'stats') app.gmAction({ action: 'inspect' })
     })
     item.setAttribute('aria-pressed', String(tab === key))
   }
   if (tab === 'players') playersTab(body)
   else if (tab === 'guilds') guildsTab(body)
+  else if (tab === 'stats') statsTab(body)
   else worldTab(body)
   if (search) {
     const input = $('gmSearch')
@@ -772,8 +964,9 @@ export function showGm(visible) {
   if (visible) {
     dirty = false
     render()
+    startRefresh()
     app.gmAction({ action: 'inspect' })
-  }
+  } else stopRefresh()
 }
 
 export function syncGm(isGm) {
@@ -782,7 +975,13 @@ export function syncGm(isGm) {
 }
 
 export function receiveGm(msg) {
-  state = { hour: msg.hour ?? state.hour, players: msg.players || [], guilds: msg.guilds || [] }
+  state = {
+    hour: msg.hour ?? state.hour,
+    players: msg.players || [],
+    guilds: msg.guilds || [],
+    server: msg.server || state.server,
+    instance: msg.instance || state.instance,
+  }
   if ($('gm').hidden) return
   if (dirty) return
   render()

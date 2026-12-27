@@ -1,5 +1,12 @@
 {
-  "difficulty": {"cedar":0.8,"rye":0.9,"herb":0.73,"lakefish":0.8,"ironore":0.8,"shard":0.63},
+  "difficulty": {"rye":1,"cedar":2,"lakefish":2,"ironore":2,"herb":3,"shard":4},
+  "challenges":[
+    {"precision":1,"speed":1,"extra":0,"drift":0,"keys":["Space"],"required":1},
+    {"precision":0.86,"speed":1.1,"extra":0,"drift":0.02,"keys":["Space"],"required":1},
+    {"precision":0.73,"speed":1.17,"extra":1,"drift":0.045,"keys":["Space","KeyE"],"required":2},
+    {"precision":0.59,"speed":1.25,"extra":2,"drift":0.07,"keys":["Space","KeyE","KeyF"],"required":3},
+    {"precision":0.48,"speed":1.38,"extra":3,"drift":0.095,"keys":["Space","KeyE","KeyF"],"required":4}
+  ],
   "rounds": 3,
   "required": 1,
   "sweep": 1.64,

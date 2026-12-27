@@ -113,7 +113,7 @@ export function castlePiece(b, { type, w, d, h, style }) {
   }
 }
 function gate(b, x, z, a, h) {
-  b.pose(x, capital.height, z, a)
+  b.pose(x, height(x, z), z, a)
   b.box(0, h, 0, 12, 3, 3.1, ivory)
   b.box(0, h + 1.5, 0, 12, 0.32, 3.5, gold)
   for (const s of sides) {
@@ -126,7 +126,7 @@ function gate(b, x, z, a, h) {
 }
 function home(b, { x, z, h, style, type }) {
   const roof = [0x884237, 0x356464, slate, 0x754866][
-    Math.abs(type === 'cottage' ? Math.floor((x + z * 2) / 16) : x + z) % 4
+    Math.abs(type === 'cottage' ? Math.floor((x + z * 2) / 16) : Math.floor(x + z)) % 4
   ]
   b.pose(x, height(x, z), z, (-style * Math.PI) / 2)
   b.box(0, h * 0.5, 0, 10, h, 10, ivory)
@@ -272,28 +272,31 @@ export function provinces(ctx) {
       monument(markers, piece)
       continue
     }
+    if (type === 'gate') {
+      gate(b, x, z, (piece.style * Math.PI) / 2, piece.h)
+      continue
+    }
     ctx.shadow(x, z, piece.w * 2, piece.d * 2)
     b.pose(x, y, z)
-    if (type === 'cottage') {
-      const cottage = new Batch()
-      home(cottage, piece)
-      cottage.mesh(turbines.group, mat)
-    } else if (type === 'home') home(b, piece)
-    else if (type === 'stall') {
-      b.box(0, 1, 0, 4, 2, 3, oak)
-      for (const s of sides) b.box(s * 1.9, 2, 0, 0.21, 4, 0.22, oak)
-      for (let j = -3; j <= 3; j++) b.box(j * 0.67, 3.86, 0, 0.68, 0.38, 4.92, j % 2 ? red : ivory)
+    if (type === 'cottage' || type === 'home') {
+      const house = new Batch()
+      home(house, piece)
+      house.mesh(turbines.group, mat)
+    } else if (type === 'stall') {
+      const stall = new Batch()
+      stall.pose(x, y, z, (-piece.style * Math.PI) / 2)
+      stall.box(0, 1, 0, 4, 2, 3, oak)
+      for (const s of sides) stall.box(s * 1.9, 2, 0, 0.21, 4, 0.22, oak)
+      for (let j = -3; j <= 3; j++) stall.box(j * 0.67, 3.86, 0, 0.68, 0.38, 4.92, j % 2 ? red : ivory)
       for (let j = 0; j < 8; j++)
-        b.gem(Math.cos(j * 2.4) * 1.6, 2, Math.sin(j) * 1.1, 0.35, 0.55, j % 2 ? gold : 0x5b9743)
+        stall.gem(Math.cos(j * 2.4) * 1.6, 2, Math.sin(j) * 1.1, 0.35, 0.55, j % 2 ? gold : 0x5b9743)
+      stall.mesh(turbines.group, mat)
     } else if (landmarks.some((l) => l.kind === type)) {
       const local = new Batch().pose(x, y, z)
       monument(local, piece, turbines)
       local.mesh(turbines.group, mat)
     } else castlePiece(b, piece)
   }
-  for (const a of [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5])
-    gate(b, capital.x + Math.sin(a) * capital.radius, capital.z + Math.cos(a) * capital.radius, a, 9)
-  gate(b, capital.x, capital.z - 28, 0, 13)
   for (const { x, z, trade, outpost } of Object.values(economy.stations)) {
     if (!outpost) continue
     const canopy = new Batch().pose(x, height(x, z), z)

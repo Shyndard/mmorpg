@@ -17,17 +17,17 @@
     "farm": {
       "name": "Paysan",
       "station": "oven",
-      "hint": "Sortez à l’est pour le blé ou à l’ouest pour le seigle."
+      "hint": "Blé à l’est de Fort-Givre, à Pinson et à Givreval. Seigle à l’ouest, simples dès la zone 4."
     },
     "fish": {
       "name": "Pêcheur",
       "station": "dock",
-      "hint": "Depuis la berge, visez un banc de poissons et ferrez dans le jaune avec Espace."
+      "hint": "Depuis la berge, visez un banc et ferrez dans le jaune avec la touche indiquée."
     },
     "mine": {
       "name": "Mineur",
       "station": "forge",
-      "hint": "Les filons de cuivre bordent la mine, le fer se trouve plus au fond."
+      "hint": "Cuivre et fer dans la mine du nord. Veines cristallines près des hameaux de niveau 7 et plus."
     }
   },
   "nodes": {
@@ -171,7 +171,7 @@
           1
         ],
         "unlock": "herb",
-        "description": "Récolte les simples des lisières."
+        "description": "Récolte les simples près des hameaux de niveau 4 et plus."
       },
       {
         "id": 5,
@@ -351,7 +351,7 @@
           1
         ],
         "unlock": "shard",
-        "description": "Extrait les éclats de la mine."
+        "description": "Extrait les éclats des veines cristallines près des hameaux de niveau 7 et plus."
       },
       {
         "id": 5,

@@ -109,7 +109,7 @@ export function warnings(scene) {
         const mesh = pool[used++]
         mesh.visible = true
         mesh.geometry = shape
-        mesh.position.set(mark.x, e.y + 0.108, mark.z)
+        mesh.position.set(mark.x, 0.14, mark.z)
         mesh.rotation.y = mark.yaw || 0
         mesh.material.color.set(key === 'brood' ? 0xc142ff : 0xff3120)
         mesh.material.opacity = 0.28 + 0.38 * (1 - left / duration) + 0.08 * Math.sin(t * 10)
@@ -135,7 +135,7 @@ export function impact(scene, e, m, effects) {
   const rings = []
   for (const point of m.marks || [e]) {
     const crown = new T.Group()
-    crown.position.set(point.x, e.y + 0.14, point.z)
+    crown.position.set(point.x, 0.16, point.z)
     crown.rotation.y = point.yaw || 0
     burst.add(crown)
     const circle = new T.Mesh(wave, material)

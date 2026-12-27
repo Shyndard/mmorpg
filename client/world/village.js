@@ -41,12 +41,13 @@ function barrel(b, x, z, h = 1) {
 }
 function houseParts(x, z, q) {
   const yaw = (q * Math.PI) / 2
+  const y = height(x, z)
   const parts = {}
   for (const name of ['shell', 'roof', 'left', 'right', 'back', 'front']) {
     const b = new Batch(),
       l = new Batch()
-    b.pose(x, 0, z, yaw)
-    l.pose(x, 0, z, yaw)
+    b.pose(x, y, z, yaw)
+    l.pose(x, y, z, yaw)
     parts[name] = { b, l }
   }
   return parts
@@ -262,7 +263,7 @@ function guildStairs(floor) {
   }
   for (const s of [-1, 1]) floor.beam([u + s * w, 0.91, v + d], [u + s * w, 3.64, v - d], 0.1, 0.1, gold)
 }
-function guildWalls(room, mat, lit) {
+function guildWalls(room, mat, lit, withExit = false) {
   const walls = []
   for (let i = 0; i < 4; i++) {
     const wall = new T.Group()
@@ -279,13 +280,33 @@ function guildWalls(room, mat, lit) {
       b.box(s * 1.01, 1.12, -d + 0.13, 0.32, 0.12, 0.32, gold)
     }
     for (const y of [0.26, 1.17, 3.54, 4.21]) b.box(0, y, -d + 0.12, 2 * w, 0.2, 0.22, beam)
-    b.box(0, 2.36, -d + 0.19, 1.56, 2.38, 0.09, 0x792651)
-    for (const y of [1.32, 3.41]) b.box(0, y, -d + 0.25, 1.65, 0.09, 0.11, gold)
-    for (const s of [-1, 1]) {
-      b.beam([s * 0.49, 2.42, -d + 0.28], [0, 3.12, -d + 0.28], 0.08, 0.08, gold)
-      b.beam([s * 0.49, 2.42, -d + 0.28], [0, 1.7, -d + 0.28], 0.08, 0.08, gold)
+    if (withExit && i === 2) {
+      const face = -d + 0.33
+      b.box(0, 1.52, face, 2.38, 3.04, 0.18, 0x362322)
+      for (let j = -4; j <= 4; j++)
+        b.box(j * 0.21, 1.37, face + 0.12, 0.2, 2.71, 0.14, j % 2 ? 0x84462f : 0x9b5430)
+      for (const s of [-1, 1]) {
+        b.box(s * 1.04, 1.49, face + 0.17, 0.18, 3, 0.22, gold)
+        for (const y of [0.5, 2.25]) {
+          b.box(s * 0.66, y, face + 0.21, 0.69, 0.14, 0.12, 0x203347)
+          b.gem(s * 0.43, y, face + 0.28, 0.048, 0.12, gold)
+        }
+        l.gem(s * 1.34, 2, face + 0.15, 0.15, 0.55, 0xffcb70)
+      }
+      b.box(0, 2.91, face + 0.17, 2.32, 0.19, 0.23, gold)
+      b.gem(-0.61, 1.26, face + 0.24, 0.115, 0.22, gold)
+      l.box(0, 2.32, face + 0.24, 0.1, 0.62, 0.05, 0x83ffdd)
+      for (const s of [-1, 1])
+        l.beam([s * 0.26, 2.39, face + 0.24], [0, 2.65, face + 0.24], 0.1, 0.06, 0x83ffdd)
+    } else {
+      b.box(0, 2.36, -d + 0.19, 1.56, 2.38, 0.09, 0x792651)
+      for (const y of [1.32, 3.41]) b.box(0, y, -d + 0.25, 1.65, 0.09, 0.11, gold)
+      for (const s of [-1, 1]) {
+        b.beam([s * 0.49, 2.42, -d + 0.28], [0, 3.12, -d + 0.28], 0.08, 0.08, gold)
+        b.beam([s * 0.49, 2.42, -d + 0.28], [0, 1.7, -d + 0.28], 0.08, 0.08, gold)
+      }
+      l.gem(0, 2.42, -d + 0.29, 0.21, 0.65, 0xffbb69)
     }
-    l.gem(0, 2.42, -d + 0.29, 0.21, 0.65, 0xffbb69)
     b.mesh(wall, mat)
     l.mesh(wall, lit, false)
     walls.push({ wall, d })
@@ -294,7 +315,7 @@ function guildWalls(room, mat, lit) {
 }
 function guildShell(scene, [x, z, q]) {
   const room = new T.Group()
-  room.position.set(x, 0, z)
+  room.position.set(x, height(x, z), z)
   room.rotation.y = (q * Math.PI) / 2
   scene.add(room)
   return room
@@ -330,6 +351,7 @@ function guildInterior({ scene, mat, lit }, house) {
         [0x247282, 0xa43046, 0xca9031][(j + i) % 3],
       )
   }
+  for (const s of [-1, 1]) hallFloor.beam([s * 0.51, 0.1, 2.1], [0, 0.1, 2.56], 0.13, 0.05, 0x8df5dc)
   guildStairs(hallFloor)
   hallFloor.mesh(hall, mat)
   const roomFloor = new Batch()
@@ -344,7 +366,7 @@ function guildInterior({ scene, mat, lit }, house) {
   guildChest(roomFloor, social.house.roomChest.u, social.house.roomChest.v)
   guildStairs(roomFloor)
   roomFloor.mesh(bedroom, mat)
-  const hallWalls = guildWalls(hall, mat, lit)
+  const hallWalls = guildWalls(hall, mat, lit, true)
   const roomWalls = guildWalls(bedroom, mat, lit)
   const eye = new T.Vector3()
   const hide = (walls, camera) => {
@@ -371,10 +393,8 @@ export function village(ctx) {
     group.userData.parts = {}
     for (const [name, part] of Object.entries(parts)) {
       const node = new T.Group()
-      const walls = part.b.mesh(node, material)
-      const lights = part.l.mesh(node, lightMat, false)
-      if (walls) walls.userData.house = i
-      if (lights) lights.userData.house = i
+      part.b.mesh(node, material)
+      part.l.mesh(node, lightMat, false)
       group.add(node)
       group.userData.parts[name] = node
     }

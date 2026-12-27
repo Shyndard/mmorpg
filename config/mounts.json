@@ -1,0 +1,5 @@
+[
+  {"name":"Poney des neiges","level":1,"speed":12.5,"coat":"#a65932","mane":"#422430","cloth":"#267875"},
+  {"name":"Cerf des aurores","level":5,"speed":14.5,"coat":"#dfd2ad","mane":"#785341","cloth":"#3f4386","antlers":true},
+  {"name":"Destrier du Zénith","level":9,"speed":16,"coat":"#39425e","mane":"#c3d6ef","cloth":"#982549","armor":true}
+]
