@@ -291,6 +291,46 @@ test('Live WebSocket synchronization, combat and saved player restore', { timeou
   assert.equal(fresh.entities.get(fresh.id).xp, 0)
 })
 
+test('Disconnect console log includes a text reason', { timeout: 10000 }, async (t) => {
+  const proc = spawn(process.execPath, ['server/index.js'], {
+    env: {
+      ...process.env,
+      PORT: '0',
+      HOST: '127.0.0.1',
+      FROSTVALE_DEV: '1',
+      FROSTVALE_SAVE_DIR: mkdtempSync(joinPath(tmpdir(), 'frostvale-save-')),
+    },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  })
+  t.after(() => proc.kill())
+  let output = ''
+  proc.stdout.on('data', (data) => {
+    output += data
+  })
+  await until(() => /http:\/\/127\.0\.0\.1:\d+/.test(output))
+  const port = Number(output.match(/http:\/\/127\.0\.0\.1:(\d+)/)[1])
+  const closeWith = async (name, finish) => {
+    const ws = new WebSocket('ws://127.0.0.1:' + port)
+    t.after(() => ws.terminate())
+    await once(ws, 'open')
+    ws.send(JSON.stringify({ op: 'join', name, race: 0, job: 0, color: '#abcdef' }))
+    await until(
+      () => output.includes('Personnage créé : ' + name) || output.includes('Personnage chargé : ' + name),
+    )
+    finish(ws)
+    await once(ws, 'close')
+    await until(() => output.includes('Déconnexion de jeu : ' + name))
+  }
+  await closeWith('Journal', (ws) => ws.close(1000))
+  assert.match(output, /Déconnexion de jeu : Journal \(code 1000, fermeture normale\)\./)
+  await closeWith('SansCode', (ws) => ws.close())
+  assert.match(output, /Déconnexion de jeu : SansCode \(code 1005, aucun code reçu\)\./)
+  await closeWith('Illisible', (ws) => ws.send('pas-du-json'))
+  assert.match(output, /Déconnexion de jeu : Illisible \(code 1007, message illisible\)\./)
+  await closeWith('Coupure', (ws) => ws.terminate())
+  assert.match(output, /Déconnexion de jeu : Coupure \(code 1006, fermeture anormale\)\./)
+})
+
 test('The world pauses while nobody is connected', { timeout: 10000 }, async (t) => {
   const { port } = await launch(t)
   const enter = async (name) => {

@@ -1,3 +1,4 @@
+import activityRules from '../config/activities.json' with { type: 'json' }
 import expeditions from '../config/expeditions.json' with { type: 'json' }
 import social from '../config/social.json' with { type: 'json' }
 import zones from '../config/zones.json' with { type: 'json' }
@@ -478,5 +479,39 @@ export function canInteract(p, e) {
   return (
     Math.hypot(p.x - e.x, p.y - e.y, p.z - e.z) <= range &&
     clearLine(p, e, e.fir !== undefined ? 0.68 : e.kind === 'node' ? 0.45 : 0)
+  )
+}
+
+// Install props after terrain generation so existing trees and resource IDs stay stable.
+export const activities = activityRules.activities.map((spec, index) => {
+  const center = places[spec.place] ?? expeditions.groves[spec.grove]
+  const level = areaLevel(center)
+  function prop([type, dx, dz, label], slot) {
+    const x = center.x + dx,
+      z = center.z + dz
+    const radius = type === 'tent' ? 1.35 : type === 'banner' || type === 'lamp' ? 0.32 : 0.88
+    const h = ['lamp', 'banner', 'coil', 'pillar', 'bell', 'tent', 'scope', 'rune', 'crystal'].includes(type)
+      ? 2.5
+      : 1.25
+    circle(x, z, radius, h)
+    return { type, x, z, y: height(x, z), radius, h, label, slot, index }
+  }
+  return {
+    ...spec,
+    index,
+    center,
+    level,
+    gold: level * activityRules.goldPerLevel,
+    xp: level * activityRules.xpPerLevel,
+    steps: spec.steps.map(prop),
+    scenery: spec.scenery.map(prop),
+  }
+})
+
+export function canUseProp(p, prop) {
+  return (
+    !p.instance &&
+    Math.hypot(p.x - prop.x, p.z - prop.z, p.y - prop.y) <= activityRules.reach &&
+    clearLine(p, prop, prop.radius + 0.15)
   )
 }

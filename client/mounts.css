@@ -1,0 +1,257 @@
+#slots #quickMount[aria-pressed='true'] {
+  border-color: #6ef5db;
+  box-shadow:
+    inset 0 0 1em #49ddc788,
+    0 0 0.5em #60ead9;
+}
+#content .mountReward {
+  color: var(--gold);
+}
+.mountJournal {
+  display: grid;
+  grid-template-columns: minmax(13.5em, 34%) minmax(0, 1fr);
+  gap: 1em;
+  min-height: 100%;
+}
+.mountJournal.emptyCollection {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  background: radial-gradient(ellipse at center, #28496170, transparent 70%);
+}
+.emptyCollection svg {
+  color: var(--gold);
+  width: 3em;
+  height: 3em;
+}
+#content .emptyCollection h3 {
+  font: 1.2em var(--title);
+  color: var(--pale);
+  margin: 0.8em 0 0;
+}
+.mountList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55em;
+}
+.mountList > b {
+  color: var(--gold);
+  font: 1.03em var(--title);
+  padding: 0.35em 0;
+}
+#book .mountList button {
+  display: flex;
+  align-items: center;
+  gap: 0.65em;
+  padding: 0.42em;
+  text-align: left;
+  color: var(--pale);
+  border: 1px solid var(--rim);
+  background: #0a1a2b;
+}
+#book .mountList button[aria-pressed='true'] {
+  border-color: var(--brass);
+  background: linear-gradient(100deg, #564530, #1b2b3c);
+}
+.mountList img {
+  width: 3.55em;
+  height: 3.55em;
+  background: radial-gradient(#51728c, #101a2d);
+  border-radius: 5px;
+  border: 1px solid #dcb36e88;
+}
+#content .mountList small {
+  display: block;
+  margin-top: 0.24em;
+  color: #bfd6e8;
+}
+#content .mountList p {
+  white-space: pre-line;
+  line-height: 1.55;
+  font-size: 0.92em;
+  color: #bad3e8;
+}
+.mountDetail {
+  display: grid;
+  min-width: 0;
+  grid-template-rows: minmax(14em, 1fr) auto;
+  border: 1px solid var(--rim);
+  background: #081624;
+  border-radius: 0.6em;
+  overflow: hidden;
+}
+.mountDetail .fittingRoom {
+  background: radial-gradient(ellipse at 50% 49%, #567b93, #214158 53%, #091728 90%);
+}
+.mountDetail .fittingRoom:after {
+  bottom: 15%;
+  left: 21%;
+  right: 21%;
+  height: 8%;
+}
+.mountDetail .winged:after {
+  bottom: 23%;
+}
+.mountDetail .turnHero {
+  bottom: 3%;
+}
+.mountInfo {
+  padding: 1em 1.2em;
+  line-height: 1.4;
+  border-top: 1px solid var(--rim);
+}
+#content .mountInfo h3 {
+  font: 1.26em var(--title);
+  margin: 0 0 0.4em;
+  color: var(--gold);
+}
+#content .mountInfo p {
+  margin: 0.3em 0 0.7em;
+  color: #c2d7e8;
+}
+.mountActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55em;
+}
+#book .mountActions .primary {
+  flex: 1;
+}
+@media (max-width: 860px) {
+  #book.journal #pages {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .mountJournal {
+    font-size: 0.93em;
+    gap: 0.65em;
+  }
+}
+@media (max-height: 550px) {
+  #book[data-section='h'] #content {
+    padding: 0.42em 0.6em;
+  }
+  .mountJournal {
+    font-size: 12.5px;
+  }
+  .mountList > b {
+    padding: 0;
+  }
+  #book .mountList button {
+    padding: 0.24em;
+  }
+  #content .mountList p {
+    display: none;
+  }
+  #book .mountInfo button {
+    padding: 0.36em 0.58em;
+  }
+  #content .mountInfo p {
+    margin: 0.15em 0 0.4em;
+  }
+  .mountDetail {
+    grid-template-rows: minmax(8em, 1fr) auto;
+  }
+  .mountInfo {
+    padding: 0.6em 0.8em;
+  }
+  #content .mountInfo h3 {
+    font-size: 1.1em;
+  }
+  .mountList img {
+    width: 2.55em;
+    height: 2.55em;
+  }
+  .mountList {
+    gap: 0.26em;
+  }
+  #book .mountDetail .turnHero {
+    padding: 0 1em;
+  }
+  #book .mountDetail .turnHero b {
+    display: block;
+  }
+}
+@media (max-width: 600px) {
+  #book.journal #pages {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .mountJournal {
+    display: flex;
+    flex-direction: column;
+  }
+  .mountList {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.3em;
+  }
+  .mountList img {
+    display: none;
+  }
+  .mountList > b,
+  .mountList p {
+    grid-column: 1/-1;
+  }
+  #content .mountList p {
+    display: none;
+  }
+  .mountDetail {
+    grid-template-rows: minmax(11em, 1fr) auto;
+    flex: 1;
+  }
+  #book .mountInfo button {
+    padding: 0.42em 0.6em;
+  }
+  .mountInfo {
+    padding: 0.5em 0.8em;
+  }
+  #content .mountInfo h3 {
+    font-size: 1.13em;
+    margin-bottom: 0.12em;
+  }
+  #content .mountInfo p {
+    margin: 0.25em 0 0.4em;
+  }
+  #book .mountList button {
+    padding: 0.28em 0.42em;
+  }
+}
+
+/* Keep the sixth slot clear of chat and the journal buttons at full loadout. */
+#game:has(#slots > button:nth-child(5)) #actions {
+  font-size: min(1em, max(10px, 1.18vw));
+}
+@media (min-width: 1051px) {
+  #game:has(#slots > button:nth-child(5)) #tools {
+    font-size: min(1em, 1.1vw);
+  }
+}
+@media (min-width: 681px) and (max-width: 1050px) {
+  #game:has(#slots > button:nth-child(5)) #tools {
+    font-size: min(1em, 1.72vw);
+  }
+  #game:has(#slots > button:nth-child(5)) #chat {
+    max-width: calc(50vw - 1.8em - max(148px, 17vw));
+  }
+}
+@media (max-width: 680px) {
+  #game #actions {
+    bottom: 0.7em;
+    font-size: min(10px, 3.4vw);
+  }
+  #game #chat,
+  #game #tools,
+  #game #pause {
+    bottom: 7em;
+  }
+  #game #gmOpen {
+    bottom: 10em;
+  }
+  #game #near {
+    bottom: 16em;
+  }
+  #slots #quickMount span {
+    right: 0;
+  }
+}

@@ -1,3 +1,4 @@
+import activityRules from '../config/activities.json' with { type: 'json' }
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import raid from '../config/raid.json' with { type: 'json' }
@@ -6,7 +7,8 @@ import { items } from '../shared/items.js'
 import { canWear, emptyGear } from '../shared/equipment.js'
 import monsters from '../config/monsters.json' with { type: 'json' }
 import { relays, lairPoints } from '../shared/geography.js'
-import { blocked, height, limit } from '../shared/world.js'
+import { activities, blocked, height, limit } from '../shared/world.js'
+import { mounts } from '../shared/mounts.js'
 import { maxLevel } from '../shared/rules.js'
 import { classes, races, experience, applyStats, setLevel, resetPlayer } from './data.js'
 import { newProfile } from './progression.js'
@@ -61,6 +63,28 @@ function restoreGear(saved, job, bag) {
 function restoreProfile(saved, job) {
   const profile = newProfile()
   if (!saved || typeof saved !== 'object') return profile
+  for (const { index, seconds, mode, steps } of activities) {
+    const entry = saved.activities?.[index]
+    if (!entry) continue
+    if (count(entry.readyAt)) {
+      profile.activities[index] = { readyAt: entry.readyAt }
+      continue
+    }
+    const { done, until, kills } = entry
+    if (
+      !Array.isArray(done) ||
+      !done.length ||
+      done.length >= steps.length ||
+      new Set(done).size !== done.length ||
+      !done.every((slot, i) => Number.isInteger(slot) && steps[slot] && (mode === 'collect' || slot === i))
+    )
+      continue
+    if (seconds && !(count(until) > Date.now())) continue
+    const state = { done }
+    if (seconds) state.until = until
+    if (mode === 'hunt') state.kills = Math.min(activityRules.kills, count(kills))
+    profile.activities[index] = state
+  }
   if (Array.isArray(saved.lairs))
     profile.lairs = lairPoints.flatMap((_, i) => (saved.lairs.includes(i) ? [i] : []))
   for (const [i] of monsters.entries()) {
@@ -80,6 +104,7 @@ function restoreProfile(saved, job) {
   profile.learned = Array.isArray(saved.learned)
     ? saved.learned.filter((id) => Number.isInteger(id) && id >= 0)
     : profile.learned
+  if (mounts.some((m) => m.id === saved.favoriteMount)) profile.favoriteMount = saved.favoriteMount
   if (Array.isArray(saved.quests))
     profile.quests = profile.quests.map((n, i) => (Number.isInteger(saved.quests[i]) ? saved.quests[i] : n))
   if (saved.trades && typeof saved.trades === 'object')
@@ -279,6 +304,7 @@ export function snapshot(p) {
     race: p.race,
     job: p.job,
     color: p.color,
+    ...(p.gm ? { gmCape: p.gmCape } : {}),
     level: p.level,
     xp: p.xp,
     hp: p.hp,

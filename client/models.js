@@ -1,5 +1,6 @@
 // One colored vertex buffer per articulated part. Coordinates are in metres, +Z forward.
 import * as T from 'three'
+import gmLook from '../config/gm-look.json' with { type: 'json' }
 import monsters from '../config/monsters.json' with { type: 'json' }
 import raid from '../config/raid.json' with { type: 'json' }
 import { items, rarity } from '../shared/items.js'
@@ -31,7 +32,7 @@ function part(parent, name, x = 0, y = 0, z = 0) {
   parent.add(b)
   return b
 }
-function paint(b, draw) {
+function paint(b, draw, material = mat) {
   const points = [],
     colors = []
   function tri(a, b, c, col) {
@@ -106,16 +107,187 @@ function paint(b, draw) {
     ]
     for (let i = 0; i < 4; i++) tri(edge[i], edge[(i + 1) % 4], [x, y, z + d], c)
   }
-  draw({ tri, loft, oval, rod, jewel })
+  draw({ tri, loft, oval, rod, jewel, connect })
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.Float32BufferAttribute(points, 3))
   g.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
   g.computeVertexNormals()
-  const mesh = new T.Mesh(g, mat)
+  const mesh = new T.Mesh(g, material)
   mesh.castShadow = true
   b.add(mesh)
 }
 const sides = [-1, 1]
+function harvestTools(arm) {
+  const sickle = part(arm, 'sickle', -0.124, -0.628, 0.19)
+  sickle.visible = false
+  paint(sickle, ({ rod, tri }) => {
+    rod(leather, [0, 0.18, 0], [0, -0.32, 0], 0.059, 0.043)
+    for (const y of [0.18, -0.15, -0.28]) rod(gold, [0, y, 0], [0, y - 0.055, 0], 0.065)
+    // Taper the curved steel spine and the inner bevel to a shared point.
+    let last
+    for (let j = 0; j <= 16; j++) {
+      const t = j / 16,
+        angle = t * pi * 1.12,
+        width = (1 - t ** 2) * 0.071
+      const edge = (x, radius) => [x, -0.31 - radius * Math.sin(angle), 0.31 - radius * Math.cos(angle)]
+      const ring = [
+        edge(0, 0.31 + width),
+        edge(width * 0.48, 0.31),
+        edge(0, 0.31 - width),
+        edge(-width * 0.48, 0.31),
+      ]
+      if (last) {
+        for (let k = 0; k < ring.length; k++) {
+          const next = (k + 1) % ring.length,
+            color = k === 1 || k === 2 ? white : light
+          tri(last[k], last[next], ring[next], color)
+          tri(last[k], ring[next], ring[k], color)
+        }
+      }
+      last = ring
+    }
+  })
+  const axe = part(arm, 'axe', -0.124, -0.628, 0.19)
+  axe.visible = false
+  paint(axe, ({ rod, loft, oval }) => {
+    rod(strap, [0, 0.24, 0], [0, -0.81, 0], 0.057, 0.041)
+    rod(leather, [0, 0.19, 0], [0, -0.16, 0], 0.065)
+    for (const y of [0.19, -0.16, -0.51, -0.82]) rod(gold, [0, y, 0], [0, y - 0.045, 0], 0.067)
+    // The blade flares towards the cutting edge, with a bright steel bevel.
+    loft(
+      steel,
+      [
+        [-0.88, 0.018, 0.055, 0, -0.27],
+        [-0.82, 0.035, 0.132, 0, -0.19, white],
+        [-0.76, 0.075, 0.242, 0, -0.085, light],
+        [-0.6, 0.078, 0.214, 0, -0.068],
+        [-0.54, 0.035, 0.125, 0, -0.18, light],
+        [-0.49, 0.015, 0.054, 0, -0.27, white],
+      ],
+      8,
+    )
+    for (const side of sides) oval(gold, side * 0.078, -0.69, 0, 0.018, 0.044, 0.044)
+  })
+}
+
+// One floating guide for every GM, independent of the underlying race, class and gear.
+const luminous = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })
+function gameMaster(root) {
+  const { cloth, lining, trim, glow } = gmLook
+  const body = part(root, 'body', 0, 0.91, 0)
+  const head = part(body, 'head', 0, 1, 0)
+  paint(head, ({ connect, tri, jewel }) => {
+    // Sew the opening into a deep, swept hood. The face is recessed behind the bright piping.
+    const loop = (width, height, z, lift = 0) =>
+      Array.from({ length: 16 }, (_, i) => {
+        const a = (i * pi) / 8
+        const y = Math.cos(a)
+        return [width * Math.sin(a) * (1 - 0.16 * y), lift + height * (y + (i === 0 ? 0.13 : 0)), z]
+      })
+    let last = loop(0.37, 0.335, 0.32)
+    for (let i = 0; i < last.length; i++) tri(last[i], last[(i + 1) % last.length], [0, 0, 0.27], 0x02091b)
+    for (const [w, h, z, y, color] of [
+      [0.382, 0.36, 0.45, 0, lining],
+      [0.412, 0.39, 0.46, 0, trim],
+      [0.47, 0.443, 0.39, 0, cloth],
+      [0.49, 0.46, 0.31, 0, lining],
+      [0.528, 0.49, 0.18, 0, cloth],
+      [0.515, 0.488, -0.13, 0.02, cloth],
+      [0.39, 0.4, -0.365, 0.09, cloth],
+      [0.18, 0.22, -0.51, 0.19, cloth],
+      [0, 0, -0.71, 0.08, cloth],
+    ]) {
+      const ring = loop(w, h, z, y)
+      connect(last, ring, color)
+      last = ring
+    }
+    jewel(lining, 0, 0.41, 0.465, 0.096, 0.13, 0.025)
+    jewel(trim, 0, 0.41, 0.493, 0.054, 0.085, 0.018)
+  })
+  paint(
+    part(head, 'eyes'),
+    ({ oval }) => {
+      for (const i of sides) {
+        oval(trim, 0.147 * i, -0.022, 0.336, 0.062, 0.121, 0.024)
+        oval(glow, 0.147 * i, -0.02, 0.351, 0.039, 0.088, 0.02)
+      }
+    },
+    luminous,
+  )
+  paint(body, ({ loft, tri }) => {
+    loft(
+      cloth,
+      [
+        [-0.38, 0.415, 0.33],
+        [-0.33, 0.404, 0.323, 0, 0, trim],
+        [0.12, 0.3, 0.245],
+        [0.49, 0.437, 0.284],
+        [0.64, 0.291, 0.239],
+      ],
+      12,
+      0,
+    )
+    // Floating folds end in staggered points, clear of the ground.
+    for (let i = 0; i < 12; i++) {
+      const at = (j, y, r) => [Math.sin((j * pi) / 6) * r, y, Math.cos((j * pi) / 6) * r * 0.8]
+      const tip = at(i + 0.5, i % 2 ? -0.59 : -0.71, 0.49)
+      const l = at(i, -0.38, 0.415),
+        r = at(i + 1, -0.38, 0.415)
+      tri(l, r, tip, trim)
+      tri(l, r, at(i + 0.5, tip[1] + 0.08, 0.5), lining)
+    }
+    loft(
+      lining,
+      [
+        [0.395, 0.657, 0.35],
+        [0.44, 0.665, 0.357, 0, 0, trim],
+        [0.58, 0.549, 0.341, 0, 0, cloth],
+        [0.633, 0.555, 0.354, 0, 0, glow],
+        [0.71, 0.436, 0.328],
+      ],
+      12,
+    )
+  })
+  paint(
+    part(body, 'insignia'),
+    ({ tri }) => {
+      for (const s of sides) {
+        const p = (x, y, depth = 0) => [s * x, y, s * (0.309 - y * 0.069 + depth)]
+        function panel(w, top, bottom, depth, color) {
+          const a = p(-w, top, depth),
+            b = p(w, top, depth),
+            c = p(w, bottom, depth),
+            d = p(-w, bottom, depth)
+          tri(a, b, c, color)
+          tri(a, c, d, color)
+          tri(c, d, p(0, bottom - 0.155, depth), color)
+        }
+        panel(0.304, 0.425, -0.214, 0, trim)
+        panel(0.278, 0.425, -0.18, 0.004, lining)
+      }
+    },
+    luminous,
+  )
+  for (const i of sides) {
+    // Keep the riding and swimming joints even though the spirit has no feet.
+    part(body, 'leg' + i, 0.16 * i)
+    const arm = part(body, 'arm' + i, 0.428 * i, 0.45, 0)
+    paint(arm, ({ loft, oval }) => {
+      loft(cloth, [
+        [-0.506, 0.192, 0.191, i * 0.116, 0.107],
+        [-0.456, 0.188, 0.188, i * 0.107, 0.09, trim],
+        [-0.384, 0.159, 0.166, i * 0.09, 0.063, lining],
+        [-0.143, 0.122, 0.134, i * 0.048, 0],
+        [0.026, 0.167, 0.167, 0, 0],
+      ])
+      oval(lining, i * 0.124, -0.628, 0.186, 0.108, 0.132, 0.121)
+      oval(trim, i * 0.124, -0.591, 0.165, 0.117, 0.035, 0.112)
+      oval(lining, i * 0.05, -0.652, 0.244, 0.051, 0.06, 0.057)
+    })
+    if (i === -1) harvestTools(arm)
+  }
+}
+
 function hero(root, e) {
   const dwarf = e.race === 2,
     elf = e.race === 1,
@@ -496,58 +668,7 @@ function hero(root, e) {
       jewel(gold, 0, 0.021, w, 0.081, 0.099, 0.042)
       jewel(cloth, 0, 0.021, w + 0.046, 0.049, 0.064, 0.023)
     })
-    if (i === -1) {
-      const sickle = part(arm, 'sickle', i * 0.124, -0.628, 0.19)
-      sickle.visible = false
-      paint(sickle, ({ rod, tri }) => {
-        rod(leather, [0, 0.18, 0], [0, -0.32, 0], 0.059, 0.043)
-        for (const y of [0.18, -0.15, -0.28]) rod(gold, [0, y, 0], [0, y - 0.055, 0], 0.065)
-        // Taper the curved steel spine and the inner bevel to a shared point.
-        let last
-        for (let j = 0; j <= 16; j++) {
-          const t = j / 16,
-            angle = t * pi * 1.12,
-            width = (1 - t ** 2) * 0.071
-          const edge = (x, radius) => [x, -0.31 - radius * Math.sin(angle), 0.31 - radius * Math.cos(angle)]
-          const ring = [
-            edge(0, 0.31 + width),
-            edge(width * 0.48, 0.31),
-            edge(0, 0.31 - width),
-            edge(-width * 0.48, 0.31),
-          ]
-          if (last) {
-            for (let k = 0; k < ring.length; k++) {
-              const next = (k + 1) % ring.length,
-                color = k === 1 || k === 2 ? white : light
-              tri(last[k], last[next], ring[next], color)
-              tri(last[k], ring[next], ring[k], color)
-            }
-          }
-          last = ring
-        }
-      })
-      const axe = part(arm, 'axe', i * 0.124, -0.628, 0.19)
-      axe.visible = false
-      paint(axe, ({ rod, loft, oval }) => {
-        rod(strap, [0, 0.24, 0], [0, -0.81, 0], 0.057, 0.041)
-        rod(leather, [0, 0.19, 0], [0, -0.16, 0], 0.065)
-        for (const y of [0.19, -0.16, -0.51, -0.82]) rod(gold, [0, y, 0], [0, y - 0.045, 0], 0.067)
-        // The blade flares towards the cutting edge, with a bright steel bevel.
-        loft(
-          steel,
-          [
-            [-0.88, 0.018, 0.055, 0, -0.27],
-            [-0.82, 0.035, 0.132, 0, -0.19, white],
-            [-0.76, 0.075, 0.242, 0, -0.085, light],
-            [-0.6, 0.078, 0.214, 0, -0.068],
-            [-0.54, 0.035, 0.125, 0, -0.18, light],
-            [-0.49, 0.015, 0.054, 0, -0.27, white],
-          ],
-          8,
-        )
-        for (const side of sides) oval(gold, side * 0.078, -0.69, 0, 0.018, 0.044, 0.044)
-      })
-    }
+    if (i === -1) harvestTools(arm)
     if (i === 1 && e.kind === 'guard') {
       paint(part(arm, 'shield', 0.17, -0.43, 0.32), ({ oval, jewel }) => {
         oval(gold, 0, 0, 0, 0.42, 0.49, 0.095)
@@ -1308,7 +1429,43 @@ function outfit(bones, gear) {
   }
 }
 
-export function model(e) {
+const sparkShape = new T.OctahedronGeometry(1)
+const sparkMaterials = gmLook.aura.colors.map(
+  (color, i) => new T.MeshBasicMaterial({ color, transparent: !!i, opacity: i ? 0.85 : 1, depthWrite: !i }),
+)
+
+function makeGmAura(group) {
+  const aura = part(group, 'gmAura')
+  const { count, radius } = gmLook.aura
+  // Only the character itself should be selectable.
+  aura.raycast = () => false
+  for (let i = 0; i < count; i++) {
+    const spark = new T.Mesh(sparkShape, sparkMaterials[i % sparkMaterials.length])
+    const a = (i * 2 * pi) / count
+    spark.position.set(Math.sin(a) * radius, 0, Math.cos(a) * radius)
+    spark.rotation.y = a
+    const size = i % 2 ? 0.085 : 0.125
+    spark.scale.set(size * 0.48, size, size * 0.48)
+    aura.add(spark)
+  }
+  return aura
+}
+
+function animateGmAura(aura, e, t) {
+  aura.visible = e.anim !== 'dead'
+  const { speed, height, bob, frequency } = gmLook.aura
+  aura.position.y = height + (e.mount != null ? 0.8 : 0)
+  aura.rotation.y = t * speed - aura.parent.rotation.y
+  for (let i = 0; i < aura.children.length; i++)
+    aura.children[i].position.y = Math.sin(t * frequency + i) * bob
+}
+
+export function wearsGmCape(e) {
+  return e?.kind === 'player' && !!e.gm && e.gmCape !== false
+}
+
+export function model(e, { showAura = true } = {}) {
+  const gm = wearsGmCape(e)
   const key =
     e.kind === 'mob'
       ? e.mega
@@ -1322,7 +1479,9 @@ export function model(e) {
           ? 's' + (e.trade || e.id)
           : e.kind === 'guard'
             ? 'guard'
-            : [e.kind, e.race, e.job, e.color, !!e.gear?.head].join('/')
+            : gm
+              ? 'gm'
+              : [e.kind, e.race, e.job, e.color, !!e.gear?.head].join('/')
   if (!cache.has(key)) {
     const template = new T.Group()
     if (e.kind === 'mob') {
@@ -1361,6 +1520,7 @@ export function model(e) {
       }
     } else if (e.kind === 'pet') petModel(template, e)
     else if (e.kind === 'station') stationModel(template, e)
+    else if (gm) gameMaster(template)
     else hero(template, e)
     template.userData.height = new T.Box3().setFromObject(template, true).max.y
     if (e.kind === 'player') makeRod(template.getObjectByName('arm-1'))
@@ -1371,7 +1531,9 @@ export function model(e) {
   group.traverse((o) => {
     if (o.name) bones[o.name] = o
   })
-  if (e.kind === 'player') {
+  if (gm) {
+    if (showAura) bones.gmAura = makeGmAura(group)
+  } else if (e.kind === 'player') {
     outfit(bones, e.gear)
     if (e.gear?.head) group.userData.height = new T.Box3().setFromObject(group, true).max.y
   }
@@ -1382,6 +1544,7 @@ export function model(e) {
 export function animate(group, e, t, dt) {
   const { rig: r } = group.userData
   const { bones: b, base } = r
+  if (b.gmAura) animateGmAura(b.gmAura, e, t)
   const anim = e.anim || 'idle'
   if (anim !== r.previous) {
     r.age = 0
@@ -1481,14 +1644,14 @@ export function animate(group, e, t, dt) {
   const blend = (obj, key, value) => {
     obj[key] += (value - obj[key]) * ease
   }
+  const lift =
+    b.insignia && !working
+      ? gmLook.hover * Math.sin(2.4 * t)
+      : 0.008 * pulse + 0.076 * bounce - 0.151 * stride * stride
   blend(
     b.body.position,
     'y',
-    dead
-      ? 0.244
-      : swim
-        ? (crawl ? 0.05 : -0.31) + 0.054 * Math.sin(t * 4)
-        : base - dig * 0.13 + 0.008 * pulse + 0.076 * bounce - 0.151 * stride * stride,
+    dead ? 0.244 : swim ? (crawl ? 0.05 : -0.31) + 0.054 * Math.sin(t * 4) : base - dig * 0.13 + lift,
   )
   blend(
     b.body.rotation,

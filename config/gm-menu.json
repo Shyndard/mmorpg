@@ -1,0 +1,7 @@
+{
+  "pageSize": 8,
+  "queryLength": 64,
+  "searchDelayMs": 200,
+  "statsRefreshMs": 5000,
+  "saveStatsCacheMs": 60000
+}

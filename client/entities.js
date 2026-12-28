@@ -4,7 +4,7 @@ import { updateShoal } from './world/fishing.js'
 import * as T from 'three'
 import { resource, markBoss, updateResource, harvestHit } from './world/resources.js'
 import economy from '../config/economy.json' with { type: 'json' }
-import { model, animate } from './models.js'
+import { model, animate, wearsGmCape } from './models.js'
 import { $, toast } from './hud.js'
 import skills from '../config/skills.json' with { type: 'json' }
 import { cameraBlocked, height, houseAt } from '../shared/world.js'
@@ -20,7 +20,8 @@ const sphere = new T.IcosahedronGeometry(0.2, 1)
 const slash = new T.TorusGeometry(0.92, 0.065, 5, 28, 2.4)
 const shadow = new T.CircleGeometry(0.49, 18).rotateX(-Math.PI / 2)
 const dark = new T.MeshBasicMaterial({ transparent: true, opacity: 0.32, depthWrite: false, color: 0x162639 })
-const appearance = (e) => [e.race, e.job, e.color, ...Object.values(e.gear || {})].join('/')
+const appearance = (e) =>
+  wearsGmCape(e) ? 'gm' : [e.race, e.job, e.color, ...Object.values(e.gear || {})].join('/')
 function position(label, point, camera) {
   point.project(camera)
   label.hidden = point.z > 1 || point.z < 0 || Math.abs(point.x) > 1.1 || Math.abs(point.y) > 1.1
@@ -66,7 +67,7 @@ function caption(data, party) {
   if (data.kind === 'node') return resourceLabel(data)
   if (data.kind === 'station') return data.name
   if (data.kind === 'pet') return data.name
-  return (data.gm ? '✦ ' : '') + data.name
+  return (data.gm ? '[MJ] ' : '') + data.name
 }
 export function roster(scene, camera, controls, replaceFir) {
   const all = new Map(),
@@ -222,7 +223,7 @@ export function roster(scene, camera, controls, replaceFir) {
       if (e.kind === 'player') {
         e.label.style.setProperty(
           '--ink',
-          e.wanted ? '#ff7663' : e.gm ? '#ffe08a' : party.has(e.id) ? '#7dffb0' : '#96ebff',
+          e.wanted ? '#ff7663' : e.gm ? '#72fffb' : party.has(e.id) ? '#7dffb0' : '#96ebff',
         )
         const guild = e.label.querySelector('small')
         if (e.guild && !guild) {

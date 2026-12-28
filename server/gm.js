@@ -30,6 +30,7 @@ import { dropMember } from './social.js'
 import { refreshPet } from './familiars.js'
 import { exitHouse } from './housing.js'
 import { landNoclip } from './actors.js'
+import menu from '../config/gm-menu.json' with { type: 'json' }
 import { instanceStats } from './metrics.js'
 
 const fold = (value) =>
@@ -263,7 +264,7 @@ function heroPlace(hero) {
   return zone(hero.x, hero.z)
 }
 
-function playerSheet(hero) {
+function playerSheet(hero, time) {
   const profile = hero.profile
   return {
     id: hero.id,
@@ -313,7 +314,9 @@ function playerSheet(hero) {
     party: hero.party ? hero.party.members.size : 0,
     dungeon: !!hero.dungeon,
     dead: !hero.hp,
+    wanted: hero.wantedUntil > time,
     guild: hero.guild?.name || '',
+    guildId: hero.guild?.id,
     gm: !!hero.gm,
     god: !!hero.god,
     noclip: !!hero.noclip,
@@ -343,18 +346,15 @@ function guildSheet(sim, team) {
       key,
       name: team.names.get(key)?.name || key,
       role: role(team, key),
-      online: !!onlineMember(sim, key),
+      playerId: onlineMember(sim, key)?.id,
     })),
   }
 }
 
-export function gmState(sim) {
+function serverStats(sim) {
   const parties = new Set()
   for (const hero of sim.players.values()) if (hero.party) parties.add(hero.party.id)
   return {
-    hour: sim.hour,
-    players: [...sim.players.values()].map(playerSheet),
-    guilds: [...sim.guilds.values()].map((team) => guildSheet(sim, team)),
     server: {
       online: sim.players.size,
       maxPlayers: server.maxPlayers,
@@ -376,8 +376,128 @@ export function gmState(sim) {
   }
 }
 
+const byName = new Intl.Collator('fr', { sensitivity: 'base', numeric: true })
+const searchKey = (text) => fold(text).normalize('NFD').replace(/\p{M}/gu, '')
+const filters = {
+  players: ['all', 'dead', 'party', 'dungeon', 'gm', 'wanted'],
+  guilds: ['all', 'online', 'house'],
+}
+const sorts = {
+  players: ['name', 'level', 'health', 'zone'],
+  guilds: ['name', 'online', 'members', 'renown'],
+}
+
+function directory(sim, { view, query, filter, sort, page }) {
+  const players = view === 'players'
+  const words = searchKey(query).split(/\s+/).filter(Boolean)
+  const rows = []
+  for (const entry of (players ? sim.players : sim.guilds).values()) {
+    let row
+    if (players) {
+      const wanted = entry.wantedUntil > sim.time
+      if (filter === 'dead' && entry.hp) continue
+      if (filter === 'wanted' && !wanted) continue
+      if (['party', 'dungeon', 'gm'].includes(filter) && !entry[filter]) continue
+      const zone = heroPlace(entry)
+      const guild = entry.guild?.name || ''
+      const job = classes[entry.job].name
+      if (words.length) {
+        const key = searchKey([entry.name, entry.account, job, guild, zone].join(' '))
+        if (!words.every((word) => key.includes(word))) continue
+      }
+      row = {
+        id: entry.id,
+        name: entry.name,
+        job: entry.job,
+        level: entry.level,
+        zone,
+        guild,
+        hp: Math.ceil(entry.hp),
+        maxHp: entry.maxHp,
+        gm: !!entry.gm,
+        party: !!entry.party,
+        dungeon: !!entry.dungeon,
+        wanted,
+      }
+    } else {
+      const house = !!entry.homes.length
+      if (filter === 'house' && !house) continue
+      const leader = entry.names.get(entry.leader)?.name || entry.leader
+      if (words.length) {
+        const key = searchKey(
+          [entry.name, ...Array.from(entry.names.values(), (member) => member.name)].join(' '),
+        )
+        if (!words.every((word) => key.includes(word))) continue
+      }
+      let online = 0
+      for (const key of entry.members) if (onlineMember(sim, key)) online++
+      if (filter === 'online' && !online) continue
+      row = {
+        id: entry.id,
+        name: entry.name,
+        leader,
+        members: entry.members.size,
+        online,
+        renown: entry.renown,
+        house,
+      }
+    }
+    rows.push(row)
+  }
+  rows.sort((a, b) => {
+    let diff = 0
+    if (sort === 'zone') diff = byName.compare(a.zone, b.zone)
+    else if (sort === 'health') diff = a.hp / a.maxHp - b.hp / b.maxHp
+    else if (sort !== 'name') diff = b[sort] - a[sort]
+    return diff || byName.compare(a.name, b.name) || byName.compare(a.id, b.id)
+  })
+  const size = menu.pageSize
+  const pages = Math.max(1, Math.ceil(rows.length / size))
+  page = Math.min(page, pages)
+  return { page, pages, total: rows.length, rows: rows.slice((page - 1) * size, page * size) }
+}
+
+function inspect(sim, p, msg) {
+  const { view = 'world', request = 0, id, query = '', filter = 'all', sort = 'name', page = 1 } = msg
+  if (!Number.isSafeInteger(request) || !['world', 'players', 'guilds', 'stats'].includes(view))
+    return sim.error(p, 'Vue MJ inconnue.')
+  if (view === 'players' || view === 'guilds') {
+    if (id !== undefined) {
+      if (view === 'players' ? typeof id !== 'string' || id.length > 64 : !Number.isSafeInteger(id))
+        return sim.error(p, 'Fiche invalide.')
+    } else if (
+      typeof query !== 'string' ||
+      query.length > menu.queryLength ||
+      !filters[view].includes(filter) ||
+      !sorts[view].includes(sort) ||
+      !Number.isSafeInteger(page) ||
+      page < 1
+    )
+      return sim.error(p, 'Recherche invalide.')
+  }
+  const client = sim.clients.get(p.id)
+  client.gmView = { view, request }
+  if (view === 'players' || view === 'guilds')
+    Object.assign(client.gmView, id !== undefined ? { id } : { query, filter, sort, page })
+  publish(sim, p)
+}
+
 function publish(sim, p) {
-  sim.clients.get(p.id)?.send({ op: 'gm', ...gmState(sim) })
+  const client = sim.clients.get(p.id)
+  if (!client?.gmView) return
+  const { view, request, id } = client.gmView
+  const response = { op: 'gm', view, request }
+  if (view === 'world') response.god = !!p.god
+  else if (view === 'stats') Object.assign(response, serverStats(sim))
+  else if (id === undefined) Object.assign(response, directory(sim, client.gmView))
+  else if (view === 'players') {
+    const hero = findPlayer(sim, id)
+    response.detail = hero ? playerSheet(hero, sim.time) : null
+  } else {
+    const team = findGuild(sim, id)
+    response.detail = team ? guildSheet(sim, team) : null
+  }
+  client.send(response)
 }
 
 function persistPlayer(sim, hero) {
@@ -603,8 +723,16 @@ function editPlayer(sim, p, msg) {
 export function gmAction(sim, p, msg) {
   if (!p.gm) return sim.error(p, 'Action réservée au maître du jeu.')
   const action = msg.action
-  if (action === 'inspect') return publish(sim, p)
-  if (action === 'announce') {
+  if (action === 'inspect') return inspect(sim, p, msg)
+  if (action === 'morph') {
+    if (typeof msg.cape !== 'boolean' || msg.target !== undefined)
+      return sim.error(p, 'Apparence de maître du jeu invalide.')
+    if (p.gmCape === msg.cape) return
+    p.gmCape = msg.cape
+    notify(sim, p, p.gmCape ? 'Cape MJ activée.' : 'Apparence classique rétablie.', 'Maître du jeu')
+    return
+  }
+  if (action === 'announce' || action === 'message') {
     const text =
       typeof msg.text === 'string'
         ? msg.text
@@ -612,7 +740,14 @@ export function gmAction(sim, p, msg) {
             .trim()
             .slice(0, server.chatLength)
         : ''
-    if (!text) return sim.error(p, 'Annonce vide.')
+    if (!text) return sim.error(p, 'Message vide.')
+    if (action === 'message') {
+      const other = findPlayer(sim, msg.target)
+      if (!other || other === p) return sim.error(p, 'Destinataire indisponible.')
+      notify(sim, other, p.name + ' · ' + text, 'Maître du jeu')
+      notify(sim, p, 'Message envoyé à ' + other.name + '.', 'Maître du jeu')
+      return
+    }
     sim.emit({ op: 'chat', name: 'Maître du jeu', text, channel: 'Annonce' })
     return
   }
@@ -739,6 +874,7 @@ export function gmAction(sim, p, msg) {
       return
     }
     if (!place(other, p.x + 1.2, p.z)) return sim.error(p, 'Position inaccessible.')
+    publish(sim, p)
     notify(sim, other, 'Le maître du jeu vous a fait venir.', 'Maître du jeu')
     notify(sim, p, other.name + ' a été amené.', 'Maître du jeu')
     return

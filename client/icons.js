@@ -1,4 +1,5 @@
 const drawings = {
+  mount: '<path fill-rule="evenodd" d="M8 6h13v9C9 42 21 49 32 49s23-7 11-34V6h13v10C69 52 47 60 32 60S-5 52 8 16Zm3 22h5v-5h-5zm37 0h5v-5h-5zM13 41h5v-5h-5zm33 0h5v-5h-5zM30 57h4v-5h-4z"/>',
   sun:'<circle cx="32" cy="32" r="13"/><path fill="none" stroke-width="5" d="M32 3v9m0 40v9M3 32h9m40 0h9M11 11l7 7m28 28 7 7M11 53l7-7m28-28 7-7"/>',
   heal:'<path d="M24 7h16v17h17v16H40v17H24V40H7V24h17Z"/>',
   hymn:'<path fill="none" stroke-width="4" d="M32 6v52M7 39q25 29 50 0M3 26q29 34 58 0"/><path d="m32 3 10 13-10 13-10-13z"/>',

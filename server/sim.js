@@ -1,4 +1,4 @@
-import { dismount, ride } from './mounts.js'
+import { dismount, favoriteMount, ride } from './mounts.js'
 import { SpatialIndex } from './spatial.js'
 import { TickTimings } from './timings.js'
 import { leaveTeams, socialAction, teamChat } from './social.js'
@@ -303,6 +303,7 @@ export class Simulation {
     p.account = c.account
     p.saveKey = heroKey(p.name)
     p.gm = isGmEntitlements(c.entitlements)
+    p.gmCape = p.gm && saved?.gmCape !== false
     if (!saved) placeArrival(p, this.players)
     this.players.set(c.id, p)
     this.online.set(p.saveKey, p)
@@ -331,6 +332,8 @@ export class Simulation {
     if (p.cut && ['house', 'auto', 'action', 'skill', 'respawn', 'social'].includes(msg.op))
       return this.error(p, 'Terminez la récolte ou annulez avec Échap.')
     switch (msg.op) {
+      case 'favoriteMount':
+        return favoriteMount(this, p, msg.index)
       case 'mount':
         return ride(this, p, msg.index)
       case 'dungeon':

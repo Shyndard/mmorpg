@@ -1,3 +1,6 @@
+import activityRules from '../config/activities.json' with { type: 'json' }
+import { activities, canUseProp } from '../shared/world.js'
+import { activityState, availableSteps, hunting } from '../shared/activities.js'
 import raid from '../config/raid.json' with { type: 'json' }
 import social from '../config/social.json' with { type: 'json' }
 import familiars from '../config/familiars.json' with { type: 'json' }
@@ -9,11 +12,13 @@ import rewards from '../config/rewards.json' with { type: 'json' }
 import { emptyGear, canWear, equipment } from '../shared/equipment.js'
 import { professions } from '../shared/professions.js'
 import { items, economy } from '../shared/items.js'
-import { monsters, setLevel } from './data.js'
+import { act, face, monsters, setLevel } from './data.js'
 
 export function newProfile() {
   return {
+    favoriteMount: null,
     relays: [0],
+    activities: {},
     lairs: [],
     hunt: {},
     repeats: {},
@@ -130,17 +135,15 @@ export function rewardKill(sim, p, mob) {
     const loot = { [stats.loot]: quantity }
     if (drop) loot[drop] = 1
     if (mob.boss) loot.crown = (loot.crown || 0) + 1
-    sim.clients
-      .get(p.id)
-      .send({
-        op: 'victory',
-        name: mob.name,
-        mega: !!mob.mega,
-        loot,
-        gold,
-        xp: p.nextXp ? killXp(p.level, mob) : 0,
-        familiars: profile.familiars.slice(previous).map((k) => familiars.kinds[k].name),
-      })
+    sim.clients.get(p.id).send({
+      op: 'victory',
+      name: mob.name,
+      mega: !!mob.mega,
+      loot,
+      gold,
+      xp: p.nextXp ? killXp(p.level, mob) : 0,
+      familiars: profile.familiars.slice(previous).map((k) => familiars.kinds[k].name),
+    })
   }
   notify(
     sim,
@@ -156,7 +159,72 @@ export function rewardKill(sim, p, mob) {
       ' or',
     'Butin',
   )
+  creditHunt(sim, p, mob)
   progress(sim, p, 'kill', mob.type, mob.tier)
+  if (mob.mega && mob.dungeon) progress(sim, p, 'raid', 'tides')
   if (mob.boss) progress(sim, p, 'boss', mob.type)
   p.profileDirty = true
+}
+
+export function useActivity(sim, p, index, slot) {
+  const activity = Number.isInteger(index) && activities[index]
+  const prop = activity && Number.isInteger(slot) && activity.steps[slot]
+  if (
+    !prop ||
+    p.noclip ||
+    p.auto ||
+    p.cast ||
+    p.charge ||
+    p.cut ||
+    p.gathering ||
+    p.vy ||
+    !canUseProp(p, prop)
+  )
+    return sim.error(p, 'Approchez-vous de l’objet et terminez votre action.')
+  const now = Date.now()
+  const records = p.profile.activities
+  const state = activityState(activity, records, now)
+  if (!availableSteps(activity, state).includes(prop)) return sim.error(p, 'Étape indisponible.')
+  p.profileDirty = true
+  if (activity.mode === 'riddle' && slot !== state.done.length) {
+    delete records[index]
+    return sim.error(p, 'Mauvais ordre, recommencez. ' + activity.clue)
+  }
+  if (!p.action && p.mount == null) {
+    face(p, prop)
+    act(p, 'gather', activityRules.gesture)
+  }
+  if (activity.seconds && !state.done.length) state.until = now + activity.seconds * 1000
+  state.done.push(slot)
+  if (state.done.length < activity.steps.length) {
+    records[index] = state
+    return notify(
+      sim,
+      p,
+      activity.title + ' · ' + state.done.length + '/' + activity.steps.length,
+      'Activité',
+    )
+  }
+  records[index] = { readyAt: now + activityRules.cooldown * 1000 }
+  p.profile.gold += activity.gold
+  const xp = p.nextXp ? activity.xp : 0
+  if (xp) grantXp(sim, p, xp)
+  notify(
+    sim,
+    p,
+    activity.title + ' · +' + activity.gold + ' or' + (xp ? ' · +' + xp + ' XP' : ''),
+    'Activité',
+  )
+}
+
+function creditHunt(sim, p, mob) {
+  if (p.instance || mob.instance || mob.summon || p.noclip) return
+  for (const [index, state] of Object.entries(p.profile.activities)) {
+    const activity = activities[index]
+    if (!hunting(activity, state)) continue
+    const { x, z } = activity.center
+    if ([p, mob].some((e) => Math.hypot(e.x - x, e.z - z) > activityRules.huntRadius)) continue
+    state.kills = (state.kills ?? 0) + 1
+    notify(sim, p, activity.title + ' · Chasse ' + state.kills + '/' + activityRules.kills, 'Activité')
+  }
 }

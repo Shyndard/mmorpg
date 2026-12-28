@@ -63,11 +63,16 @@ export class Controls {
         !e.ctrlKey &&
         !e.altKey
       ) {
-        if (
-          !e.target.matches('input,select,textarea') &&
-          ['i', 'j', 't', 'm', 'g', 'u', 'c', 'k', 'f', 'l'].includes(k)
-        )
-          return app.book(k)
+        if (e.target.matches('input,select,textarea,[contenteditable=true]')) return
+        if (e.shiftKey && k === 'p') {
+          e.preventDefault()
+          return app.book('h')
+        }
+        if (['i', 'j', 't', 'm', 'g', 'u', 'c', 'k', 'f', 'l', 'h'].includes(k)) return app.book(k)
+        if (app.menu === 'book' && k === 'r' && document.getElementById('book')?.dataset.section === 'h') {
+          app.open('')
+          return app.ride()
+        }
       }
       if (e.code === 'F4' && app.isGm && !app.typing) {
         e.preventDefault()

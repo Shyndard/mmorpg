@@ -1,5 +1,6 @@
+import { drawActivity } from './activities.js'
 import { raidLairId, bossLairId } from '../shared/geography.js'
-import mounts from '../config/mounts.json' with { type: 'json' }
+import { mounts, quickMount } from '../shared/mounts.js'
 import { itemImage } from './item-art.js'
 import { icon, icons } from './icons.js'
 import game from '../config/game.json' with { type: 'json' }
@@ -46,9 +47,8 @@ function bar(el, x, max, text) {
   el.firstElementChild.style.width = (max ? (100 * x) / max : 100) + '%'
   el.lastElementChild.textContent = text || x + ' / ' + max
 }
-let useSkill, slotKey, consumeItem
-export function initHUD(p, use, consume) {
-  $('player').textContent = (p.gm ? '✦ ' : '') + p.name
+let useSkill, slotKey, consumeItem, mountButton
+export function initHUD(p, use, consume, app) {
   $('feed').replaceChildren()
   line(
     'Bienvenue à Fort-Givre ! Contournez la fontaine puis suivez la route du nord pour trouver les marmottes.',
@@ -56,7 +56,7 @@ export function initHUD(p, use, consume) {
     'Système',
   )
   line('V pour tourner la vue · E pour interagir · J pour les quêtes · Tab pour cibler', undefined, 'Aide')
-  line('R pour monter · M pour les métiers · L pour les collections', undefined, 'Aide')
+  line('H pour les montures · R pour monter · M pour les métiers · L pour les collections', undefined, 'Aide')
   line('P pour le JcJ · Dans le périmètre bleu, la garde poursuit les agresseurs.', undefined, 'Aide')
   line(
     'G · Groupe   U · Guilde   C · Carte   K · Équipement   F · Familier   5 · Consommable',
@@ -66,6 +66,17 @@ export function initHUD(p, use, consume) {
   useSkill = use
   consumeItem = consume
   slotKey = null
+  mountButton = document.createElement('button')
+  mountButton.id = 'quickMount'
+  mountButton.innerHTML = icon('mount') + '<b>R</b><span></span>'
+  mountButton.onclick = () => {
+    mountButton.blur()
+    app.ride()
+  }
+  mountButton.oncontextmenu = (e) => {
+    e.preventDefault()
+    app.book('h')
+  }
   $('pause').innerHTML = icon('menu')
   $('self')
     .querySelectorAll('.bar')[1]
@@ -130,7 +141,7 @@ function slots(p, learned, consumable) {
     consumeItem?.()
     food.blur()
   }
-  $('slots').append(food)
+  $('slots').append(food, mountButton)
 }
 function skillReady(p, target, spec) {
   if (spec.area || spec.sprint) return true
@@ -154,6 +165,17 @@ export function updateHUD(p, target, profile, allies = []) {
   }
   slots(p, profile.learned, profile.consumable)
   for (const button of $('slots').children) {
+    if (button === mountButton) {
+      const choice = mounts[p.mount] ?? quickMount(p, profile)
+      const label = p.mount != null ? 'Descendre' : choice ? 'Invoquer · ' + choice.name : 'Montures'
+      if (button.ariaLabel !== label) {
+        button.ariaLabel = label
+        button.setAttribute('aria-pressed', String(p.mount != null))
+        button.style.setProperty('--accent', choice?.cloth ?? '#536981')
+        button.querySelector('span').textContent = label + ' · Clic droit pour ouvrir les montures (H)'
+      }
+      continue
+    }
     if (button.dataset.skill === 'use') {
       const id = profile.consumable
       button.disabled = !id || !(profile.bag[id] > 0) || p.foodCooldown > 0
@@ -232,7 +254,7 @@ function warnDanger(p) {
     $('danger').querySelector('span').textContent =
       'Cette zone a ' + gap + ' niveaux de plus que vous. C’est trop dangereux.'
 }
-export function map(p, entities, angle, hour, allies, lairs) {
+export function map(p, entities, angle, hour, allies, lairs, records) {
   $('location').textContent = p.dungeon
     ? p.rift
       ? 'Puits oublié · Niv. ' + p.rift.level
@@ -335,6 +357,7 @@ export function map(p, entities, angle, hour, allies, lairs) {
               : '#33ffda',
       )
     }
+  drawActivity(p, records, ctx)
   ctx.restore()
   const pins = []
   if (waypoint && !p.instance) {
@@ -488,7 +511,8 @@ export function menu(mode, app) {
         [
           'I · Inventaire  /  K · Équipement  /  T · Talents',
           'J · Quêtes  /  F · Familier',
-          'R · Monter ou descendre  /  M · Métiers  /  L · Collections',
+          'H ou Maj + P · Montures  /  R · Invoquer ou descendre',
+          'M · Métiers  /  L · Collections',
         ],
       ],
       [
@@ -521,27 +545,6 @@ export function menu(mode, app) {
         line.textContent = text
         section.append(line)
       }
-    }
-    button('Retour', back)
-  } else if (mode === 'stable') {
-    add('h2', 'Écurie')
-    add('p', 'R · Monter ou descendre. Le combat, la nage et les intérieurs vous font descendre.')
-    for (const [i, spec] of mounts.entries()) {
-      const riding = app.self.mount === i
-      const choice = button(
-        spec.name +
-          ' · Niv. ' +
-          spec.level +
-          ' · ' +
-          spec.speed.toLocaleString('fr') +
-          ' m/s' +
-          (riding ? ' · Descendre' : ''),
-        () => {
-          app.open('')
-          app.ride(riding ? null : i)
-        },
-      )
-      choice.disabled = app.self.level < spec.level
     }
     button('Retour', back)
   } else if (mode === 'sound') {
@@ -680,7 +683,6 @@ export function menu(mode, app) {
   } else {
     add('h2', 'Frostvale')
     button('Reprendre', () => app.open('')).className = 'primary'
-    button('Écurie · R', () => app.open('stable'))
     button('Son', () => app.open('sound'))
     button('Graphismes', () => app.open('settings'))
     button('Commandes', () => app.open('help'))

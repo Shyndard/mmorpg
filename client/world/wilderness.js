@@ -1,7 +1,17 @@
 import { capital, capitalDistance, roadDistance } from '../../shared/geography.js'
 import * as T from 'three'
 import { Batch, tint, snow, ice, beam, wood, stone } from './geometry.js'
-import { height, random, limit, trees, ancientTrees, rocks, clamp, water } from '../../shared/world.js'
+import {
+  activities,
+  height,
+  random,
+  limit,
+  trees,
+  ancientTrees,
+  rocks,
+  clamp,
+  water,
+} from '../../shared/world.js'
 
 export function conifer(near, base = -0.12) {
   const b = new Batch()
@@ -54,11 +64,17 @@ function boulder() {
   g.tube(0.105, 0.69, 0, 0.94, 0.52, 0.45, snow, 7, 0.91, 0.05)
   return g.geometry()
 }
+const activityProps = activities.flatMap((a) => [...a.steps, ...a.scenery])
+
 function ground(x, z, step) {
   const p = [],
     c = [],
     indices = [],
     n = 64 / step
+  const props = activityProps.filter((o) => o.x >= x - 5 && o.x <= x + 69 && o.z >= z - 5 && o.z <= z + 69)
+  const soil = new T.Color(0x9d8271),
+    grass = new T.Color(0x86a678),
+    ash = new T.Color(0x70798f)
   const white = new T.Color(0xe4f0ff),
     blue = new T.Color(0xb7d4ee)
   const dirt = new T.Color(0xb78d75),
@@ -90,6 +106,16 @@ function ground(x, z, step) {
         .lerp(blue, 0.27 + 0.22 * Math.sin(0.34 * X + 0.18 * Z))
         .lerp(near ? pave : dirt, path)
         .multiplyScalar(0.91 + 0.15 * rng())
+      for (const obj of props) {
+        const d2 = (X - obj.x) ** 2 + (Z - obj.z) ** 2
+        if (d2 >= 20) continue
+        const base = ['wheat', 'flowers', 'hive'].includes(obj.type)
+          ? grass
+          : ['ore', 'brazier', 'crystal', 'anvil', 'pillar', 'rune'].includes(obj.type)
+            ? ash
+            : soil
+        col.lerp(base, clamp((18 - d2) / 16) * (0.56 + rng() * 0.38))
+      }
       if (capitalDistance(X, Z) <= capital.radius) {
         const u = Math.abs(X - capital.x),
           v = Math.abs(Z - capital.z)

@@ -1,4 +1,4 @@
-import mounts from '../config/mounts.json' with { type: 'json' }
+import { hasMount, mounts } from '../shared/mounts.js'
 import { swimming, houseAt } from '../shared/world.js'
 import { game, living } from './data.js'
 import { notify } from './progression.js'
@@ -26,13 +26,20 @@ export function ridingAllowed(p, time) {
   )
 }
 
+export function favoriteMount(sim, p, index) {
+  if (index !== null && !hasMount(p, p.profile, index)) return sim.error(p, 'Monture indisponible.')
+  const id = index === null ? null : mounts[index].id
+  if (id === p.profile.favoriteMount) return
+  p.profile.favoriteMount = id
+  p.profileDirty = true
+}
+
 export function ride(sim, p, index) {
   if (index === null) return dismount(p)
-  if (!Number.isInteger(index) || !mounts[index] || mounts[index].level > p.level)
-    return sim.error(p, 'Monture indisponible à votre niveau.')
+  if (!hasMount(p, p.profile, index)) return sim.error(p, 'Monture indisponible.')
   if (p.recovery > 0) return sim.error(p, 'Fin du combat dans ' + Math.ceil(p.recovery) + ' s.')
   if (p.vy || p.jump || p.action || p.gathering || !ridingAllowed(p, sim.time))
-    return sim.error(p, 'Montez à terre, en extérieur et hors combat.')
+    return sim.error(p, 'Invoquez votre monture au sol, en extérieur et hors combat.')
   if (p.mount === index) return
   p.mount = index
   p.speed = mounts[index].speed

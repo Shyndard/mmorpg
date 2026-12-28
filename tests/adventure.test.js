@@ -1,8 +1,10 @@
+import { mounts, quickMount } from '../shared/mounts.js'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join as joinPath } from 'node:path'
 import test from 'node:test'
+import gmMenu from '../config/gm-menu.json' with { type: 'json' }
 import terrain from '../config/terrain.json' with { type: 'json' }
 import raid from '../config/raid.json' with { type: 'json' }
 import { threatened } from '../shared/raid.js'
@@ -881,13 +883,27 @@ test('Game masters edit a hero and a guild from the live roster', () => {
   guest.send({ op: 'social', kind: 'guild', action: 'accept', target: gm.id })
   guest.send({ op: 'gm', action: 'editPlayer', target: gm.id, gold: 9 })
   assert.equal(guest.messages.at(-1).text, 'Action réservée au maître du jeu.')
-  sim.receive(gmClient, { op: 'gm', action: 'inspect' })
+  sim.receive(gmClient, { op: 'gm', action: 'inspect', view: 'players' })
   const roster = gmMessages.at(-1)
   assert.equal(roster.op, 'gm')
-  assert.equal(roster.players.length, 2)
-  assert.equal(roster.guilds[0].name, 'Les Veilleurs')
-  assert.equal(roster.players.find((hero) => hero.id === guest.p.id).bag.bread, 1)
-  assert.equal(roster.guilds[0].donations, 0)
+  assert.equal(roster.rows.length, 2)
+  sim.receive(gmClient, {
+    op: 'gm',
+    action: 'inspect',
+    view: 'guilds',
+    query: guest.p.name,
+    filter: 'online',
+  })
+  const team = gmMessages.at(-1).rows[0]
+  assert.equal(team.name, 'Les Veilleurs')
+  assert.equal(team.online, 2)
+  assert.equal(team.homes, undefined)
+  sim.receive(gmClient, { op: 'gm', action: 'inspect', view: 'guilds', id: team.id })
+  assert.equal(gmMessages.at(-1).detail.donations, 0)
+  assert.ok(gmMessages.at(-1).detail.members.some((member) => member.playerId === guest.p.id))
+  sim.receive(gmClient, { op: 'gm', action: 'inspect', view: 'players', id: guest.p.id })
+  assert.equal(gmMessages.at(-1).detail.bag.bread, 1)
+  assert.equal(gmMessages.at(-1).detail.guildId, team.id)
   sim.receive(gmClient, {
     op: 'gm',
     action: 'editPlayer',
@@ -970,6 +986,141 @@ test('Game masters edit a hero and a guild from the live roster', () => {
   assert.equal(guest.p.guild, null)
 })
 
+test('GM directories paginate, filter and select a single connected hero at scale', () => {
+  const sim = new Simulation()
+  const gm = join(sim, 0, 'veille', ['game-master'])
+  const inspect = (props) => {
+    gm.send({ op: 'gm', action: 'inspect', view: 'players', ...props })
+    return gm.messages.at(-1)
+  }
+  const cap = server.maxPlayers
+  const peers = []
+  try {
+    server.maxPlayers = 500
+    for (let i = 1; i < 500; i++) {
+      const guest = join(sim, i % 4, 'Hôte' + i)
+      peers.push(guest)
+      guest.p.x = i % 300
+      guest.p.level = 1 + (i % maxLevel)
+    }
+  } finally {
+    server.maxPlayers = cap
+  }
+  const world = inspect({ view: 'world' })
+  assert.deepEqual(Object.keys(world).sort(), ['god', 'op', 'request', 'view'])
+  const first = inspect({ request: 42, limit: 500 })
+  assert.equal(first.request, 42)
+  assert.equal(first.total, 500)
+  assert.equal(first.rows.length, gmMenu.pageSize)
+  assert.ok(!first.instance && !first.guilds && !first.detail)
+  assert.ok(first.rows.every((row) => !row.bag && !row.account && !row.quests))
+  assert.ok(Buffer.byteLength(JSON.stringify(first)) < 4096)
+  const ids = new Set(first.rows.map((row) => row.id))
+  for (let page = 2; page <= first.pages; page++) {
+    for (const row of inspect({ page }).rows) ids.add(row.id)
+  }
+  assert.equal(ids.size, 500)
+  assert.equal(inspect({ page: 9999 }).page, first.pages)
+  assert.equal(inspect({ query: 'HOTE499 pretre' }).rows[0].id, peers[498].p.id)
+  assert.equal(inspect({ query: 'introuvable' }).total, 0)
+  assert.equal(inspect({ filter: 'gm' }).total, 1)
+  const peer = peers[42]
+  peer.p.hp = 0
+  peer.p.wantedUntil = sim.time + 10
+  assert.equal(inspect({ filter: 'dead' }).rows[0].id, peer.p.id)
+  assert.equal(inspect({ filter: 'wanted' }).rows[0].id, peer.p.id)
+  assert.equal(inspect({ sort: 'health' }).rows[0].id, peer.p.id)
+  assert.equal(inspect({ sort: 'level' }).rows[0].level, maxLevel)
+  assert.equal(inspect({ id: peer.p.id }).detail.account, peer.p.account)
+  sim.disconnect(peer.client)
+  assert.equal(inspect({ id: peer.p.id }).detail, null)
+  for (const props of [
+    { query: [] },
+    { query: 'a'.repeat(gmMenu.queryLength + 1) },
+    { sort: 'bag' },
+    { page: -1 },
+    { page: 1.5 },
+    { filter: '__proto__' },
+    { view: 'invalid' },
+    { id: 7 },
+  ])
+    assert.equal(inspect(props).op, 'error')
+})
+
+test('Staff messages are private, bounded and restricted to a connected target', () => {
+  const sim = new Simulation()
+  const gm = join(sim, 0, 'veille', ['game-master'])
+  const guest = join(sim, 1)
+  const peer = join(sim, 2)
+  const msg = { op: 'gm', action: 'message', target: guest.p.id, text: 'Bonjour\n' + 'X'.repeat(200) }
+  peer.send(msg)
+  assert.equal(peer.messages.at(-1).op, 'error')
+  gm.send(msg)
+  assert.equal(guest.messages.at(-1).channel, 'Maître du jeu')
+  assert.equal(guest.messages.at(-1).text, gm.p.name + ' · Bonjour ' + 'X'.repeat(server.chatLength - 8))
+  assert.equal(
+    peer.messages.some((m) => m.text?.includes('Bonjour')),
+    false,
+  )
+  for (const data of [{ text: ' ' }, { target: null }, { target: gm.p.id }]) {
+    gm.send({ ...msg, ...data })
+    assert.equal(gm.messages.at(-1).op, 'error')
+  }
+})
+
+test('GM cape is cosmetic, replicated to peers and saved without granting the role', () => {
+  const saveDir = mkdtempSync(joinPath(tmpdir(), 'frostvale-cape-'))
+  const sim = new Simulation({ saveDir })
+  const connect = (entitlements) => {
+    const client = sim.connect(() => {}, false, undefined, 'staff', entitlements)
+    sim.receive(client, { op: 'join', name: 'Solstice', race: 2, job: 1, color: '#306ad0', gmCape: false })
+    return client
+  }
+  const gm = connect(['game-master'])
+  const hero = sim.players.get(gm.id)
+  const appearance = () => [hero.race, hero.job, hero.color, hero.hp, hero.maxHp, { ...hero.profile.gear }]
+  const initial = appearance()
+  const decode = entityStream()
+  let seen
+  const observer = sim.connect((msg) => {
+    if (msg.op !== 'state') return
+    const update = decode(msg).entities.find((entity) => entity.id === gm.id)
+    if (update) seen = update
+  })
+  sim.receive(observer, {
+    op: 'join',
+    name: 'Givre',
+    race: 0,
+    job: 0,
+    color: '#112233',
+    delta: true,
+    stream: 2,
+  })
+  sim.tick()
+  assert.equal(seen.gmCape, true)
+  sim.receive(observer, { op: 'gm', action: 'morph', cape: true })
+  assert.equal(sim.players.get(observer.id).gmCape, false)
+  sim.receive(gm, { op: 'gm', action: 'morph', cape: 'false' })
+  sim.receive(gm, { op: 'gm', action: 'morph', cape: false, target: observer.id })
+  assert.equal(hero.gmCape, true)
+  for (const cape of [false, true, false]) {
+    sim.receive(gm, { op: 'gm', action: 'morph', cape })
+    sim.tick()
+    assert.equal(seen.gmCape, cape)
+    assert.equal(seen.gm, true)
+    assert.deepEqual(appearance(), initial)
+  }
+  sim.disconnect(gm)
+  const again = connect(['game-master'])
+  assert.equal(sim.players.get(again.id).gmCape, false)
+  sim.receive(again, { op: 'gm', action: 'morph', cape: true })
+  sim.disconnect(again)
+  assert.equal(readSave(saveDir, 'staff', 'Solstice').gmCape, true)
+  const ordinary = sim.players.get(connect([]).id)
+  assert.equal(ordinary.gm, false)
+  assert.equal(ordinary.gmCape, false)
+})
+
 test('Game master no clip flies through obstacles and lands on solid ground', () => {
   const sim = new Simulation()
   sim.mobs.clear()
@@ -1018,7 +1169,7 @@ test('Game masters inspect connected heroes and instance usage', () => {
     guest.messages.some((message) => message.op === 'gm'),
     false,
   )
-  gm.send({ op: 'gm', action: 'inspect' })
+  gm.send({ op: 'gm', action: 'inspect', view: 'stats' })
   const roster = gm.messages.at(-1)
   assert.equal(roster.op, 'gm')
   assert.equal(roster.server.online, 2)
@@ -1028,14 +1179,17 @@ test('Game masters inspect connected heroes and instance usage', () => {
   assert.equal(roster.server.guilds, 0)
   assert.ok(roster.server.mobs > 0)
   assert.equal(roster.server.guards, sim.guards.size)
-  const sheet = roster.players.find((hero) => hero.id === guest.p.id)
+  assert.ok(!roster.players && !roster.rows && !roster.guilds)
+  gm.send({ op: 'gm', action: 'inspect', view: 'players', id: guest.p.id })
+  const sheet = gm.messages.at(-1).detail
   assert.equal(sheet.level, guest.p.level)
   assert.equal(sheet.zone, zone(guest.p.x, guest.p.z))
   assert.equal(sheet.areaLevel, areaLevel(guest.p))
   assert.equal(sheet.account, '')
   assert.equal(sheet.dead, false)
-  assert.equal(roster.players.find((hero) => hero.id === gm.p.id).account, 'veille')
-  assert.equal(roster.players.find((hero) => hero.id === gm.p.id).gm, true)
+  gm.send({ op: 'gm', action: 'inspect', view: 'players', id: gm.p.id })
+  assert.equal(gm.messages.at(-1).detail.account, 'veille')
+  assert.equal(gm.messages.at(-1).detail.gm, true)
   assert.ok(roster.instance.memory.rss > 0)
   assert.ok(roster.instance.memory.heapUsed > 0)
   assert.ok(roster.instance.ram.total > 0)
@@ -2838,13 +2992,128 @@ test('Water cancels jump impulses and level gaps amplify incoming damage', () =>
   assert(damage(3) > same * 1.35)
 })
 
+test('Legacy heroes retain past quest completions without gaining any mounts by level', () => {
+  const sim = new Simulation()
+  const u = join(sim)
+  const legacy = snapshot(u.p)
+  legacy.level = maxLevel
+  legacy.profile.quests = Array(36).fill(-1)
+  delete legacy.profile.favoriteMount
+  applySave(u.p, legacy)
+  assert.deepEqual(u.p.profile.quests.slice(0, 36), legacy.profile.quests)
+  assert.equal(quickMount(u.p, u.p.profile), null)
+  for (const spec of mounts) {
+    u.send({ op: 'mount', index: spec.index })
+    assert.equal(u.p.mount, null)
+    if (spec.gm) continue
+    const last = spec.chain.at(-1)
+    u.p.profile.quests[last] = quests[last].count
+    u.visit(quests[last].npc)
+    refuseClaim(u, last, quests[last].npc)
+  }
+})
+
+test('Mount chains require each objective and turn-in, persist the favorite and recheck access', () => {
+  const sim = new Simulation()
+  const u = join(sim)
+  const { p, profile } = u
+  const ride = (index) => u.send({ op: 'mount', index })
+  for (const spec of mounts.filter((m) => !m.gm).sort((a, b) => a.level - b.level)) {
+    assert(spec.chain.length >= 3 && spec.level > maxLevel / 2)
+    setLevel(p, spec.level - 1)
+    assert(!activeQuest(profile.quests, spec.chain[0], p.level))
+    setLevel(p, spec.level)
+    u.send({ op: 'favoriteMount', index: spec.index })
+    assert.equal(profile.favoriteMount, null)
+    for (const i of spec.chain) {
+      const q = quests[i]
+      assert(activeQuest(profile.quests, i, p.level))
+      assert(!q.repeat)
+      if (q.event === 'explore') {
+        u.move(places[q.key])
+        sim.tick()
+      } else if (q.event === 'craft') {
+        profile.bag.wheat = 4
+        craftAt(u, sim, 'oven', q.key, q.count)
+      } else if (q.event === 'raid') {
+        u.move(raid.dungeon.door)
+        u.send({ op: 'dungeon' })
+        const boss = [...sim.mobs.values()].find((m) => m.mega && m.dungeon)
+        u.move(boss)
+        boss.phase = raid.dungeon.phases.length - 1
+        hit(sim, p, boss, 100000)
+        u.move(raid.dungeon.exit)
+        u.send({ op: 'dungeon' })
+      } else {
+        const targets = [...sim.mobs.values()].filter(
+          (m) => m.type === q.key && (q.event === 'boss' ? m.boss : m.tier === q.level - 1),
+        )
+        assert(targets.length >= q.count)
+        for (const target of targets.slice(0, q.count)) {
+          u.move(target)
+          hit(sim, p, target, 100000)
+        }
+      }
+      assert.equal(profile.quests[i], q.count, q.name)
+      u.move(game.spawn)
+      p.recovery = 0
+      ride(spec.index)
+      assert.equal(p.mount, null)
+      claimQuest(u, i)
+    }
+    assert(u.messages.some((m) => m.channel === 'Monture' && m.text.includes(spec.name)))
+    u.move(game.spawn)
+    ride(spec.index)
+    assert.equal(p.mount, spec.index)
+    ride(null)
+  }
+  u.send({ op: 'favoriteMount', index: 1 })
+  const restored = join(sim).p
+  applySave(restored, snapshot(p))
+  assert.equal(quickMount(restored, restored.profile).id, 'stag')
+  assert.equal(restored.mount, null)
+  u.send({ op: 'favoriteMount', index: null })
+  assert.equal(quickMount(p, profile).id, 'charger')
+  ride(1)
+  profile.quests[mounts[1].chain[0]] = 0
+  sim.tick()
+  assert.equal(p.mount, null)
+  assert.equal(quickMount(p, profile).id, 'charger')
+  setLevel(p, 1)
+  assert.equal(quickMount(p, profile), null)
+})
+
+test('Only a server-granted GM entitlement permits the dragon, even with a saved preference', () => {
+  const sim = new Simulation()
+  const gm = join(sim, 0, 'staff', ['game-master'])
+  const dragon = mounts.find((m) => m.id === 'dragon')
+  gm.send({ op: 'mount', index: dragon.index })
+  assert.equal(gm.p.mount, dragon.index)
+  gm.send({ op: 'favoriteMount', index: dragon.index })
+  const player = join(sim)
+  applySave(player.p, snapshot(gm.p))
+  setLevel(player.p, maxLevel)
+  assert.equal(quickMount(player.p, player.p.profile), null)
+  for (const index of [dragon.index, '0', -1, 0.1, {}, 999]) {
+    player.send({ op: 'mount', index, gm: true })
+    assert.equal(player.p.mount, null)
+  }
+  gm.p.gm = false
+  sim.tick()
+  assert.equal(gm.p.mount, null)
+})
+
 test('Mounts enforce unlocks and dismount on water, instance entry or combat', () => {
   const sim = new Simulation()
   sim.mobs.clear()
   const u = join(sim)
   const ride = (index) => u.send({ op: 'mount', index })
+  ride(0)
+  assert.equal(u.p.mount, null)
+  setLevel(u.p, maxLevel)
+  for (const index of [0, 2]) for (const i of mounts[index].chain) u.profile.quests[i] = -1
   ride(1)
-  assert(u.p.mount == null)
+  assert.equal(u.p.mount, null)
   ride(0)
   sim.tick()
   assert.equal(u.p.mount, 0)
@@ -2866,7 +3135,6 @@ test('Mounts enforce unlocks and dismount on water, instance entry or combat', (
   assert.equal(u.p.mount, null)
   u.move(game.spawn)
   sim.tick()
-  setLevel(u.p, 9)
   ride(2)
   assert.equal(u.p.mount, 2)
   u.p.instance = 'hall'

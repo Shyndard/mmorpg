@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, statSync, statfsSync } from 'node:fs'
 import { cpus, freemem, loadavg, totalmem, uptime } from 'node:os'
+import menu from '../config/gm-menu.json' with { type: 'json' }
 import { join } from 'node:path'
 
 let cpuSample = { usage: process.cpuUsage(), at: process.hrtime.bigint() }
@@ -144,7 +145,12 @@ function folderSize(dir, limit = 5000) {
   return { bytes, files }
 }
 
+// Share the directory scan across staff viewing the same server.
+let saveSample
 export function instanceStats(saveDir) {
+  const now = Date.now()
+  if (!saveSample || saveSample.dir !== saveDir || now - saveSample.at >= menu.saveStatsCacheMs)
+    saveSample = { dir: saveDir, at: now, value: folderSize(saveDir) }
   const memory = process.memoryUsage()
   const ram = hostMemory()
   const diskPath = saveDir || process.cwd()
@@ -167,6 +173,6 @@ export function instanceStats(saveDir) {
     },
     ram,
     disk: diskUsage(diskPath),
-    saves: folderSize(saveDir),
+    saves: saveSample.value,
   }
 }

@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="/client/menus.css" />
     <link rel="stylesheet" href="/client/inventory.css" />
     <link rel="stylesheet" href="/client/wardrobe.css" />
+    <link rel="stylesheet" href="/client/mounts.css" />
     <link rel="stylesheet" href="/client/gm.css" />
     <script type="importmap">
       { "imports": { "three": "/vendor/build/three.module.js", "three/addons/": "/vendor/examples/jsm/" } }
@@ -133,6 +134,7 @@
           height="320"
         ></canvas>
         <div id="time"></div>
+        <div id="activity" hidden><b></b><span></span></div>
       </aside>
       <div id="chat">
         <div id="feed"></div>
@@ -187,13 +189,15 @@
       <button id="gmOpen" hidden aria-label="Maître du jeu" title="Maître du jeu · F4">✦</button>
       <button id="pause" aria-label="Menu" title="Menu · Échap"></button>
       <div id="gm" hidden>
-        <div class="panel" role="dialog" aria-labelledby="gmTitle">
+        <div class="panel" role="dialog" aria-labelledby="gmTitle" aria-modal="true">
           <header>
             <h2 id="gmTitle">Maître du jeu</h2>
+            <div class="gmSummary"><span id="gmCount"></span><span id="gmTime"></span></div>
             <button id="closeGm" aria-label="Fermer">×</button>
           </header>
-          <nav id="gmTabs"></nav>
+          <nav id="gmTabs" aria-label="Administration"></nav>
           <div id="gmBody"></div>
+          <footer><span id="gmFeedback" role="status"></span><span>F4 ou Échap pour fermer</span></footer>
         </div>
       </div>
       <pre id="debug" hidden></pre>

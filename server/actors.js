@@ -1,4 +1,4 @@
-import mounts from '../config/mounts.json' with { type: 'json' }
+import { hasMount, mounts } from '../shared/mounts.js'
 import { dismount, ridingAllowed } from './mounts.js'
 import { stepRaid } from './raid.js'
 import zones from '../config/zones.json' with { type: 'json' }
@@ -117,7 +117,7 @@ export function stepPlayer(sim, p) {
   for (let i = 0; i < p.cd.length; i++) p.cd[i] = Math.max(0, p.cd[i] - dt)
   p.swim = swimming(p.x, p.z)
   p.slowTime = Math.max(0, p.slowTime - dt)
-  if (p.mount != null && (!ridingAllowed(p, sim.time) || mounts[p.mount].level > p.level)) dismount(p)
+  if (p.mount != null && (!ridingAllowed(p, sim.time) || !hasMount(p, p.profile, p.mount))) dismount(p)
   if (p.noclip && !p.gm) landNoclip(p)
   if (p.noclip) {
     p.swim = false

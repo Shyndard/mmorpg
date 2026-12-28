@@ -24,6 +24,46 @@ function logServer(message) {
   console.log(new Date().toISOString(), '[serveur]', message)
 }
 
+const closeReasons = {
+  1000: 'fermeture normale',
+  1001: 'départ du client',
+  1002: 'erreur de protocole',
+  1003: 'données non prises en charge',
+  1005: 'aucun code reçu',
+  1006: 'fermeture anormale',
+  1007: 'message illisible',
+  1008: 'violation de politique',
+  1009: 'message trop volumineux',
+  1010: 'extension obligatoire',
+  1011: 'erreur interne',
+  1012: 'redémarrage du service',
+  1013: 'réessayer plus tard',
+  1014: 'mauvaise passerelle',
+  1015: 'échec TLS',
+  4000: 'exclu',
+}
+
+function closeDetail(reason) {
+  if (reason == null || reason === '') return ''
+  const text = Buffer.isBuffer(reason) ? reason.toString('utf8') : String(reason)
+  return text
+    .replace(/[\x00-\x1f\x7f]/g, ' ')
+    .trim()
+    .slice(0, 80)
+}
+
+function disconnectCause(code, reason, local) {
+  const mapped = closeReasons[code] || 'raison inconnue'
+  const detail = closeDetail(local) || closeDetail(reason)
+  if (detail && detail.toLowerCase() !== mapped) return `code ${code}, ${mapped} : ${detail}`
+  return `code ${code}, ${mapped}`
+}
+
+function dropSocket(ws, reason) {
+  ws.dropReason = reason
+  ws.terminate()
+}
+
 function liveCharacters(account, names) {
   const found = []
   for (const p of sim.players.values()) {
@@ -197,7 +237,7 @@ sockets.on('connection', (ws, req) => {
   const client = sim.connect(
     (msg) => {
       if (ws.readyState !== WebSocket.OPEN) return
-      if (ws.bufferedAmount > 1024 * 1024) return ws.terminate()
+      if (ws.bufferedAmount > 1024 * 1024) return dropSocket(ws, 'envoi saturé')
       ws.send(JSON.stringify(msg))
     },
     dev,
@@ -214,12 +254,12 @@ sockets.on('connection', (ws, req) => {
   })
   ws.on('error', () => {
     logServer(`Erreur WebSocket : ${account || 'sans compte'}.`)
-    ws.terminate()
+    dropSocket(ws, 'erreur WebSocket')
   })
-  ws.on('close', (code) => {
+  ws.on('close', (code, reason) => {
     const character = sim.players.get(client.id)
     logServer(
-      `Déconnexion de jeu : ${character?.name || account || 'connexion sans personnage'} (code ${code}).`,
+      `Déconnexion de jeu : ${character?.name || account || 'connexion sans personnage'} (${disconnectCause(code, reason, ws.dropReason)}).`,
     )
     sim.disconnect(client)
     syncWorld()
@@ -231,12 +271,13 @@ sockets.on('connection', (ws, req) => {
       count = 0
       start = now
     }
-    if (binary || ++count > server.maxPacketsPerSecond) return ws.close(1008)
+    if (binary) return ws.close(1008, 'Message binaire refusé')
+    if (++count > server.maxPacketsPerSecond) return ws.close(1008, 'Trop de messages')
     let msg
     try {
       msg = JSON.parse(data.toString())
     } catch {
-      return ws.close(1007)
+      return ws.close(1007, 'Message illisible')
     }
     sim.receive(client, msg)
     syncWorld()
@@ -245,8 +286,8 @@ sockets.on('connection', (ws, req) => {
 
 setInterval(() => {
   for (const ws of sockets.clients) {
-    if (!auth.validSession(ws.authToken)) ws.terminate()
-    else if (!ws.alive) ws.terminate()
+    if (!auth.validSession(ws.authToken)) dropSocket(ws, 'session expirée')
+    else if (!ws.alive) dropSocket(ws, 'pas de réponse au heartbeat')
     else {
       ws.alive = false
       ws.ping()

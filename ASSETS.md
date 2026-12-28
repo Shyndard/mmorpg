@@ -2,6 +2,8 @@
 
 Les héros, habits, armes, monstres, maisons, végétaux, symboles, particules, paysages et animations ont été créés pour Frostvale en géométrie procédurale, SVG, CSS et shaders. Le projet contient leurs sources modifiables. Aucun modèle, son ou personnage extrait d’un autre jeu n’est inclus.
 
+Les décors des activités sont des géométries originales de `client/world/activities.js`. Les couleurs du sol proviennent de `client/world/wilderness.js`, les figurants et leurs gestes réutilisent les modèles locaux de `client/models.js`. Les positions relatives et les objectifs sont définis dans `config/activities.json`. Aucun fichier tiers supplémentaire.
+
 Les étangs, reflets et pierres des berges sont des géométries procédurales originales de `client/world/landmarks.js`.
 
 La capitale de Soléclat, le château du Zénith, les monuments des huit autres régions et les cristaux de voyage sont des géométries originales de `client/world/provinces.js`. La roue du moulin tourne autour de son axe. Les reliefs, pictogrammes de paysage, contours et chemins de la carte sont calculés localement par `client/cartography.js` à partir des données du monde. Aucun téléchargement supplémentaire.
@@ -23,7 +25,7 @@ Les portraits des habitants utilisent les modèles de Frostvale rendus localemen
 
 Les fanions du hall de Solveig sont des géométries originales dans `client/world/village.js`. Les pictogrammes du groupe, de la guilde et de la carte sont dessinés en SVG dans `client/icons.js`. La grande carte est tracée localement sur un canevas à partir du terrain et des paramètres du jeu. Les arbres exploitables réutilisent les conifères procéduraux de Frostvale.
 
-Les filons, simples, meubles d’atelier, poissons, poulpes, poulpe familier dans sa boule et le golem agrandi de Désastroïde sont des géométries procédurales originales de `client/world/resources.js` et `client/models.js`. Les truites et les poulpes aquatiques utilisent des modèles articulés originaux dans `client/models.js`. Les pictogrammes du prêtre sont tracés en SVG dans `client/icons.js`. Le prêtre porte une tenue procédurale ivoire et or, un diadème et une masse, distincts du chapeau et du bâton du mage. Les familiers de boss réutilisent les créatures procédurales de Frostvale à échelle réduite. Les particules du maître du jeu ne sont plus affichées. Le masquage des murs d’une maison occupée réutilise les matériaux procéduraux de cette maison. Aucune ressource tierce n’a été ajoutée.
+Les filons, simples, meubles d’atelier, poissons, poulpes, poulpe familier dans sa boule et le golem agrandi de Désastroïde sont des géométries procédurales originales de `client/world/resources.js` et `client/models.js`. Les truites et les poulpes aquatiques utilisent des modèles articulés originaux dans `client/models.js`. Les pictogrammes du prêtre sont tracés en SVG dans `client/icons.js`. Le prêtre porte une tenue procédurale ivoire et or, un diadème et une masse, distincts du chapeau et du bâton du mage. Les familiers de boss réutilisent les créatures procédurales de Frostvale à échelle réduite. Le masquage des murs d’une maison occupée réutilise les matériaux procéduraux de cette maison. Aucune ressource tierce n’a été ajoutée.
 
 Les gardes reprennent le squelette du guerrier avec un casque à panache et un bouclier créés pour Frostvale. Le ponton, la canne articulée et le moulinet sont générés dans `client/models.js`. Les bancs de truites et d’ombles, la ligne, le flotteur et les cercles à la surface de l’eau sont créés dans `client/world/fishing.js`. Les éclaboussures sont générées dans `client/world/resources.js` et le pictogramme de poisson est dessiné dans `client/icons.js`. Ces ajouts utilisent uniquement les primitives et les matériaux locaux.
 
@@ -43,6 +45,18 @@ Les dix créatures supplémentaires, leurs armes, leurs animations et la nage so
 
 ## Voyages, musique et récolte
 
-Les trois montures et leur animation dans `client/riding.js`, la porte de guilde dans `client/world/village.js` et les rangées de céréales dans `client/world/resources.js` sont des modèles procéduraux originaux. Les ateliers utilisent les illustrations locales du sac. La [référence d’atelier fournie](https://i.pinimg.com/564x/b3/05/99/b30599497bbbd84762ed80b4890d1325.jpg) a inspiré la disposition des recettes et des ingrédients.
+Les cinq montures terrestres et leurs animations dans `client/riding.js`, la porte de guilde dans `client/world/village.js` et les rangées de céréales dans `client/world/resources.js` sont des modèles procéduraux originaux. Les ateliers utilisent les illustrations locales du sac. La [référence d’atelier fournie](https://i.pinimg.com/564x/b3/05/99/b30599497bbbd84762ed80b4890d1325.jpg) a inspiré la disposition des recettes et des ingrédients.
 
 Les musiques instrumentales et les effets originaux ont été générés pour Frostvale avec Sound. Les deux ambiances de la vallée et des profondeurs ont été découpées avec des fondus et encodées en MP3 dans `assets/audio/`. Les bruitages de créatures, d’armes, de magie, d’eau et de déplacement sont regroupés dans `foley.wav` et `magic.wav`. Le moteur Web Audio de `client/sound.js` lit les extraits localement, sans service audio distant.
+
+## Esprit du maître du jeu
+
+La capuche, les yeux lumineux, la robe, le blason et les cristaux sont des géométries originales de Frostvale dans `client/models.js`. L’orbite reprend l’ancienne animation de `client/entities.js` et suit désormais le modèle. La palette, la lévitation et les paramètres des particules se règlent dans `config/gm-look.json`.
+
+Les deux portraits du panneau MJ utilisent le rendu 3D local de `client/creation.js` avec les modèles du jeu. Les icônes proviennent de `client/icons.js`.
+
+Le [manuel de World of Warcraft](https://us.media.blizzard.com/manuals/wow/wow-classic-manual-enUS.pdf#page=198) et [l’aide de Final Fantasy XIV](https://support.eu.square-enix.com/faqarticle.php?id=5383&kid=78805&la=2&ret=faq) ont servi de références pour identifier les MJ par une silhouette exclusive et une marque près du nom. Aucune ressource de ces jeux n’est intégrée.
+
+## Journal des montures
+
+Le fer à cheval est un dessin SVG original de `client/icons.js`. Les portraits et l’aperçu réutilisent les modèles de jeu de `client/riding.js` avec le moteur Three.js déjà distribué localement. Le [journal de WoW](https://warcraft.wiki.gg/wiki/Mount_collection) a inspiré la consultation, la rotation et le choix d’une favorite. Le [raccourci de Guild Wars 2](https://wiki.guildwars2.com/wiki/Mount) a inspiré le clic droit sur le bouton d’invocation. Aucun fichier de ces jeux n’est intégré à Frostvale.

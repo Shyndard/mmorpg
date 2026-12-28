@@ -1,3 +1,5 @@
+import { mounts } from '../shared/mounts.js'
+import { inspectGm } from './gm-browser.js'
 import { entityStream } from '../shared/stream.js'
 import { inspectBag, rejoinHero, rewriteSave } from './inventory.js'
 import { chromium } from 'playwright'
@@ -166,18 +168,16 @@ try {
   await say(a.page, '/teleport 0')
   await wait(() => a.seen.get('Astrid').z === 10)
   await a.page.keyboard.press('r')
-  await wait(() => b.seen.get('Astrid')?.mount === 0)
-  await a.page.mouse.move(160, 160)
-  await a.page.mouse.down()
-  await a.page.mouse.move(425, 160)
-  await a.page.mouse.up()
-  await a.page.waitForTimeout(300)
-  if (process.env.SHOTS) await a.page.screenshot({ path: process.env.SHOTS + '/riding.jpg' })
-  await a.page.mouse.down()
-  await a.page.mouse.move(160, 160)
-  await a.page.mouse.up()
-  await a.page.keyboard.press('r')
-  await wait(() => b.seen.get('Astrid')?.mount === null)
+  await a.page.locator('.mountJournal').waitFor()
+  assert.equal(await a.page.locator('.mountJournal :is(img,canvas,button)').count(), 0)
+  await a.page
+    .locator('.emptyCollection')
+    .getByText(/Aucune monture/)
+    .waitFor()
+  assert.equal(await a.page.locator('.mountJournal').getByText('Invoquer').count(), 0)
+  assert.equal(b.seen.get('Astrid').mount, null)
+  await a.page.keyboard.press('Escape')
+  assert(await a.page.locator('#overlay').isHidden())
   await say(a.page, '/spawn 0')
   await wait(() => a.seen.get('Astrid').z === 10 && a.events.some((e) => e.text?.includes('apparaît')))
   const nearMarmot = (peer) =>
@@ -201,6 +201,13 @@ try {
   await a.page.keyboard.press('Escape')
   if (await a.page.locator('#overlay').isHidden()) await a.page.keyboard.press('Escape')
   await a.page.waitForSelector('#menu button')
+  assert.equal(
+    await a.page
+      .locator('#menu')
+      .getByText(/Écurie|Montures/)
+      .count(),
+    0,
+  )
   assert.equal(await a.page.locator('#menu').getByText('Maître du jeu', { exact: true }).count(), 0)
   await a.page.keyboard.press('Escape')
   assert.equal(await a.page.locator('#gmOpen').isHidden(), true)
@@ -243,6 +250,16 @@ try {
   if (process.env.SHOTS) await a.page.screenshot({ path: process.env.SHOTS + '/help.jpg' })
   await a.page.keyboard.press('Escape')
   await a.page.keyboard.press('Escape')
+  const waitForMountPreview = (page) =>
+    page.waitForFunction(() => {
+      window.stepFrame?.()
+      const canvas = document.querySelector('.mountDetail canvas')
+      return (
+        canvas &&
+        canvas.width === canvas.height &&
+        [...document.querySelectorAll('.mountList img')].every((img) => img.naturalWidth)
+      )
+    })
   const shot = async (page, file) => {
     if (!process.env.SHOTS) return
     await page.evaluate(() => window.stepFrame?.())
@@ -334,7 +351,7 @@ try {
     if (process.env.SHOTS) await page.waitForTimeout(520)
     await shot(page, end)
   }
-  assert.equal(await page.locator('#slots button').count(), 2)
+  assert.equal(await page.locator('#slots button').count(), 3)
   assert.equal(
     await page.evaluate(
       () =>
@@ -745,7 +762,9 @@ try {
   await c.page.locator('.tree button').filter({ hasText: 'Sprint' }).first().click()
   await c.page.waitForSelector('#slots button[data-skill="2"]')
   assert.deepEqual(
-    await c.page.locator('#slots button').evaluateAll((nodes) => nodes.map((el) => el.dataset.skill)),
+    await c.page
+      .locator('#slots button[data-skill]')
+      .evaluateAll((nodes) => nodes.map((el) => el.dataset.skill)),
     ['0', '2', 'use'],
   )
   await c.page.keyboard.press('Escape')
@@ -813,6 +832,10 @@ try {
   await c.page.waitForTimeout(400)
   await shot(c.page, 'hood')
   await say(c.page, '/teleport 128 -697')
+  await c.page.waitForFunction(() => {
+    window.stepFrame?.()
+    return !document.getElementById('danger').hidden
+  })
   await c.page.waitForSelector('#danger')
   await shot(c.page, 'frontier')
   await say(c.page, '/level 10')
@@ -838,6 +861,27 @@ try {
     await c.page.waitForTimeout(500)
     await shot(c.page, photo)
   }
+  await c.page.waitForFunction(() => {
+    window.stepFrame?.()
+    return document.getElementById('activity').textContent.includes('Du grain à la farine')
+  })
+  await key(c.page, 'c')
+  await click(c.page, 'Activités')
+  await c.page.locator('.atlasList button').filter({ hasText: 'Du grain à la farine' }).click()
+  await c.page.locator('.atlasDetails').filter({ hasText: 'Faucher les épis' }).waitFor()
+  await shot(c.page, 'activities')
+  await key(c.page, 'Escape')
+  for (const [coords, label] of [
+    ['275 44', 'Faucher les épis'],
+    ['252 53', 'Moudre le grain'],
+    ['275 30', 'Livrer les sacs'],
+  ]) {
+    await say(c.page, '/teleport ' + coords)
+    await c.page.locator('#near').filter({ hasText: label }).waitFor()
+    if (coords === '275 44') await shot(c.page, 'grain')
+    await key(c.page, 'e')
+  }
+  await wait(() => c.events.some((e) => e.channel === 'Activité' && e.text.includes('or')))
   if (process.env.SHOTS) {
     // Both orientations of the ramparts are visible above the rooftops.
     await say(c.page, '/teleport 128 -724')
@@ -869,16 +913,16 @@ try {
   await c.page.locator('#near').filter({ hasText: 'Nora' }).waitFor()
   await c.page.waitForTimeout(500)
   await shot(c.page, 'pinson')
+  await c.page.keyboard.press('Shift+p')
+  await c.page.locator('.emptyCollection').waitFor()
+  assert.equal(await c.page.locator('.mountJournal :is(img,canvas,.mountList)').count(), 0)
+  await shot(c.page, 'mount-empty')
+  await c.page.getByRole('button', { name: 'Voir les quêtes', exact: true }).click()
+  await c.page.locator('.quest .mountReward').first().waitFor()
+  assert.equal(await c.page.locator('.quest:not(:has(.mountReward))').count(), 0)
+  for (const spec of mounts) assert(!(await c.page.locator('#content').textContent()).includes(spec.name))
+  await shot(c.page, 'mount-quests')
   await key(c.page, 'Escape')
-  if (await c.page.locator('#overlay').isHidden()) await key(c.page, 'Escape')
-  await c.page.getByText('Écurie · R', { exact: true }).click()
-  await shot(c.page, 'stable')
-  await c.page.locator('#menu button').filter({ hasText: 'Cerf des aurores' }).click()
-  await wait(() => c.seen.get('Balin').mount === 1)
-  await c.page.waitForTimeout(300)
-  await shot(c.page, 'stag')
-  await key(c.page, 'r')
-  await wait(() => c.seen.get('Balin').mount === null)
   await key(c.page, 'e')
   await c.page.locator('.quest').first().waitFor()
   await shot(c.page, 'hamlet-quests')
@@ -956,7 +1000,36 @@ try {
     window.stepFrame?.()
     return document.getElementById('time').textContent.startsWith('00')
   })
+  await rewriteSave(c.page, saveDir, 'Balin', (data) => {
+    // Avoid the marmot that respawns at the earlier co-op test site.
+    Object.assign(data, { x: -16, z: 4 })
+    for (const spec of mounts.filter((m) => ['stag', 'wolf'].includes(m.id)))
+      for (const i of spec.chain) data.profile.quests[i] = -1
+  })
+  c.seen.clear()
+  await rejoinHero(c.page, url, 'Balin')
+  await wait(() => c.seen.get('Balin')?.travelDelay === 0)
+  await c.page.locator('#quickMount').click({ button: 'right' })
+  await c.page.locator('.mountList button').filter({ hasText: 'Cerf des aurores' }).click()
+  assert.deepEqual(await c.page.locator('.mountList button b').allTextContents(), [
+    'Cerf des aurores',
+    'Loup de minuit',
+  ])
+  await c.page.locator('.mountActions button').first().click()
+  await c.page.locator('.mountActions button[aria-pressed=true]').waitFor()
+  await waitForMountPreview(c.page)
+  await shot(c.page, 'mounts')
+  await c.page.locator('.mountActions .primary').click()
+  await wait(() => a.seen.get('Balin')?.mount === 1)
+  await shot(c.page, 'stag')
+  await key(c.page, 'r')
+  await wait(() => a.seen.get('Balin')?.mount === null)
+  await c.page.locator('#quickMount').click()
+  await wait(() => a.seen.get('Balin')?.mount === 1)
+  await key(c.page, 'r')
+  await wait(() => a.seen.get('Balin')?.mount === null)
   await inspectBag(c.page, shot, { url, saveDir, name: 'Balin' })
+  await inspectGm(browser, url, shot)
   assert.equal(errors.length, 0)
   console.log('Three heroes, chat, shared combat, sprint, night and menu OK')
 } finally {

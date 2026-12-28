@@ -1,0 +1,16 @@
+{
+  "cloth": "#124fa5",
+  "lining": "#071836",
+  "trim": "#48ecff",
+  "glow": "#d2ffff",
+  "hover": 0.065,
+  "aura": {
+    "count": 14,
+    "radius": 0.98,
+    "height": 0.91,
+    "speed": 1.7,
+    "bob": 0.28,
+    "frequency": 3,
+    "colors": ["#caffff", "#37ddff"]
+  }
+}

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { model, animate } from './models.js'
+import { model, animate, wearsGmCape } from './models.js'
 import { icon } from './icons.js'
 import races from '../config/races.json' with { type: 'json' }
 import classes from '../config/classes.json' with { type: 'json' }
@@ -87,13 +87,18 @@ export function createHero(scene, renderer, join) {
   const choice = { kind: 'player', race: 0, job: 0, color: palette.Carmin }
   function portrait(e) {
     const s = new T.Scene(),
-      hero = model(e)
+      hero = model(e, { showAura: false })
     const light = new T.DirectionalLight(0xffedde, 2.1)
     light.position.set(-2, 3, 3)
     s.add(new T.HemisphereLight(0xe4f6ff, 0xd3c0eb, 2), light, hero)
     hero.rotation.y = 0.27
     const camera = new T.OrthographicCamera(-0.56, 0.56, 0.56, -0.56, 0.1, 8)
-    camera.position.set(0, 1.735 * hero.scale.y, 3)
+    const cape = wearsGmCape(e)
+    camera.position.set(0, (cape ? 1.85 : 1.735) * hero.scale.y, 3)
+    if (cape) {
+      camera.zoom = 0.8
+      camera.updateProjectionMatrix()
+    }
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = 144
     const size = renderer.getSize(new T.Vector2()),
@@ -177,7 +182,6 @@ export function createHero(scene, renderer, join) {
       $('invalid').textContent = 'Ce nom est déjà pris.'
       return
     }
-    $('face').src = portrait(choice)
     join({ op: 'join', ...choice, name })
   }
   refresh()

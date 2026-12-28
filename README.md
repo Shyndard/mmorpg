@@ -147,9 +147,23 @@ Fort-Givre reste le point de départ. Le monde fait 1 920 m de côté, soit envi
 
 **C** ouvre la carte. Faites-la glisser, zoomez à la molette ou recentrez sur un allié. Cliquez pour poser un repère. La mini-carte affiche un drapeau et la distance à vol d’oiseau. Le repère disparaît à moins de 5 m ou en cliquant sur « Effacer le repère ». Dans **Zones**, sélectionnez un niveau pour voir ses espèces terrestres. **Repaires** localise les mini-boss, Désastroïde et le passage derrière la cascade après découverte. Le zoom montre aussi les habitants, les parcelles et les ennemis proches.
 
-**Montures terrestres.** Appuyez sur **R** pour monter ou descendre. Le poney des neiges est disponible dès le niveau 1 (12,5 m/s), le cerf des aurores au niveau 5 (14,5 m/s) et le destrier du Zénith au niveau 9 (16 m/s). Sans préférence, R appelle la monture la plus rapide débloquée. Choisissez votre favorite dans **Échap → Écurie**. La nage, une récolte, le combat et les intérieurs vous font descendre. Attendez la fin du combat pour remonter.
+**Activités locales.** Dans **C → Activités**, choisissez un des 24 lieux ou des 10 bois pour marquer sa position et voir sa récompense. Sur place, suivez les losanges dorés et appuyez sur **E** près des objets. Au moulin, fauchez le blé, actionnez la meule puis chargez le traîneau. Aux forges, trempez la lame avant qu’elle refroidisse. Les collectes acceptent tout ordre, les énigmes demandent de suivre un indice et les chasses comptent deux victoires dans un rayon de 75 m après le départ.
 
-**Son.** Le jeu lance la musique après interaction avec le navigateur. Les grottes et les puits ont leur propre ambiance. Réglez séparément la musique et les effets dans **Échap → Son**. Le navigateur mémorise ces niveaux et votre choix de monture.
+Chaque héros reçoit son or et son expérience à la dernière étape. Vous pouvez faire la même activité à plusieurs sans vous réserver les objets. Votre progression est sauvegardée et le chronomètre continue pendant une déconnexion. Une activité terminée redevient disponible après 30 minutes.
+
+**Montures terrestres.** Ouvrez **Montures** avec **H**, **Maj + P** ou un clic droit sur le fer à cheval de la barre d’action. Faites glisser l’aperçu pour tourner le modèle. Seules les montures obtenues par le héros apparaissent dans cette collection. Les objectifs et leurs repères se trouvent dans **J → En cours → Montures** dès le niveau 6. Chaque suite commence automatiquement au niveau indiqué. Validez chacune des trois étapes auprès du personnage indiqué dans les quêtes (**J**). La dernière remise ajoute la monture à la collection de ce héros, y compris pour les anciennes sauvegardes.
+
+| Monture | Niveau | Première quête | Vitesse |
+| --- | --- | --- | --- |
+| Poney des neiges | 6 | Des sabots dans la cendre · Alix à Âtre-Roux | 12,5 m/s |
+| Cerf des aurores | 8 | Une ramure foudroyée · Yann à Paratonne | 14,5 m/s |
+| Loup de minuit | 9 | Un appel sous la glace · Lise à Obscurive | 15 m/s |
+| Destrier du Zénith | 10 | Les éperons solaires · Solan à Clairmont | 16 m/s |
+| Dragon du firmament | MJ | Accessible tant que le compte dispose du droit de maître du jeu | 18 m/s |
+
+**R** ou un clic sur le fer à cheval invoque votre favorite ou vous fait descendre. Sans favorite, vous appelez la monture disponible la plus rapide. Sans monture, vous ouvrez le journal. Pour changer de monture ponctuellement, double-cliquez sur son nom ou choisissez **Invoquer**. Le serveur mémorise la favorite de chaque héros. La nage, une récolte, le combat et les intérieurs vous font descendre. Attendez la fin du combat pour remonter.
+
+**Son.** Le jeu lance la musique après interaction avec le navigateur. Les grottes et les puits ont leur propre ambiance. Réglez séparément la musique et les effets dans **Échap → Son**. Le navigateur mémorise les niveaux sonores.
 
 **Exploration.** Guettez les puits temporaires près des chemins. Ils donnent accès à des combats en instance à durée limitée, en solo ou en groupe, et ne figurent pas sur la carte. Retrouvez les variantes chromatiques vaincues dans **L → Tableau de chasse**.
 
@@ -221,7 +235,18 @@ Les quatre métiers se pratiquent avec le même héros : bûcheron, paysan, pêc
 
 **Familier (F).** Boule, un poulpe dans une sphère d’eau, vous accompagne dès le départ. Le Poulpe impérial du lac se reconnaît à sa couronne. Il prépare sa frappe puis esquive. Chaque participant admissible au butin a sa propre chance de débloquer un compagnon. Comptez 2 % pour une marmotte, un sanglier des neiges, un loup de cristal, un gobelin frigorifié ou un golem de glace, 25 % pour le mini-boss correspondant et 50 % pour Désastroïde. Dans `config/familiars.json`, les trois valeurs de `dropChance` vont de 0 (jamais) à 1 (toujours). Invoquez ou révoquez le compagnon, changez de familier débloqué, puis activez ou désactivez ses tâches. L’attaque du monstre que vous visez est active par défaut. La récolte des ressources est désactivée. La garde s’active une fois apprise. Vous pouvez le renommer et lui apprendre à mordre, cueillir et garder. Il n’apparaît sur la carte que pour son propriétaire. S’il tombe, ramenez-le chez Joël. Il accélère pour vous rattraper et suit sa cible jusqu’à la fin de sa tâche. Une récolte prend trois secondes. Si vous dépassez 18 m, il abandonne la tâche et vous rejoint. Dans une maison de guilde ou dans le donjon, il reste en repos et revient à la sortie avec ses PV précédents.
 
-**Maître du jeu.** Seule l’entitlement IAM `game-master` donne ce rôle. Le nom est précédé de ✦. Le panneau s’ouvre en jeu avec **F4** ou le bouton ✦. Quatre onglets regroupent le monde, les joueurs, les guildes et les statistiques. L’onglet Stats liste les héros connectés, leur compte, leur zone, leur niveau et leur état, ainsi que l’usage mémoire, processeur et disque de l’instance. Ces relevés restent réservés au maître du jeu. On peut annoncer un message, régler l’heure, soigner, passer tout le monde au niveau 10, apparaître une créature, se téléporter, y compris vers des coordonnées, ou activer le no clip pour voler à travers la carte. Une fois le no clip actif, ZQSD déplace le héros, Espace le fait monter et Ctrl le fait descendre. Pour un joueur, le maître du jeu modifie la race, la classe, la couleur, la position, le niveau, l’expérience, l’or, la vie, la ressource, le sac, l’équipement, le consommable, les quêtes, les talents, les métiers, le familier et le carnet de pêche, puis peut le soigner, l’amener ou l’exclure. Les dégâts, l’armure et les maxima restent calculés à partir de la classe, du niveau et de l’équipement. Pour une guilde, il règle le nom, le coffre, la renommée, les dons, les commissions, les contrats, les membres, les officiers et la maison, ou dissout la guilde. Le passage au niveau maximum remet l’expérience à zéro et restaure la vie.
+**Maître du jeu.** Seul le droit IAM `game-master` donne ce rôle. Ouvrez le panneau avec **F4** ou le bouton ✦, puis allez dans **Monde → Mon apparence**. Choisissez **Personnage** pour afficher votre héros avec ses armes et son armure, ou **Cape MJ** pour incarner un esprit encapuchonné en lévitation, entouré de cristaux. Sa robe porte un blason uni bordé de turquoise. La cape est active par défaut. Les autres joueurs voient le changement et le serveur mémorise votre choix pour ce héros.
+
+Les deux apparences conservent les mêmes bonus, les mêmes pouvoirs, la mention **[MJ]** près du nom et le symbole ✦ dans le chat. Dans **K → Équipement → Tenue**, sélectionnez un emplacement pour examiner votre équipement. **Tout** rétablit l’aperçu de l’apparence choisie.
+
+Le panneau contient quatre onglets.
+
+- **Monde** regroupe l’apparence, les pouvoirs, la téléportation, les créatures, l’heure et les annonces. En vol libre, utilisez ZQSD pour vous déplacer, Espace pour monter et Ctrl pour descendre. **Joueurs à terre** ouvre la liste des héros à réanimer. **Soigner tous** demande confirmation.
+- **Joueurs** permet de saisir plusieurs mots, sans tenir compte des accents, pour retrouver un personnage par nom, compte, classe, zone ou guilde. Filtrez les héros à terre, recherchés par la garde, en donjon, en groupe ou MJ. Triez par nom, niveau, zone ou pourcentage de vie. Sélectionnez une ligne pour consulter la situation, envoyer un message privé, rejoindre, faire venir, soigner ou exclure le joueur. Les autres rubriques permettent de modifier la fiche, le sac, l’équipement, les quêtes, les talents, les métiers, le familier et la pêche.
+- **Guildes** permet de rechercher une guilde par son nom ou par un membre et de trier par présence, effectif ou renommée. Depuis **Membres**, ouvrez la fiche d’un joueur en ligne. Utilisez **Voir la guilde** depuis l’aperçu d’un joueur pour retrouver sa guilde.
+- **Stats** affiche l’activité du royaume, la durée des cycles de simulation et les ressources du serveur. L’affichage s’actualise toutes les cinq secondes tant que l’onglet reste ouvert.
+
+Dans les deux listes, appuyez sur **/** pour reprendre la recherche, sur **Entrée** pour sélectionner le premier résultat puis à nouveau sur **Entrée** pour l’ouvrir. Le bouton **Retour** conserve la recherche, le tri et la page. Utilisez la flèche circulaire pour actualiser les résultats. Sur petit écran, choisissez la rubrique dans le menu déroulant de la fiche.
 
 **Couper, moissonner, pêcher ou miner.** Appuyez sur E près d’une ressource. Visez le vert pour réussir et le centre doré pour un geste parfait. À chaque passage, pressez la touche indiquée ou cliquez sur le bouton éclairé. Sur les ressources communes, E fonctionne aussi. Pour les ressources rares, surveillez la direction, la vitesse, le déplacement de la cible et les changements de touche.
 
@@ -258,7 +283,7 @@ L’auberge est à l’ouest de la place, au point (-10, -8). Son entrée donne 
 | Action                                                     | Commande                                      |
 | ---------------------------------------------------------- | --------------------------------------------- |
 | Avancer, se décaler, reculer                               | Z, Q, D, S ou W, A, D, S                      |
-| Monter ou descendre, choisir une monture                   | R, Échap → Écurie                             |
+| Monter ou descendre, ouvrir les montures                   | R, H ou Maj + P                               |
 | Marcher, sauter, course automatique                        | Maj maintenue, Espace, Verr Num               |
 | Tourner en suivant la souris, libérer le curseur           | V, puis V ou Échap pour sortir                |
 | Regarder autour du héros                                   | Glisser avec le bouton gauche                 |

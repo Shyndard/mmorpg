@@ -1,69 +1,11 @@
-import * as T from 'three'
-import { model, animate } from './models.js'
+import { previewRoom } from './preview.js'
+import { model, animate, wearsGmCape } from './models.js'
 import { button, element } from './ui.js'
 import { itemImage } from './item-art.js'
 import { stats } from './catalog.js'
 import { items, rarity } from '../shared/items.js'
 import { equipment, canWear, gearBonus } from '../shared/equipment.js'
 import rewards from '../config/rewards.json' with { type: 'json' }
-
-// Draw only when the outfit or rotation changes, before the next world frame.
-// Reuse the game's context and the exact same meshes as remote players.
-function fittingRoom(canvas, renderer, player, state) {
-  const scene = new T.Scene()
-  const key = new T.DirectionalLight(0xffebcc, 2.45)
-  key.position.set(-2, 3, 4)
-  const rim = new T.DirectionalLight(0x84cdff, 3.2)
-  rim.position.set(1, 2, -3)
-  scene.add(key, rim, new T.HemisphereLight(0xe4f6ff, 0xd3c0eb, 1.95))
-  const camera = new T.OrthographicCamera(-1.5, 1.5, 1.5, -1.5, 0.1, 10)
-  let hero, dirty, last
-  function rotate(amount) {
-    state.angle += amount
-    dirty = true
-  }
-  canvas.onpointerdown = (e) => {
-    canvas.setPointerCapture(e.pointerId)
-    last = e.clientX
-  }
-  canvas.onpointermove = (e) => {
-    if (!canvas.hasPointerCapture(e.pointerId)) return
-    rotate((e.clientX - last) * 0.018)
-    last = e.clientX
-  }
-  return {
-    rotate,
-    dress(gear) {
-      if (hero) scene.remove(hero)
-      const data = { kind: 'player', race: player.race, job: player.job, color: player.color, gear }
-      hero = model(data)
-      animate(hero, data, 0.48, 1)
-      scene.add(hero)
-      const h = Math.max(2.1, hero.userData.height)
-      camera.position.set(0, h * 0.57, 4)
-      camera.lookAt(0, h * 0.5, 0)
-      camera.zoom = 2.32 / h
-      camera.updateProjectionMatrix()
-      dirty = true
-    },
-    draw() {
-      if (!dirty) return
-      const size = renderer.getSize(new T.Vector2())
-      const side = Math.min(480, size.x, size.y)
-      const px = Math.round(side * renderer.getPixelRatio())
-      const viewport = renderer.getViewport(new T.Vector4())
-      hero.rotation.y = state.angle
-      renderer.setViewport(0, 0, side, side)
-      renderer.render(scene, camera)
-      renderer.setViewport(viewport)
-      canvas.width = canvas.height = px
-      canvas
-        .getContext('2d')
-        .drawImage(renderer.domElement, 0, renderer.domElement.height - px, px, px, 0, 0, px, px)
-      dirty = false
-    },
-  }
-}
 
 const outlines = {
   head: 'M9 35V24Q10 7 32 6Q54 7 55 24V35L43 51H37V29L49 25L32 20L15 25L27 29V51H21Z',
@@ -78,7 +20,7 @@ export function wardrobe(parent, renderer, player, profile, state, action) {
   const stage = element(left, 'div', '', 'fittingRoom')
   const canvas = element(stage, 'canvas')
   canvas.ariaLabel = 'Aperçu de ' + player.name + ' · Faites glisser pour tourner'
-  const view = fittingRoom(canvas, renderer, player, state)
+  const view = previewRoom(canvas, renderer, state)
   const rotate = element(stage, 'div', '', 'turnHero')
   button(rotate, '↶', () => view.rotate(-Math.PI / 4)).ariaLabel = 'Tourner à gauche'
   element(rotate, 'b', player.name)
@@ -101,13 +43,30 @@ export function wardrobe(parent, renderer, player, profile, state, action) {
     const slot = items[id]?.slot || state.slot
     const outfit = preview ? { ...gear, [slot]: id } : gear
     for (const [k, b] of buttons) b.setAttribute('aria-pressed', String(k === slot || k === id))
-    view.dress(outfit)
+    // Inspect armour underneath the uniform when selecting a slot or trying a piece.
+    const showCape = wearsGmCape(player) && !slot
+    const data = {
+      kind: 'player',
+      race: player.race,
+      job: player.job,
+      color: player.color,
+      gear: outfit,
+      gm: player.gm,
+      gmCape: showCape,
+    }
+    const hero = model(data, { showAura: false })
+    animate(hero, data, 0.48, 1)
+    view.display(hero, Math.max(2.1, hero.userData.height))
     total.replaceChildren()
     element(total, 'small', preview ? 'Bonus après échange' : 'Bonus de la tenue')
     element(total, 'b', stats(gearBonus(outfit)) || 'Aucun bonus équipé')
     info.replaceChildren()
     if (!id) {
-      element(info, 'b', slot ? equipment.slotNames[slot] + ' · Vide' : 'Votre tenue')
+      element(
+        info,
+        'b',
+        slot ? equipment.slotNames[slot] + ' · Vide' : showCape ? 'Esprit du maître du jeu' : 'Votre tenue',
+      )
       element(
         info,
         'p',

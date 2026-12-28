@@ -5,6 +5,7 @@ import { recordCatch } from './fishing.js'
 import { contribute } from './social.js'
 import economy from '../config/economy.json' with { type: 'json' }
 import equipment from '../config/equipment.json' with { type: 'json' }
+import { hasMount, mounts } from '../shared/mounts.js'
 import quests from '../config/quests.json' with { type: 'json' }
 import game from '../config/game.json' with { type: 'json' }
 import { activeQuest, canLearn, rank } from '../shared/rules.js'
@@ -12,7 +13,7 @@ import { knownTrade, canLearnTrade, unlockedGather, unlockedRecipe } from '../sh
 import { items, rarity } from '../shared/items.js'
 import { living, travelDelay } from './data.js'
 import { canInteract, cityTree, swimming, places, height, blocked } from '../shared/world.js'
-import { addItem, grantXp, progress, notify } from './progression.js'
+import { addItem, grantXp, progress, notify, useActivity } from './progression.js'
 import { beginCut } from './woodcutting.js'
 import { trade } from './market.js'
 import { equip, unequip } from './gear.js'
@@ -85,6 +86,7 @@ export function action(sim, p, msg) {
     { bag, learned } = profile
   const spec = typeof item === 'string' && Object.hasOwn(items, item) && items[item]
   const error = (text) => sim.error(p, text)
+  if (action === 'activity') return useActivity(sim, p, index, msg.slot)
   if (action === 'travel') {
     const from = nearRelay(p)
     if (
@@ -181,6 +183,11 @@ export function action(sim, p, msg) {
       profile.gold += q.gold
       notify(sim, p, q.name + ' · +' + q.gold + ' or', 'Quête')
       grantXp(sim, p, q.xp)
+      if (q.mount) {
+        const reward = mounts.find((m) => m.id === q.mount)
+        if (reward && hasMount(p, profile, reward.index))
+          notify(sim, p, reward.name + ' · Monture obtenue ! H pour la découvrir, R pour monter.', 'Monture')
+      }
     } else if (action === 'craft' || action === 'forge') {
       const forge = action === 'forge'
       const recipe = spec && (forge ? equipment.recipes : recipes)[item]

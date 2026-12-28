@@ -1,3 +1,6 @@
+import { activities } from '../shared/world.js'
+import { activityState, availableSteps } from '../shared/activities.js'
+import { activityHint, modeNames } from './activities.js'
 import expeditions from '../config/expeditions.json' with { type: 'json' }
 import { terrain, mark, waypoint } from './cartography.js'
 import { raidLairId, bossLairId, capital, relays, nearRelay } from '../shared/geography.js'
@@ -12,7 +15,7 @@ import world from '../config/world.json' with { type: 'json' }
 import { dangerTier, dangerGap } from '../shared/rules.js'
 
 const hall = npcs[Number(social.hall.slice(1))]
-export function atlas(parent, me, party, all, target, discovered, knownLairs, travel) {
+export function atlas(parent, me, party, all, target, discovered, knownLairs, records, travel) {
   const layout = element(parent, 'div', '', 'atlas')
   const canvas = element(layout, 'canvas')
   canvas.ariaLabel = 'Carte du monde · Faites glisser pour explorer et utilisez la molette pour zoomer.'
@@ -48,10 +51,12 @@ export function atlas(parent, me, party, all, target, discovered, knownLairs, tr
   const zonesPanel = element(legend, 'div', '', 'atlasList')
   const lairsPanel = element(legend, 'div', '', 'atlasList')
   const travelPanel = element(legend, 'div', '', 'atlasList')
+  const activityPanel = element(legend, 'div', '', 'atlasList')
   const details = element(legend, 'div', '', 'atlasDetails')
+  const activityLines = []
   let selectedZone, destination, mode
-  const views = [zonesPanel, lairsPanel, travelPanel]
-  const controlsByView = ['Zones', 'Repaires', 'Relais'].map((name, i) =>
+  const views = [zonesPanel, lairsPanel, travelPanel, activityPanel]
+  const controlsByView = ['Zones', 'Repaires', 'Relais', 'Activités'].map((name, i) =>
     button(tabs, name, () => switchTab(i)),
   )
   function switchTab(index) {
@@ -62,8 +67,31 @@ export function atlas(parent, me, party, all, target, discovered, knownLairs, tr
     })
     selectedZone = destination = null
     details.textContent = ''
+    activityPanel.after(details)
+    if (mode === 3 && !activityLines.length) activities.forEach(addActivity)
   }
   switchTab(atRelay ? 2 : 0)
+  function addActivity(a) {
+    const line = button(activityPanel, '', () => {
+      const state = activityState(a, records())
+      const steps = availableSteps(a, state)
+      const point = steps.length === 1 ? steps[0] : a.center
+      if (!me().instance) mark(point)
+      line.append(details)
+      details.textContent =
+        modeNames[a.mode] +
+        ' · ' +
+        a.gold +
+        ' or' +
+        (me().nextXp ? ' · ' + a.xp + ' XP' : '') +
+        ' · ' +
+        activityHint(a, state)
+      focus(a.center, 85)
+      line.scrollIntoView({ block: 'nearest' })
+    })
+    element(line, 'b', a.center.name)
+    activityLines.push(element(line, 'small', a.title))
+  }
   const depart = button(travelPanel, 'Voyager', () => travel(destination), false)
   depart.className = 'depart'
   const stops = relays.map((stop, i) => {
@@ -120,6 +148,7 @@ export function atlas(parent, me, party, all, target, discovered, knownLairs, tr
     ['⌂', 'Maisons', '#ffb4eb'],
     ['☠', 'Méga-boss', '#ff997c'],
     ['★', 'Mini-boss', '#ffbe56'],
+    ['◆', 'Activité', '#ffdb69'],
     ['▲', 'Récolte', '#ffd674'],
     ['≈', 'Pêche', '#abeaff'],
     ['□', 'Zone gardée', '#91c4ff'],
@@ -329,6 +358,23 @@ export function atlas(parent, me, party, all, target, discovered, knownLairs, tr
         if (mode === 2 && span >= 500)
           text(places[r.place].short ?? places[r.place].name, r.x, r.z + 19 / scale, color, 11)
       }
+    if (!p.instance && (mode === 3 || span < 125)) {
+      for (const a of activities) {
+        const state = activityState(a, records())
+        if (mode === 3) {
+          const label =
+            (state.readyAt
+              ? '✓ '
+              : state.done.length
+                ? state.done.length + '/' + a.steps.length + ' · '
+                : '') + a.title
+          const line = activityLines[a.index]
+          if (line.textContent !== label) line.textContent = label
+        }
+        if (span >= 125) text(state.readyAt ? '✓' : '◆', a.center.x, a.center.z + 6 / scale, '#ffdb69', 16)
+        else for (const step of availableSteps(a, state)) text('◆', step.x, step.z + 5 / scale, '#ffdb69', 17)
+      }
+    }
     if (span < 500) text('Soléclat', capital.x, capital.z + 45, '#ffe9ae', 14)
     if (p.dungeon && span < 250) {
       dot(raid.x, raid.z, raid.radius * scale, '#6291aa')

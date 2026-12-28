@@ -1,3 +1,4 @@
+import { buildActivities } from './world/activities.js'
 import { provinces } from './world/provinces.js'
 import { arena } from './world/arena.js'
 import * as T from 'three'
@@ -88,6 +89,7 @@ export function buildWorld(scene) {
   const landmarksMesh = ctx.b.mesh(scene, mat),
     landmarkLights = ctx.l.mesh(scene, lit, false)
   const updateProvinces = provinces(ctx)
+  const updateActivities = buildActivities(ctx)
   const shadows = new T.InstancedMesh(new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), shade, dots.length)
   dots.forEach(([x, z, w, d], i) => {
     tmp.position.set(x, height(x, z) + 0.036, z)
@@ -136,13 +138,14 @@ export function buildWorld(scene) {
     chunks: 0,
     replaceFir: ctx.replaceFir,
     houses: ctx.houses,
-    update(x, z, t, dt, daylight, profile, camera, instance, room) {
+    update(x, z, t, dt, daylight, profile, camera, instance, room, records) {
       const dist = Math.hypot(x, z),
         { far, lights: lightCount } = profile,
         underground = typeof instance === 'string' && instance.startsWith('abyss/'),
         key = profileKey(profile) + (underground ? '/cave' : '')
       ctx.clearCanopy(x, z, camera)
       updateArena(underground, t)
+      updateActivities(x, z, t, dt, instance, records)
       updateProvinces(x, z, t, far, underground)
       const inside = houseAt(x, z)
       const visiting = !!instance && inside === ctx.guildRoom.index

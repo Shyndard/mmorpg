@@ -78,6 +78,7 @@ export function snapshot(e, time = 0) {
       guild: e.guild?.name || '',
       gear: { ...e.profile?.gear },
       gm: !!e.gm,
+      gmCape: !!(e.gm && e.gmCape),
     })
   if (e.kind === 'pet') Object.assign(view, { owner: e.owner, type: e.type, dead: !!e.dead })
   if (e.kind === 'node') Object.assign(view, { city: !!e.city })

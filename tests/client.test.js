@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Scene, Vector3 } from 'three'
+import gmLook from '../config/gm-look.json' with { type: 'json' }
 import monsters from '../config/monsters.json' with { type: 'json' }
 import { itemArt } from '../client/item-art.js'
 import { items } from '../shared/items.js'
@@ -8,6 +9,8 @@ import { Controls } from '../client/control.js'
 import { nearestMob } from '../client/targeting.js'
 import { updateShoal } from '../client/world/fishing.js'
 import { model, animate } from '../client/models.js'
+import { mounts } from '../shared/mounts.js'
+import { mountModel, ridingPose } from '../client/riding.js'
 import cutting from '../config/woodcutting.json' with { type: 'json' }
 import { resource, updateResource } from '../client/world/resources.js'
 import { cameraBlocked, houses } from '../shared/world.js'
@@ -84,6 +87,76 @@ test('All hero and monster rigs have independent joints and finite transforms', 
   const priest = model({ kind: 'player', race: 0, job: 3, color: '#475da2' })
   assert.ok(priest.userData.height > 1.5)
   assert.ok(mage.userData.height > priest.userData.height)
+})
+
+test('All GM characters share the spirit model and animate independently of other players', () => {
+  const other = model({ kind: 'player', gm: true })
+  const sharedHead = other.userData.rig.bones.head.children[0].geometry
+  for (let race = 0; race < 3; race++) {
+    for (let job = 0; job < 4; job++) {
+      const player = { kind: 'player', race, job, color: gmLook.cloth }
+      const ordinary = model(player)
+      const gm = { ...player, gm: true }
+      const hero = model(gm)
+      const { body, head, gmAura, insignia } = hero.userData.rig.bones
+      assert.equal(head.children[0].geometry, sharedHead)
+      assert.ok(insignia)
+      assert.equal(ordinary.getObjectByName('insignia'), undefined)
+      assert.notEqual(gmAura, other.userData.rig.bones.gmAura)
+      assert.equal(model(player).getObjectByName('gmAura'), undefined)
+      assert.equal(gmAura.children.length, gmLook.aura.count)
+      assert.equal(gmAura.parent, hero)
+      animate(hero, gm, 0, 0.04)
+      const initialHeight = body.position.y
+      const spark = gmAura.children[0]
+      const start = spark.getWorldPosition(new Vector3())
+      animate(hero, { ...gm, anim: 'run' }, 0.5, 0.04)
+      const end = spark.getWorldPosition(new Vector3())
+      assert.notEqual(body.position.y, initialHeight)
+      assert.notEqual(start.x, end.x)
+      assert.notEqual(start.y, end.y)
+      animate(hero, { ...gm, anim: 'dead' }, 1, 0.04)
+      assert.equal(gmAura.visible, false)
+      animate(hero, { ...gm, mount: 0 }, 1, 0.04)
+      assert.equal(gmAura.visible, true)
+      assert.ok(gmAura.position.y > gmLook.aura.height)
+    }
+  }
+})
+
+test('GM form hides gear without changing the saved loadout or breaking tools and mounts', () => {
+  const gear = Object.freeze({ head: 'steelhelm', chest: 'steelcuirass', weapon: 'steelblade' })
+  const gm = { kind: 'player', race: 0, job: 0, color: '#475da2', gear, gm: true }
+  const hero = model(gm)
+  assert.equal(hero.getObjectByName('gear-steelblade'), undefined)
+  assert.equal(hero.getObjectByName('gear-steelhelm'), undefined)
+  assert.equal(hero.getObjectByName('gear-steelcuirass'), undefined)
+  const { bones } = hero.userData.rig
+  for (const [anim, tool] of [
+    ['fish', 'pole'],
+    ['chop', 'axe'],
+    ['reap', 'sickle'],
+  ]) {
+    animate(hero, { ...gm, anim, toolSwing: 0.1 }, 1, 0.04)
+    assert.ok(bones[tool].visible)
+    hero.updateMatrixWorld()
+    hero.traverse((child) => assert.ok(child.matrixWorld.elements.every(Number.isFinite)))
+  }
+  animate(hero, gm, 1, 0.04)
+  ridingPose(hero, { ...gm, mount: 0 }, 1)
+  assert.ok(hero.userData.rig.steed)
+  ridingPose(hero, gm, 2)
+  assert.equal(bones.body.position.y, hero.userData.rig.base)
+  const preview = model(gm, { showAura: false })
+  assert.equal(preview.getObjectByName('gmAura'), undefined)
+  assert.equal(preview.userData.height, hero.userData.height)
+  const ordinary = model({ ...gm, gmCape: false })
+  assert.equal(ordinary.getObjectByName('gmAura'), undefined)
+  assert.equal(ordinary.getObjectByName('insignia'), undefined)
+  assert.equal(model({ ...gm, gm: false, gmCape: true }).getObjectByName('insignia'), undefined)
+  assert.ok(ordinary.getObjectByName('gear-steelblade'))
+  assert.ok(ordinary.getObjectByName('gear-steelhelm'))
+  assert.ok(ordinary.getObjectByName('gear-steelcuirass'))
 })
 
 test('Camera zoom, full rotation, fountain collision and recovery', () => {
@@ -335,4 +408,29 @@ test('Each catalog item has distinct, locally generated inventory art', () => {
     assert(!icons.has(svg), id)
     icons.add(svg)
   }
+})
+
+test('Mount rigs switch independently and animate dragon wings without affecting previews', () => {
+  const player = { kind: 'player', race: 0, job: 1, color: '#aa44cc', anim: 'run', gm: true, gmCape: true }
+  const hero = model(player)
+  animate(hero, player, 1, 0.1)
+  for (const spec of mounts) {
+    const preview = mountModel(spec.index)
+    ridingPose(hero, { ...player, mount: spec.index }, 1)
+    const steed = hero.userData.rig.steed
+    assert.notEqual(steed, preview)
+    assert.equal(steed.getObjectByName('saddle').geometry, preview.getObjectByName('saddle').geometry)
+    steed.traverse((part) => {
+      if (part.geometry) assert(part.geometry.attributes.position.array.every(Number.isFinite))
+    })
+    if (spec.gm) {
+      const wing = steed.getObjectByName('wing1')
+      const angle = wing.rotation.z
+      ridingPose(hero, { ...player, anim: 'idle', mount: spec.index }, 2)
+      assert.notEqual(wing.rotation.z, angle)
+      assert.equal(Math.abs(preview.getObjectByName('wing1').rotation.z), 0)
+    }
+  }
+  ridingPose(hero, player, 3)
+  assert.equal(hero.userData.rig.steed, null)
 })

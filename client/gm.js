@@ -1,4 +1,8 @@
-import { element, button } from './ui.js'
+import { element, button as makeButton } from './ui.js'
+import { mountDirectory, newSearch } from './gm-directory.js'
+import menu from '../config/gm-menu.json' with { type: 'json' }
+import { icon } from './icons.js'
+import serverRules from '../config/server.json' with { type: 'json' }
 import { $ } from './hud.js'
 import { maxLevel } from '../shared/rules.js'
 import { places } from '../shared/world.js'
@@ -15,8 +19,17 @@ import { professions, tradeRank } from '../shared/professions.js'
 import { items } from '../shared/items.js'
 import { equipment, canWear } from '../shared/equipment.js'
 
+// Administrative commands inside an editor must never submit the whole sheet.
+function button(parent, text, click) {
+  const control = makeButton(parent, text, click)
+  control.type = 'button'
+  return control
+}
+
+const tabIcons = { world: 'map', players: 'group', guilds: 'guild', stats: 'talent' }
 const tabs = { world: 'Monde', players: 'Joueurs', guilds: 'Guildes', stats: 'Stats' }
 const playerSheets = {
+  overview: 'Aperçu',
   sheet: 'Fiche',
   bag: 'Sac',
   gear: 'Équipement',
@@ -41,37 +54,70 @@ const catalog = Object.entries(items)
   .sort((a, b) => a.name.localeCompare(b.name, 'fr'))
 
 let app
-let state = { hour: 12, players: [], guilds: [], server: null, instance: null }
+let state
 let tab = 'world'
-let playerId = ''
-let guildId = 0
-let playerSheet = 'sheet'
+let detailId
+let playerSheet = 'overview'
 let guildSheet = 'sheet'
-let query = ''
+let searches = { players: newSearch(), guilds: newSearch() }
 let dirty = false
 let refresh = 0
+let pending = 0
+let request = 0
+let showResults
+
+function inspect(delay = 0) {
+  clearTimeout(pending)
+  const data = { action: 'inspect', view: tab, request: ++request }
+  if (detailId !== undefined) data.id = detailId
+  else if (searches[tab]) Object.assign(data, searches[tab])
+  if (delay) pending = setTimeout(() => app.gmAction(data), delay)
+  else app.gmAction(data)
+}
+
+function navigate(next, id) {
+  if (dirty)
+    return confirmAction(
+      'Abandonner les modifications ?',
+      'La fiche contient des changements non enregistrés.',
+      'Abandonner',
+      () => {
+        dirty = false
+        navigate(next, id)
+      },
+    )
+  stopRefresh()
+  tab = next
+  detailId = id
+  state = null
+  showResults = null
+  playerSheet = 'overview'
+  guildSheet = 'sheet'
+  const body = $('gmBody')
+  body.replaceChildren()
+  body.scrollTop = 0
+  for (const item of $('gmTabs').children) item.ariaPressed = String(item.dataset.tab === tab)
+  if (searches[tab] && id === undefined) {
+    showResults = mountDirectory(body, tab === 'players', app.self.id, searches[tab], inspect, (id) =>
+      navigate(tab, id),
+    )
+    return
+  }
+  if (tab === 'world') {
+    worldTab(body)
+    syncWorld()
+  } else element(body, 'p', 'Chargement…', 'guide')
+  inspect()
+  startRefresh()
+}
 
 function talentName(job, node) {
   if (node.skill !== undefined) return skills[job][node.skill].name
   return talents.passives[job][node.passive].name
 }
 
-function selectedPlayer() {
-  return state.players.find((hero) => hero.id === playerId) || state.players[0] || null
-}
-
-function selectedGuild() {
-  return state.guilds.find((team) => team.id === guildId) || state.guilds[0] || null
-}
-
-function filterList(root) {
-  const needle = query.trim().toLowerCase()
-  for (const item of root.querySelectorAll('.gmList button'))
-    item.hidden = !!needle && !item.textContent.toLowerCase().includes(needle)
-}
-
 function markDirty() {
-  dirty = true
+  if (tab !== 'world') dirty = true
 }
 
 function field(parent, label, value, attrs = {}) {
@@ -106,9 +152,10 @@ function check(parent, label, on, attrs = {}) {
   return box
 }
 
-function card(parent, title) {
+function card(parent, title, symbol) {
   const box = element(parent, 'div', '', 'gmCard')
-  element(box, 'h3', title)
+  const heading = element(box, 'h3', title)
+  if (symbol) heading.insertAdjacentHTML('afterbegin', icon(symbol))
   return box
 }
 
@@ -123,8 +170,8 @@ function startRefresh() {
   if (tab !== 'stats' || $('gm').hidden) return
   refresh = setInterval(() => {
     if ($('gm').hidden || tab !== 'stats') return stopRefresh()
-    app.gmAction({ action: 'inspect' })
-  }, 2000)
+    inspect()
+  }, menu.statsRefreshMs)
 }
 
 function bytes(value) {
@@ -167,6 +214,7 @@ function statGrid(parent, rows, wide = false) {
 function heroState(hero) {
   const flags = []
   if (hero.dead) flags.push('À terre')
+  if (hero.wanted) flags.push('Recherché')
   if (hero.gm) flags.push('Maître du jeu')
   if (hero.god) flags.push('Invincible')
   if (hero.noclip) flags.push('No clip')
@@ -177,15 +225,37 @@ function heroState(hero) {
 
 function subnav(parent, sheets, current, pick) {
   const nav = element(parent, 'div', '', 'gmNav')
-  for (const [key, name] of Object.entries(sheets)) {
-    const item = button(nav, name, () => {
+  const compact = element(nav, 'select')
+  compact.ariaLabel = 'Rubrique'
+  const choose = (key) => {
+    if (key === current) return
+    const change = () => {
       pick(key)
       dirty = false
       render()
-    })
-    item.setAttribute('aria-pressed', String(current === key))
+      $('gmBody').querySelector('.gmNav select').focus()
+      $('gmBody').querySelector('.gmNav [aria-pressed=true]').focus()
+    }
+    if (dirty)
+      confirmAction(
+        'Abandonner les modifications ?',
+        'La fiche contient des changements non enregistrés.',
+        'Abandonner',
+        change,
+      )
+    else change()
   }
-  return nav
+  for (const [key, name] of Object.entries(sheets)) {
+    const item = button(nav, name, () => choose(key))
+    item.ariaPressed = String(current === key)
+    compact.add(new Option(name, key))
+  }
+  compact.value = current
+  compact.onchange = () => {
+    const key = compact.value
+    compact.value = current
+    choose(key)
+  }
 }
 
 function bagEditor(parent, bag) {
@@ -209,7 +279,7 @@ function bagEditor(parent, bag) {
         rows.delete(id)
         markDirty()
         draw()
-      }).type = 'button'
+      })
       list.append(line)
     }
   }
@@ -226,63 +296,144 @@ function bagEditor(parent, bag) {
     rows.set(pick.value, Math.min(9999, (rows.get(pick.value) || 0) + (Number(amount.value) || 1)))
     markDirty()
     draw()
-  }).type = 'button'
+  })
   return () => Object.fromEntries([...rows].filter(([, quantity]) => quantity > 0))
+}
+
+function confirmAction(title, message, accept, run) {
+  const box = element($('gm'), 'dialog', '', 'gmConfirm')
+  box.setAttribute('aria-label', title)
+  element(box, 'h3', title)
+  element(box, 'p', message)
+  const actions = element(box, 'div', '', 'gmActions')
+  button(actions, 'Annuler', () => box.close())
+  button(actions, accept, () => {
+    box.close()
+    run()
+  }).className = 'gmDanger'
+  box.onkeydown = (event) => event.stopPropagation()
+  box.onclose = () => box.remove()
+  box.showModal()
 }
 
 function worldTab(body) {
   const grid = element(body, 'div', '', 'gmWorld')
-  const announceCard = card(grid, 'Annonce')
-  const announce = element(announceCard, 'form', '', 'gmRow')
-  const text = document.createElement('input')
-  Object.assign(text, { maxLength: 180, placeholder: 'Annonce à tout le serveur', required: true })
-  announce.append(text)
-  const send = element(announce, 'button', 'Annoncer')
-  send.type = 'submit'
-  announce.onsubmit = (event) => {
-    event.preventDefault()
-    app.gmAction({ action: 'announce', text: text.value })
-    text.value = ''
+  const self = app.self
+  const looks = card(grid, 'Mon apparence', 'flake')
+  const choices = element(looks, 'div', '', 'gmLooks')
+  for (const cape of [false, true]) {
+    const name = cape ? 'Cape MJ' : 'Personnage'
+    const choice = button(choices, '', () => {
+      if (app.self.gmCape !== cape) app.gmAction({ action: 'morph', cape })
+    })
+    choice.id = cape ? 'gmCape' : 'gmClassic'
+    choice.ariaLabel = name
+    const portrait = element(choice, 'img')
+    portrait.alt = ''
+    portrait.src = app.portrait({ ...self, gmCape: cape })
+    const label = element(choice, 'span')
+    element(label, 'b', name)
+    element(label, 'small', cape ? 'Esprit de givre' : classes[self.job].name)
   }
-  const hourCard = card(grid, 'Heure')
-  const hourRow = element(hourCard, 'div', '', 'gmTools')
-  const hour = field(hourRow, 'Heure du monde', Math.floor(state.hour ?? 12), {
+
+  const powers = card(grid, 'Mes pouvoirs', 'ward')
+  for (const [action, title, hint] of [
+    ['god', 'Invincibilité', 'Ignore les dégâts'],
+    ['noclip', 'Vol libre · No clip', 'Espace pour monter, Ctrl pour descendre'],
+  ]) {
+    const toggle = button(powers, '', () => app.gmAction({ action }))
+    toggle.className = 'gmSwitch'
+    toggle.id = 'gm-' + action
+    toggle.setAttribute('role', 'switch')
+    toggle.ariaLabel = title
+    const label = element(toggle, 'span')
+    element(label, 'b', title)
+    element(label, 'small', hint)
+    element(toggle, 'i')
+  }
+
+  const travel = card(grid, 'Téléportation', 'map')
+  const destRow = element(travel, 'div', '', 'gmTools')
+  const dest = element(destRow, 'select')
+  dest.ariaLabel = 'Destination'
+  places.forEach((place, index) => dest.add(new Option(place.name, String(index))))
+  button(destRow, 'Téléporter', () => app.gmAction({ action: 'teleport', place: Number(dest.value) }))
+  const coord = element(travel, 'form', '', 'gmTools')
+  const coordinate = (label, value) =>
+    field(coord, label, Number(value.toFixed(1)), {
+      step: 0.1,
+      required: true,
+      ariaLabel: 'Coordonnée ' + label,
+    })
+  const x = coordinate('X', self.x)
+  const z = coordinate('Z', self.z)
+  element(coord, 'button', 'Aller').type = 'submit'
+  coord.onsubmit = (event) => {
+    event.preventDefault()
+    app.gmAction({ action: 'teleport', x: x.valueAsNumber, z: z.valueAsNumber })
+  }
+  if (!self.hp) button(travel, 'Réanimer à Fort-Givre', () => app.gmAction({ action: 'revive' }))
+
+  const environment = card(grid, 'Environnement', 'sun')
+  const spawnRow = element(environment, 'div', '', 'gmTools')
+  const spawn = element(spawnRow, 'select')
+  spawn.ariaLabel = 'Créature'
+  monsters.forEach((mob, type) => spawn.add(new Option(mob.name, String(type))))
+  button(spawnRow, 'Faire apparaître', () => app.gmAction({ action: 'spawn', type: Number(spawn.value) }))
+  const hourRow = element(environment, 'form', '', 'gmTools')
+  const hour = field(hourRow, 'Heure du monde', Math.floor(app.hour), {
     min: 0,
     max: 24,
     step: 1,
-    ariaLabel: 'Heure du monde',
+    required: true,
   })
-  button(hourRow, 'Régler', () => {
-    dirty = false
-    app.gmAction({ action: 'time', hour: Number(hour.value) })
+  element(hourRow, 'button', 'Régler').type = 'submit'
+  hourRow.onsubmit = (event) => {
+    event.preventDefault()
+    app.gmAction({ action: 'time', hour: hour.valueAsNumber })
+  }
+
+  const announce = element(card(grid, 'Annonce', 'hymn'), 'form', '', 'gmRow')
+  const text = element(announce, 'input')
+  Object.assign(text, {
+    maxLength: serverRules.chatLength,
+    placeholder: 'Message à tout le serveur',
+    ariaLabel: 'Annonce',
+    required: true,
   })
-  const spawnCard = card(grid, 'Créature')
-  const spawnRow = element(spawnCard, 'div', '', 'gmTools')
-  const spawn = document.createElement('select')
-  spawn.ariaLabel = 'Créature'
-  monsters.forEach((mob, type) => spawn.add(new Option(mob.name, String(type))))
-  spawnRow.append(spawn)
-  button(spawnRow, 'Faire apparaître', () => app.gmAction({ action: 'spawn', type: Number(spawn.value) }))
-  const destCard = card(grid, 'Téléportation')
-  const destRow = element(destCard, 'div', '', 'gmTools')
-  const dest = document.createElement('select')
-  dest.ariaLabel = 'Destination'
-  places.forEach((place, index) => dest.add(new Option(place.short || place.name, String(index))))
-  destRow.append(dest)
-  button(destRow, 'Téléporter', () => app.gmAction({ action: 'teleport', place: Number(dest.value) }))
-  const coord = element(destCard, 'div', '', 'gmTools')
-  const x = field(coord, 'X', 0, { step: 0.1, ariaLabel: 'Coordonnée X' })
-  const z = field(coord, 'Z', 10, { step: 0.1, ariaLabel: 'Coordonnée Z' })
-  button(coord, 'Aller aux coordonnées', () =>
-    app.gmAction({ action: 'teleport', x: Number(x.value), z: Number(z.value) }),
+  element(announce, 'button', 'Envoyer').type = 'submit'
+  announce.onsubmit = (event) => {
+    event.preventDefault()
+    if (!text.value.trim()) return text.focus()
+    app.gmAction({ action: 'announce', text: text.value.trim() })
+    text.value = ''
+  }
+  const actions = element(card(grid, 'Assistance', 'heal'), 'div', '', 'gmActions')
+  button(actions, 'Joueurs à terre', () => {
+    searches.players = { ...newSearch(), filter: 'dead' }
+    navigate('players')
+  })
+  button(actions, 'Soigner tous', () =>
+    confirmAction(
+      'Soigner tous les joueurs ?',
+      'Tous les héros connectés seront soignés ou réanimés.',
+      'Soigner',
+      () => app.gmAction({ action: 'healAll' }),
+    ),
   )
-  const actions = card(grid, 'Serveur')
-  const row = element(actions, 'div', '', 'gmActions')
-  button(row, 'Soigner tous', () => app.gmAction({ action: 'healAll' }))
-  button(row, 'Niveau max', () => app.gmAction({ action: 'levelAll' }))
-  button(row, 'Invincibilité', () => app.gmAction({ action: 'god' }))
-  button(row, 'No clip', () => app.gmAction({ action: 'noclip' }))
-  button(row, 'Fort-Givre', () => app.gmAction({ action: 'revive' }))
+}
+
+function syncWorld() {
+  const hero = app.self
+  const gm = state
+  const cape = hero.gmCape !== false
+  if ($('gmCape').ariaPressed !== String(cape)) {
+    $('gmClassic').ariaPressed = String(!cape)
+    $('gmCape').ariaPressed = String(cape)
+  }
+  $('gm-god').disabled = !gm
+  if ($('gm-god').ariaChecked !== String(!!gm?.god)) $('gm-god').ariaChecked = String(!!gm?.god)
+  if ($('gm-noclip').ariaChecked !== String(hero.noclip)) $('gm-noclip').ariaChecked = String(hero.noclip)
 }
 
 function playerSheetForm(form, hero) {
@@ -526,61 +677,77 @@ function playerFishForm(form, hero) {
   })
 }
 
-function playersTab(body) {
-  const hero = selectedPlayer()
-  if (hero) playerId = hero.id
-  const split = element(body, 'div', '', 'gmSplit')
-  const side = element(split, 'div', '', 'gmSide')
-  const search = document.createElement('input')
-  search.id = 'gmSearch'
-  search.placeholder = 'Rechercher'
-  search.value = query
-  search.addEventListener('input', () => {
-    query = search.value
-    if (dirty) filterList(side)
-    else {
-      render()
-      $('gmSearch')?.focus()
-    }
-  })
-  side.append(search)
-  const list = element(side, 'div', '', 'gmList')
-  for (const peer of state.players) {
-    const item = button(list, peer.name + ' · ' + peer.level + (peer.zone ? ' · ' + peer.zone : ''), () => {
-      playerId = peer.id
-      dirty = false
-      render()
-    })
-    item.setAttribute('aria-pressed', String(peer.id === playerId))
-  }
-  filterList(side)
-  if (!hero) {
-    element(split, 'p', 'Aucun joueur connecté.', 'guide')
-    return
-  }
-  const form = element(split, 'form', '', 'gmEdit')
-  element(
-    form,
-    'p',
-    hero.name +
-      ' · ' +
-      classes[hero.job].name +
-      (hero.guild ? ' · ' + hero.guild : '') +
-      (hero.god ? ' · Invincible' : '') +
-      (hero.noclip ? ' · No clip' : ''),
-    'gmTitle',
+function playerOverview(parent, hero) {
+  const overview = element(parent, 'div', '', 'gmOverview')
+  const info = card(overview, 'Situation', 'map')
+  statGrid(
+    info,
+    [
+      ['Zone', hero.zone],
+      ['Position', hero.instance ? 'En instance' : hero.x + ' · ' + hero.z],
+      ['Niveau de zone', hero.areaLevel],
+      ['Groupe', hero.party ? hero.party + ' héros' : 'Solo'],
+      ['Guilde', hero.guild || 'Sans guilde'],
+      ['Compte', hero.account || '—'],
+    ],
+    true,
   )
-  const actions = element(form, 'div', '', 'gmActions')
-  button(actions, 'Soigner', () => app.gmAction({ action: 'heal', target: hero.id }))
-  button(actions, 'Invincibilité', () => app.gmAction({ action: 'god', target: hero.id }))
-  if (hero.id !== app.self?.id) {
-    button(actions, 'Aller', () => app.gmAction({ action: 'goto', target: hero.id }))
-    button(actions, 'Amener', () => app.gmAction({ action: 'bring', target: hero.id }))
-    button(actions, 'Exclure', () => app.gmAction({ action: 'kick', target: hero.id }))
+  const support = card(overview, 'Assistance', 'heal')
+  const tools = element(support, 'div', '', 'gmActions')
+  const run = (action) => app.gmAction({ action, target: hero.id })
+  button(tools, hero.dead ? 'Réanimer' : 'Soigner', () => run('heal'))
+  button(tools, hero.god ? 'Retirer l’invincibilité' : 'Invincibilité', () => run('god'))
+  if (hero.guildId) button(tools, 'Voir la guilde', () => navigate('guilds', hero.guildId))
+  if (hero.id === app.self.id) return
+  if (!hero.instance && !hero.dungeon) {
+    button(tools, 'Rejoindre', () => run('goto'))
+    button(tools, 'Faire venir', () =>
+      confirmAction(
+        'Faire venir ' + hero.name + ' ?',
+        'Ce personnage sera téléporté près de vous.',
+        'Faire venir',
+        () => run('bring'),
+      ),
+    )
   }
-  subnav(form, playerSheets, playerSheet, (key) => {
+  const message = element(card(overview, 'Message privé', 'hymn'), 'form', '', 'gmRow')
+  const input = element(message, 'input')
+  input.maxLength = serverRules.chatLength
+  input.placeholder = 'Écrire à ' + hero.name
+  input.ariaLabel = input.placeholder
+  input.required = true
+  element(message, 'button', 'Envoyer').type = 'submit'
+  message.onsubmit = (event) => {
+    event.preventDefault()
+    if (!input.value.trim()) return input.focus()
+    app.gmAction({ action: 'message', target: hero.id, text: input.value.trim() })
+    input.value = ''
+  }
+  const mod = card(overview, 'Modération', 'ward')
+  button(mod, 'Exclure du serveur', () =>
+    confirmAction('Exclure ' + hero.name + ' ?', 'Ce joueur sera déconnecté du serveur.', 'Exclure', () => {
+      run('kick')
+      navigate('players')
+    }),
+  ).className = 'gmDanger'
+}
+
+function playersTab(body, hero) {
+  const editor = element(body, 'div', '', 'gmEdit')
+  detailHeader(
+    editor,
+    hero.name,
+    [
+      classes[hero.job].name + ' · Niv. ' + hero.level,
+      hero.hp + ' / ' + hero.maxHp + ' PV',
+      heroState(hero),
+    ].join('   ·   '),
+  )
+  subnav(editor, playerSheets, playerSheet, (key) => {
     playerSheet = key
   })
+  if (playerSheet === 'overview') return playerOverview(editor, hero)
+  const form = element(editor, 'form', '', 'gmEditor')
   const sheet = element(form, 'div', '', 'gmSheet')
   let collect = () => ({})
   if (playerSheet === 'bag') {
@@ -602,14 +769,21 @@ function playersTab(body) {
   const foot = element(form, 'div', '', 'gmFoot')
   const apply = element(foot, 'button', 'Appliquer')
   apply.type = 'submit'
-  button(foot, 'Recharger', () => {
-    dirty = false
-    app.gmAction({ action: 'inspect' })
-  })
   form.onsubmit = (event) => {
     event.preventDefault()
     dirty = false
-    app.gmAction({ action: 'editPlayer', target: hero.id, ...collect() })
+    const patch = collect()
+    if (playerSheet === 'sheet') {
+      // Do not move or heal a player who changed during editing.
+      if (patch.x === hero.x && patch.z === hero.z) {
+        delete patch.x
+        delete patch.z
+      }
+      for (const key of Object.keys(patch))
+        if (key !== 'x' && key !== 'z' && patch[key] === hero[key]) delete patch[key]
+      if (!Object.keys(patch).length) return
+    }
+    app.gmAction({ action: 'editPlayer', target: hero.id, ...patch })
   }
 }
 
@@ -632,17 +806,36 @@ function guildSheetForm(form, team) {
 function guildMembersForm(form, team) {
   for (const member of team.members) {
     const line = element(form, 'div', '', 'gmMember')
-    element(line, 'span', member.name + ' · ' + member.role + (member.online ? '' : ' · Hors ligne'))
+    element(line, 'span', member.name + ' · ' + member.role + (member.playerId ? '' : ' · Hors ligne'))
     const tools = element(line, 'div', '', 'gmMemberTools')
+    if (member.playerId) button(tools, 'Voir le joueur', () => navigate('players', member.playerId))
     if (member.role !== 'Chef') {
-      button(tools, 'Chef', () => app.gmAction({ action: 'guildLeader', id: team.id, target: member.key }))
+      button(tools, 'Nommer chef', () =>
+        confirmAction('Nommer ' + member.name + ' chef ?', 'Le chef actuel perdra son rang.', 'Nommer', () =>
+          app.gmAction({ action: 'guildLeader', id: team.id, target: member.key }),
+        ),
+      )
       button(tools, member.role === 'Officier' ? 'Rétrograder' : 'Officier', () =>
         app.gmAction({ action: 'guildOfficer', id: team.id, target: member.key }),
       )
     }
-    button(tools, 'Retirer', () => app.gmAction({ action: 'guildKick', id: team.id, target: member.key }))
+    button(tools, 'Retirer', () =>
+      confirmAction(
+        'Retirer ' + member.name + ' ?',
+        'Ce personnage quittera la guilde ' + team.name + '.',
+        'Retirer',
+        () => app.gmAction({ action: 'guildKick', id: team.id, target: member.key }),
+      ),
+    ).className = 'gmDanger'
   }
-  button(form, 'Dissoudre', () => app.gmAction({ action: 'guildDissolve', id: team.id }))
+  button(form, 'Dissoudre', () =>
+    confirmAction(
+      'Dissoudre ' + team.name + ' ?',
+      'Tous les membres perdront leur guilde. Cette action est irréversible.',
+      'Dissoudre',
+      () => app.gmAction({ action: 'guildDissolve', id: team.id }),
+    ),
+  ).className = 'gmDanger'
   return null
 }
 
@@ -735,41 +928,16 @@ function guildHouseForm(form, team) {
   })
 }
 
-function guildsTab(body) {
-  const team = selectedGuild()
-  if (team) guildId = team.id
-  const split = element(body, 'div', '', 'gmSplit')
-  const side = element(split, 'div', '', 'gmSide')
-  const search = document.createElement('input')
-  search.id = 'gmSearch'
-  search.placeholder = 'Rechercher'
-  search.value = query
-  search.addEventListener('input', () => {
-    query = search.value
-    if (dirty) filterList(side)
-    else {
-      render()
-      $('gmSearch')?.focus()
-    }
-  })
-  side.append(search)
-  const list = element(side, 'div', '', 'gmList')
-  for (const guild of state.guilds) {
-    const item = button(list, guild.name + ' · ' + guild.members.length, () => {
-      guildId = guild.id
-      dirty = false
-      render()
-    })
-    item.setAttribute('aria-pressed', String(guild.id === guildId))
-  }
-  filterList(side)
-  if (!state.guilds.length) element(list, 'p', 'Aucune guilde.', 'guide')
-  if (!team) {
-    element(split, 'p', 'Aucune guilde à administrer.', 'guide')
-    return
-  }
-  const form = element(split, 'form', '', 'gmEdit')
-  element(form, 'p', team.name, 'gmTitle')
+function guildsTab(body, team) {
+  const form = element(body, 'form', '', 'gmEdit')
+  detailHeader(
+    form,
+    team.name,
+    team.members.length +
+      (team.members.length === 1 ? ' membre · ' : ' membres · ') +
+      team.renown +
+      ' de renommée',
+  )
   subnav(form, guildSheets, guildSheet, (key) => {
     guildSheet = key
   })
@@ -783,10 +951,6 @@ function guildsTab(body) {
     const foot = element(form, 'div', '', 'gmFoot')
     const apply = element(foot, 'button', 'Appliquer')
     apply.type = 'submit'
-    button(foot, 'Recharger', () => {
-      dirty = false
-      app.gmAction({ action: 'inspect' })
-    })
     form.onsubmit = (event) => {
       event.preventDefault()
       dirty = false
@@ -796,172 +960,137 @@ function guildsTab(body) {
 }
 
 function statsTab(body) {
-  const tools = element(body, 'div', '', 'gmActions')
-  button(tools, 'Actualiser', () => app.gmAction({ action: 'inspect' }))
-  const server = state.server
-  const instance = state.instance
-  const world = card(body, 'Serveur')
-  if (!server) element(world, 'p', 'En attente des statistiques du serveur.', 'guide')
-  else {
-    statGrid(
-      world,
-      [
-        ['Connectés', server.online + ' / ' + server.maxPlayers],
-        ['Connexions', server.connections],
-        ['Simulation', server.paused ? 'En pause' : 'En cours'],
-        ['Heure', Math.floor(server.hour ?? state.hour) + ' h'],
-        ['Cadence', server.tickRate + ' Hz'],
-        ...(server.timings
-          ? [
-              ['Cycle p95 / p99', server.timings.p95 + ' / ' + server.timings.p99 + ' ms'],
-              ['Cycles hors délai', server.timings.late + ' / ' + server.timings.count],
-              ['IA p95', server.timings.aiP95 + ' ms'],
-              ['Réplication p95', server.timings.replicationP95 + ' ms'],
-              ['Sauvegarde max.', server.timings.saveMax + ' ms'],
-            ]
-          : []),
-        ['Créatures', server.mobs],
-        ['Créatures ajoutées', server.extraMobs],
-        ['Familiers', server.pets],
-        ['Gardes', server.guards],
-        ['Guildes', server.guilds],
-        ['Groupes', server.parties],
-        ['Donjons', server.rifts],
-        ['Lots du marché', server.lots],
-      ],
-      true,
-    )
-  }
-  const roster = card(body, 'Héros connectés')
-  if (!state.players.length) element(roster, 'p', 'Aucun joueur connecté.', 'guide')
-  else {
-    const wrap = element(roster, 'div', '', 'gmTableWrap')
-    const table = element(wrap, 'table', '', 'gmTable')
-    const head = element(table, 'thead')
-    const titles = element(head, 'tr')
-    for (const label of [
-      'Héros',
-      'Compte',
-      'Classe',
-      'Niveau',
-      'Zone',
-      'Niv. zone',
-      'Vie',
-      'Position',
-      'Guilde',
-      'Groupe',
-      'État',
-    ])
-      element(titles, 'th', label)
-    const rows = element(table, 'tbody')
-    for (const hero of state.players) {
-      const line = element(rows, 'tr')
-      line.tabIndex = 0
-      const open = () => {
-        playerId = hero.id
-        tab = 'players'
-        query = ''
-        dirty = false
-        stopRefresh()
-        render()
-      }
-      line.onclick = open
-      line.onkeydown = (event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault()
-          open()
-        }
-      }
-      const cells = [
-        hero.name,
-        hero.account || '—',
-        classes[hero.job]?.name || '—',
-        hero.level,
-        hero.zone || '—',
-        hero.areaLevel ?? '—',
-        hero.hp + ' / ' + hero.maxHp,
-        hero.instance ? hero.zone : hero.x + ' · ' + hero.z,
-        hero.guild || '—',
-        hero.party ? hero.party + ' héros' : '—',
-        heroState(hero),
-      ]
-      for (const value of cells) element(line, 'td', String(value))
-    }
-  }
-  const host = card(body, 'Instance')
-  if (!instance) element(host, 'p', 'En attente des statistiques de l’instance.', 'guide')
-  else {
-    const ram = instance.ram || {}
-    const disk = instance.disk || {}
-    const memory = instance.memory || {}
-    const saves = instance.saves || {}
-    const load = Array.isArray(instance.load) ? instance.load.join(' · ') : '—'
-    statGrid(
-      host,
-      [
-        ['RAM processus', bytes(memory.rss)],
-        ['Tas utilisé', bytes(memory.heapUsed) + ' / ' + bytes(memory.heapTotal)],
-        ['Mémoire externe', bytes(memory.external)],
-        [
-          'RAM ' + (ram.source === 'cgroup' ? 'conteneur' : 'machine'),
-          bytes(ram.used) + ' / ' + bytes(ram.total) + ' · ' + ratio(ram.used, ram.total),
-        ],
-        ['RAM libre', bytes(ram.free)],
-        ['CPU d’un cœur', (instance.cpuPercent ?? '—') + ' %'],
-        ['Charge 1 · 5 · 15 min', load],
-        [
-          'Cœurs',
-          instance.cpuCount +
-            (instance.cpuLimit !== instance.cpuCount ? ' · limite ' + instance.cpuLimit : ''),
-        ],
-        ['Disque', bytes(disk.used) + ' / ' + bytes(disk.total)],
-        ['Disque occupé', ratio(disk.used, disk.total)],
-        ['Disque libre', bytes(disk.free)],
-        ['Sauvegardes', bytes(saves.bytes) + ' · ' + (saves.files || 0) + ' fichiers'],
-        ['Uptime processus', duration(instance.processUptime)],
-        ['Uptime système', duration(instance.osUptime)],
-        ['Node', instance.node || '—'],
-        ['PID', instance.pid ?? '—'],
-        ['Plateforme', (instance.platform || '—') + ' · ' + (instance.arch || '—')],
-      ],
-      true,
-    )
-  }
+  const { server, instance } = state
+  const { ram, disk, memory, saves } = instance
+  const timings = server.timings ?? { p95: 0, late: 0, count: 0, aiP95: 0, replicationP95: 0, saveMax: 0 }
+  const overview = card(body, 'Activité du royaume', 'map')
+  statGrid(
+    overview,
+    [
+      ['Joueurs en ligne', server.online + ' / ' + server.maxPlayers],
+      ['Groupes', server.parties],
+      ['Donjons', server.rifts],
+      ['Guildes', server.guilds],
+      ['Créatures', server.mobs],
+      ['Familiers', server.pets],
+      ['Gardes', server.guards],
+      ['Lots du marché', server.lots],
+    ],
+    true,
+  )
+  const simulation = card(body, 'Simulation', 'talent')
+  statGrid(
+    simulation,
+    [
+      ['Cadence cible', server.tickRate + ' Hz'],
+      ['Budget par cycle', (1000 / server.tickRate).toFixed(1) + ' ms'],
+      ['Cycle p95', timings.p95 + ' ms'],
+      ['Cycles hors délai', timings.late + ' / ' + timings.count],
+      ['IA p95', timings.aiP95 + ' ms'],
+      ['Réplication p95', timings.replicationP95 + ' ms'],
+      ['Sauvegarde max.', timings.saveMax + ' ms'],
+      ['En ligne depuis', duration(instance.processUptime)],
+    ],
+    true,
+  )
+  const host = card(body, 'Ressources', 'ward')
+  statGrid(
+    host,
+    [
+      ['CPU · un cœur', (instance.cpuPercent ?? '—') + ' %'],
+      ['RAM du jeu', bytes(memory.rss)],
+      ['RAM utilisée', ratio(ram.used, ram.total)],
+      ['Disque libre', bytes(disk.free)],
+      ['Sauvegardes', bytes(saves.bytes) + ' · ' + saves.files + ' fichiers'],
+    ],
+    true,
+  )
+  element(
+    body,
+    'small',
+    'Actualisation toutes les ' +
+      menu.statsRefreshMs / 1000 +
+      ' s · Taille des sauvegardes actualisée toutes les ' +
+      menu.saveStatsCacheMs / 1000 +
+      ' s.',
+  )
+}
+
+function detailHeader(parent, name, subtitle) {
+  const row = element(parent, 'div', '', 'gmDetailHead')
+  button(row, '‹ Retour', () => navigate(tab))
+  const title = element(row, 'div', '', 'gmTitle')
+  element(title, 'b', name)
+  element(title, 'small', subtitle)
+  const refresh = button(row, '', () => {
+    if (dirty)
+      return confirmAction(
+        'Recharger la fiche ?',
+        'Les modifications en cours seront perdues.',
+        'Recharger',
+        () => {
+          dirty = false
+          inspect()
+        },
+      )
+    inspect()
+  })
+  refresh.ariaLabel = refresh.title = 'Recharger la fiche'
+  refresh.innerHTML = icon('rotate')
 }
 
 function render() {
-  const nav = $('gmTabs')
   const body = $('gmBody')
-  const search = document.activeElement?.id === 'gmSearch'
-  const caret = search ? document.activeElement.selectionStart : 0
-  nav.replaceChildren()
+  const scroll = body.scrollTop
+  const draft = body.querySelector('.gmOverview input')?.value
   body.replaceChildren()
-  for (const [key, name] of Object.entries(tabs)) {
-    const item = button(nav, name, () => {
-      tab = key
-      query = ''
-      dirty = false
-      render()
-      startRefresh()
-      if (tab === 'stats') app.gmAction({ action: 'inspect' })
-    })
-    item.setAttribute('aria-pressed', String(tab === key))
-  }
-  if (tab === 'players') playersTab(body)
-  else if (tab === 'guilds') guildsTab(body)
-  else if (tab === 'stats') statsTab(body)
-  else worldTab(body)
-  if (search) {
-    const input = $('gmSearch')
-    input?.focus()
-    input?.setSelectionRange(caret, caret)
-  }
+  if (tab === 'stats') {
+    statsTab(body)
+    body.scrollTop = scroll
+  } else if (!state.detail) {
+    button(body, '‹ Retour', () => navigate(tab))
+    element(
+      body,
+      'p',
+      tab === 'players' ? 'Ce joueur est déconnecté.' : 'Cette guilde est indisponible.',
+      'guide',
+    )
+  } else if (tab === 'players') {
+    playersTab(body, state.detail)
+    const input = body.querySelector('.gmOverview input')
+    if (input && draft) input.value = draft
+  } else guildsTab(body, state.detail)
 }
 
 export function mountGm(next) {
   app = next
+  $('gmTitle').insertAdjacentHTML('afterbegin', icon('flake'))
+  for (const [key, name] of Object.entries(tabs)) {
+    const item = button($('gmTabs'), name, () => {
+      if (key !== tab || detailId !== undefined) navigate(key)
+    })
+    item.insertAdjacentHTML('afterbegin', icon(tabIcons[key]))
+    item.dataset.tab = key
+  }
   $('gmOpen').onclick = () => app.open(app.menu === 'gm' ? '' : 'gm')
   $('closeGm').onclick = () => app.open('')
+  $('gm').onkeydown = (event) => {
+    if (event.key === '/' && !event.target.matches('input,select,textarea') && $('gmSearch')) {
+      event.preventDefault()
+      $('gmSearch').select()
+    }
+    if (event.key !== 'Tab') return
+    const focusable = [
+      ...$('gm').querySelectorAll('button:enabled, input:enabled, select:enabled, [tabindex="0"]'),
+    ].filter((node) => node.getClientRects().length)
+    const first = focusable[0]
+    const last = focusable.at(-1)
+    if (document.activeElement === (event.shiftKey ? first : last)) {
+      event.preventDefault()
+      if (event.shiftKey) last.focus()
+      else first.focus()
+    }
+  }
   $('gm').onmousedown = (event) => {
     if (event.target === $('gm')) app.open('')
   }
@@ -971,27 +1100,43 @@ export function showGm(visible) {
   $('gm').hidden = !visible
   $('gmOpen').hidden = !app?.isGm
   if (visible) {
+    $('gmFeedback').textContent = ''
     dirty = false
-    render()
-    startRefresh()
-    app.gmAction({ action: 'inspect' })
-  } else stopRefresh()
+    navigate(tab)
+    if (!showResults) $('gmTabs').querySelector('[aria-pressed=true]').focus()
+    syncGm(app.isGm)
+  } else {
+    stopRefresh()
+    clearTimeout(pending)
+    request++
+    $('gm').querySelector('dialog')?.close()
+    state = null
+    showResults = null
+    $('gmBody').replaceChildren()
+    if (!app?.isGm) {
+      tab = 'world'
+      searches = { players: newSearch(), guilds: newSearch() }
+    }
+  }
 }
 
 export function syncGm(isGm) {
   $('gmOpen').hidden = !isGm
-  if (!isGm && !$('gm').hidden) app.open('')
+  if ($('gm').hidden) return
+  if (!isGm) return app.open('')
+  const count = app.onlineCount + ' en ligne'
+  if ($('gmCount').textContent !== count) $('gmCount').textContent = count
+  const time = Math.floor(app.hour) + ' h ' + String(Math.floor((app.hour % 1) * 60)).padStart(2, '0')
+  if ($('gmTime').textContent !== time) $('gmTime').textContent = time
+  if (tab === 'world') syncWorld()
 }
 
 export function receiveGm(msg) {
-  state = {
-    hour: msg.hour ?? state.hour,
-    players: msg.players || [],
-    guilds: msg.guilds || [],
-    server: msg.server || state.server,
-    instance: msg.instance || state.instance,
-  }
-  if ($('gm').hidden) return
-  if (dirty) return
+  if (!app.isGm || $('gm').hidden || msg.view !== tab || msg.request !== request) return
+  if (showResults) return showResults(msg)
+  if (dirty && msg.detail) return
+  if (!msg.detail) dirty = false
+  state = msg
+  if (tab === 'world') return syncWorld()
   render()
 }

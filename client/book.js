@@ -1,3 +1,7 @@
+import { mountJournal } from './mounts.js'
+import { mounts } from '../shared/mounts.js'
+import { activityState, availableSteps, localActivity } from '../shared/activities.js'
+import { canUseProp } from '../shared/world.js'
 import { nearWell, raidLairId, bossLairId } from '../shared/geography.js'
 import { huntingJournal } from './rewards.js'
 import expeditions from '../config/expeditions.json' with { type: 'json' }
@@ -37,6 +41,7 @@ const pages = {
   m: 'Métiers',
   l: 'Collection',
   f: 'Familier',
+  h: 'Montures',
   g: 'Groupe',
   u: 'Guilde',
   c: 'Carte',
@@ -49,6 +54,7 @@ const tools = {
   t: 'talent',
   m: 'axe',
   f: 'fur',
+  h: 'mount',
   g: 'group',
   u: 'guild',
   c: 'map',
@@ -63,8 +69,18 @@ function direction(p, dest) {
   )
 }
 
+function questDestination(q, ready, npc) {
+  if (!ready) {
+    if (q.event === 'explore') return places[q.key]
+    if (q.event === 'boss') return bosses.variants[q.key]
+    if (q.event === 'raid') return { ...raid.dungeon.door, name: raid.dungeon.arena }
+  }
+  return npc
+}
+
 export function journal(app, send, me, all, portrait, renderer) {
   const fitting = { angle: 0.21, slot: null }
+  const mountView = { angle: 1.04 }
   let drawHero
   const portraits = new Map()
   const readyFor = (npc) => quests.some((q, i) => q.npc === npc && profile.quests[i] === q.count)
@@ -96,7 +112,7 @@ export function journal(app, send, me, all, portrait, renderer) {
   }
   const shortcuts = {}
   for (const [key, name] of Object.entries(pages)) {
-    if (key === 'c' || key === 'l') continue
+    if (key === 'c' || key === 'l' || key === 'h') continue
     const b = button($('tools'), '', () => app.book(key))
     b.title = b.ariaLabel = name + ' · ' + key.toUpperCase()
     b.innerHTML = icon(tools[key])
@@ -301,7 +317,12 @@ export function journal(app, send, me, all, portrait, renderer) {
     const view = npc ? 'active' : choose('quests', { active: 'En cours', boss: 'Boss', history: 'Terminées' })
     if (view === 'boss') return bossList()
     const relevant = quests
-      .map((q, index) => ({ ...q, index, counted: profile.quests[index] }))
+      .map((q, index) => ({
+        ...q,
+        index,
+        counted: profile.quests[index],
+        reward: mounts.find((m) => m.chain.includes(index)),
+      }))
       .filter((q) => !npc || q.npc === npc)
     const filter =
       !npc && view === 'active' && me().level >= 2
@@ -311,18 +332,17 @@ export function journal(app, send, me, all, portrait, renderer) {
             craft: 'Artisanat',
             explore: 'Exploration',
             repeat: 'Répétables',
+            ...(mounts.some((m) => !m.gm && m.level <= me().level) ? { mount: 'Montures' } : {}),
           })
         : 'all'
-    const waiting = relevant.filter(
-      (q) =>
-        q.repeat &&
-        repeatWait(profile.repeatAt, q.index) &&
-        (filter === 'all' || filter === q.event || (filter === 'repeat' && q.repeat)),
-    )
+    const matches = (q) =>
+      filter === 'all' ||
+      filter === q.event ||
+      (filter === 'repeat' && q.repeat) ||
+      (filter === 'mount' && q.reward)
+    const waiting = relevant.filter((q) => q.repeat && repeatWait(profile.repeatAt, q.index) && matches(q))
     const active = relevant.filter(
-      (q) =>
-        activeQuest(profile.quests, q.index, me().level, profile.repeatAt) &&
-        (filter === 'all' || filter === q.event || (filter === 'repeat' && q.repeat)),
+      (q) => activeQuest(profile.quests, q.index, me().level, profile.repeatAt) && matches(q),
     )
     const waitLabel = (ms) => {
       const minutes = Math.max(1, Math.ceil(ms / 60000))
@@ -359,6 +379,7 @@ export function journal(app, send, me, all, portrait, renderer) {
       if (!group.length) continue
       element(content, 'h3', ready ? 'Récompenses à récupérer' : 'En cours')
       for (const q of group) {
+        const { reward } = q
         const point = npcs[Number(q.npc.slice(1))]
         const box = row(
           content,
@@ -369,6 +390,15 @@ export function journal(app, send, me, all, portrait, renderer) {
         box.classList.add('quest')
         box.classList.toggle('complete', ready)
         const copy = box.querySelector('.copy')
+        if (reward) {
+          const step = reward.chain.indexOf(q.index) + 1
+          element(
+            copy,
+            'small',
+            'Quête de monture · Étape ' + step + '/' + reward.chain.length,
+            'mountReward',
+          )
+        }
         if (!npc)
           element(
             copy,
@@ -377,7 +407,7 @@ export function journal(app, send, me, all, portrait, renderer) {
             'guide',
           )
         if (!npc && q.level) {
-          const goal = !ready && q.event === 'explore' ? places[q.key] : point
+          const goal = questDestination(q, ready, point)
           button(copy, 'Repérer · ' + goal.name, () => {
             mark(goal)
             show('c', null, goal)
@@ -404,7 +434,7 @@ export function journal(app, send, me, all, portrait, renderer) {
           q.name,
           repeatWait(profile.repeatAt, q.index)
             ? 'Disponible dans ' + waitLabel(repeatWait(profile.repeatAt, q.index))
-            : q.level
+            : q.level > me().level
               ? 'Disponible au niveau ' + q.level
               : 'Après « ' + quests[q.requires].name + ' »',
         ).classList.add('later')
@@ -892,6 +922,7 @@ export function journal(app, send, me, all, portrait, renderer) {
           mapTarget,
           () => profile.relays,
           profile.lairs,
+          () => profile.activities,
           (index) => {
             action('travel', { index })
             app.open('')
@@ -906,6 +937,20 @@ export function journal(app, send, me, all, portrait, renderer) {
       familiar,
       home: guild,
       t: tree,
+      h: () => {
+        drawHero = mountJournal(content, renderer, me(), profile, mountView, {
+          summon(index) {
+            app.open('')
+            app.ride(index)
+          },
+          favorite: (index) => send({ op: 'favoriteMount', index }),
+          quests() {
+            filters.set('j/quests', 'active')
+            filters.set('j/mission', 'mount')
+            show('j')
+          },
+        })
+      },
       j: questList,
       m: tradePage,
       craft: () => tradePage(merchant),
@@ -929,6 +974,7 @@ export function journal(app, send, me, all, portrait, renderer) {
   }
   function show(key, npc = null, point = null) {
     if (!profile || !me()?.hp || (app.menu && app.menu !== 'book')) return
+    if (key === 'h' && (page !== key || panel.hidden)) mountView.index = null
     app.open('book')
     page = key
     mapTarget = point
@@ -972,6 +1018,8 @@ export function journal(app, send, me, all, portrait, renderer) {
       const teamView = ['u', 'g', 'contracts', 'home', 'treasury', 'chest', 'roomChest'].includes(page)
       if (page === 'c') {
         if (msg.social && msg.allies) render()
+      } else if (page === 'h') {
+        if (msg.profile || changed || p.mount !== mountView.riding) render()
       } else if (page === 'i' && updateInventory) {
         if (msg.profile || changed) {
           $('gold').textContent = profile.gold + ' or'
@@ -1046,6 +1094,14 @@ export function journal(app, send, me, all, portrait, renderer) {
     }
     near = null
     let best = Infinity
+    const activity = localActivity(p, profile.activities)
+    if (activity) {
+      for (const prop of availableSteps(activity, activityState(activity, profile.activities))) {
+        if (!canUseProp(p, prop)) continue
+        best = Math.hypot(prop.x - p.x, prop.z - p.z)
+        near = { ...prop, kind: 'activity' }
+      }
+    }
     for (const e of all.values()) {
       if (e.cutter || !e.hp || !['npc', 'node', 'station'].includes(e.kind) || !canInteract(p, e)) continue
       const d = Math.hypot(p.x - e.x, p.z - e.z)
@@ -1059,13 +1115,15 @@ export function journal(app, send, me, all, portrait, renderer) {
       $('near').disabled = near.kind === 'node' && p.gathering > 0
       const text =
         ($('near').disabled ? p.gathering.toFixed(1) + ' s · ' : 'E · ') +
-        (near.kind === 'station'
-          ? 'Atelier · ' + near.name
-          : near.kind === 'npc'
-            ? shops[near.id].name + ' · ' + near.name
-            : ({ lumber: 'Couper · ', farm: 'Moissonner · ', fish: 'Pêcher · ', mine: 'Miner · ' }[
-                economy.fields[near.item].trade
-              ] || 'Récolter · ') + near.name)
+        (near.kind === 'activity'
+          ? near.label
+          : near.kind === 'station'
+            ? 'Atelier · ' + near.name
+            : near.kind === 'npc'
+              ? shops[near.id].name + ' · ' + near.name
+              : ({ lumber: 'Couper · ', farm: 'Moissonner · ', fish: 'Pêcher · ', mine: 'Miner · ' }[
+                  economy.fields[near.item].trade
+                ] || 'Récolter · ') + near.name)
       if ($('near').textContent !== text) $('near').textContent = text
     }
   }
@@ -1073,6 +1131,7 @@ export function journal(app, send, me, all, portrait, renderer) {
     if (near && $('near').disabled) return
     if (near) {
       app.stopMoving()
+      if (near.kind === 'activity') return action('activity', { index: near.index, slot: near.slot })
       if (near.kind === 'relay') return show('c', null, near)
       if (near.kind === 'door') return send({ op: 'house', action: 'enter', index: 0 })
       if (near.kind === 'exit') return send({ op: 'house', action: 'exit' })
@@ -1123,6 +1182,7 @@ export function journal(app, send, me, all, portrait, renderer) {
       )
     },
     clear() {
+      mountView.index = null
       fitting.slot = null
       mark(null)
       profile = lots = level = near = social = drawHero = drawMap = null

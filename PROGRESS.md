@@ -9,10 +9,10 @@
 - Dix territoires sur 3,69 km², routes et dix relais à découvrir, atlas et mini-carte avec repère de navigation. Fort-Givre reste le village de départ. Soléclat, au nord, regroupe une enceinte, le château du Zénith, un marché et trois commerçants.
 - Intérieurs du village, mine, eau, nage, neige, crépuscule et éclairage synchronisé.
 - Plus de 3 300 créatures ordinaires réparties entre 23 espèces, dont les truites et les poulpes aquatiques, cinq mini-boss, Désastroïde, Poulpocalypse en instance et dix-neuf habitants.
-- Montures terrestres animées aux niveaux 1, 5 et 9 avec sélection dans l’écurie. Deux ambiances musicales, effets sonores de proximité et réglages audio indépendants.
+- Quatre montures terrestres à gagner aux niveaux 6, 8, 9 et 10, un dragon réservé aux MJ, un journal 3D et une favorite par héros. Deux ambiances musicales, effets sonores de proximité et réglages audio indépendants.
 - Zones de danger des méga-boss sur une arène nivelée, porte de sortie éclairée dans le hall de guilde, champs de céréales en rangées et cinq difficultés de récolte.
 - Dix niveaux, seize compétences, vingt-huit passifs et quatre arbres de talents.
-- 36 quêtes, quatre métiers à huit rangs, 31 recettes d’artisanat, 36 recettes d’équipement, or et hôtel des ventes.
+- 48 quêtes, quatre métiers à huit rangs, 31 recettes d’artisanat, 36 recettes d’équipement, or et hôtel des ventes.
 - Équipement en cinq emplacements, consommable assignable sur la touche 5, familiers invocables et révocables, tâches activables.
 - Menu, aide, mini-carte, carte interactive, interface de combat, statistiques F3 et commandes locales. Le menu Graphismes garde les quatre présélections dans un groupe ouvert et place le profil Personnalisé dans un second groupe, mémorisé dans le navigateur.
 - Dix zones de difficulté, compétences visibles après apprentissage et coupe des sapins du décor hors du village, en plus des parcelles balisées. Un bandeau « Trop dangereux » apparaît dès qu’une zone a plus de cinq niveaux de plus que le héros.
@@ -67,3 +67,25 @@ Les tests de simulation couvrent aussi les restrictions de monture, le relief mo
 - Les collisions utilisent des volumes simplifiés. De petits objets décoratifs peuvent être traversés. Les monstres contournent les obstacles localement et peuvent abandonner une poursuite complexe.
 - L’interface fonctionne au clavier et à la souris. La progression individuelle et les guildes sont reprises depuis `save/`. Les groupes et le marché ne survivent pas au redémarrage. Le déploiement CapRover n’a pas encore été exécuté sur l’instance réelle. Le flux OIDC réel dépend encore de l’application IAM et de ses identifiants.
 - Les tests graphiques couvrent un mini-boss et une partie des recettes et des quêtes. Les autres variantes et l’équilibrage en groupe restent à évaluer en partie réelle. Le mode V utilise le verrouillage du pointeur quand le navigateur l’autorise. Sinon la rotation s’arrête aux bords de la fenêtre.
+
+## Activités des lieux-dits
+
+Les 24 lieux et les 10 bois nommés proposent 34 activités. Les 102 objets d’étape et les 167 éléments de décor ont une position relative au lieu et une collision partagée. Les figurants animés sont décoratifs. Les chasses utilisent les créatures existantes et les règles de participation au combat. Le serveur valide chaque action, attribue la récompense et garde dans le profil les étapes, les victoires et les échéances. Une course expirée reprend au départ. Les récompenses et le délai de 30 minutes sont individuels.
+
+Dans `config/activities.json`, chaque entrée référence un indice de `places` ou de `groves`. Les tableaux de props contiennent le modèle, les décalages en mètres sur X et Z puis, pour les étapes, le texte du bouton. L’ordre de `steps` donne la solution des énigmes. Les sauvegardes référencent les activités par leur indice. Ajouter les nouvelles entrées à la fin préserve les anciens indices.
+
+Vérifications locales du 28 décembre 2026 avec Node 26 et Chromium Headless Shell 1194
+
+- `npm test` a validé 134 tests. Les tests de simulation couvrent les 34 activités, le refus des actions invalides, les combats locaux, la reconnexion, les délais et le partage des objets entre deux héros. Ils placent le héros à portée de chaque objet. Un contrôle complémentaire avec les déplacements et collisions partagés a trouvé un chemin à pied pour chaque enchaînement. Il ne mesure pas le temps de réaction des joueurs.
+- `npm run test:browser` a validé le parcours à trois héros, la carte des activités et la mission du moulin avec `STEP_FRAMES=1` et captures. En rendu continu, un essai du parcours complet a manqué une frappe pendant la coupe d’un sapin. Le mode image par image actualise désormais le bandeau de danger avant de vérifier son affichage.
+- Une visite complémentaire en rendu continu a permis d’examiner dix sites et de terminer une activité de chaque type au moulin, au cromlech, aux forges, aux jardins et au camp. Ces contrôles utilisent les téléportations de développement et deux créatures de test pour la chasse. Les 34 parcours n’ont pas tous été joués intégralement dans le navigateur.
+
+## Apparence du maître du jeu
+
+Dans **F4 → Monde → Mon apparence**, le MJ peut passer de son personnage équipé à l’esprit bleu en lévitation avec son aura de cristaux. Le serveur sauvegarde ce choix par héros et le transmet aux autres joueurs. Le rôle et les bonus restent identiques. La sélection d’un emplacement dans Équipement permet de voir les pièces portées.
+
+Le 28 décembre 2026, `npm test` a validé 136 tests sous Node 26. Les tests de modèle couvrent les douze combinaisons de race et de classe, l’orbite des cristaux, la lévitation, la mort, les outils de récolte, la monture et le retour à l’équipement ordinaire. Les tests serveur vérifient le changement vu par un autre joueur, la reconnexion, le retrait du droit MJ et le rejet des commandes invalides.
+
+`npm run test:browser` a validé le parcours multijoueur puis le panneau MJ dans Chromium 1194. Le scénario dédié couvre les deux apparences, le portrait, les pouvoirs, la conservation d’une annonce en cours de rédaction lors du changement de tenue, l’annulation du passage au niveau maximal et la navigation entre les quatre onglets. Les contrôles visuels de l’onglet Monde ont porté sur des fenêtres de 1 200 × 800, 720 × 420 et 390 × 740 pixels. Les petits formats ont été simulés dans Chromium sur ordinateur.
+
+Une vérification visuelle complémentaire dans Chromium a utilisé une simulation locale avec le droit `game-master` fourni à la connexion de test. Elle a couvert la vue de face et de dos, le portrait, la monture, l’essayage et le passage du rôle entre deux héros. Cette vérification a porté sur un guerrier humain, sans connexion à un fournisseur IAM réel.

@@ -1,4 +1,4 @@
-import mounts from '../config/mounts.json' with { type: 'json' }
+import { quickMount } from '../shared/mounts.js'
 import { sound } from './sound.js'
 import { victory } from './rewards.js'
 import expeditions from '../config/expeditions.json' with { type: 'json' }
@@ -178,14 +178,13 @@ const app = {
     const player = me()
     if (!player) return
     if (index === undefined) {
-      const selected = Number(localStorage.getItem('frostvale.mount') ?? -1)
-      index =
-        player.mount != null
-          ? null
-          : mounts[selected]?.level <= player.level
-            ? selected
-            : mounts.findLastIndex((m) => m.level <= player.level)
-    } else if (index !== null) localStorage.setItem('frostvale.mount', String(index))
+      if (player.mount != null) index = null
+      else {
+        const choice = quickMount(player, book.profile)
+        if (!choice) return app.book('h')
+        index = choice.index
+      }
+    }
     send({ op: 'mount', index })
   },
   get cutter() {
@@ -202,6 +201,13 @@ const app = {
   consume: () => send({ op: 'action', action: 'use' }),
   get isGm() {
     return !!me()?.gm
+  },
+  portrait: creator.portrait,
+  get onlineCount() {
+    return players
+  },
+  get hour() {
+    return hour
   },
   gmAction: (data) => send({ op: 'gm', ...data }),
   get roster() {
@@ -238,7 +244,7 @@ const app = {
       return
     }
     if (dialog === 'dead' || dialog === 'lost') return
-    if (dialog) this.open(['settings', 'help', 'confirm', 'sound', 'stable'].includes(dialog) ? 'pause' : '')
+    if (dialog) this.open(['settings', 'help', 'confirm', 'sound'].includes(dialog) ? 'pause' : '')
     else if (target) select(null)
     else this.open('pause')
   },
@@ -466,6 +472,8 @@ function receive(msg) {
       players = msg.players
       total = msg.total
       const wasInDungeon = me()?.dungeon
+      const wasGm = me()?.gm
+      const hadCape = me()?.gmCape
       entities.state(msg)
       const p = me()
       if (!p) return
@@ -475,6 +483,11 @@ function receive(msg) {
       }
       controls.acknowledge(p.seq)
       sound.update(p)
+      if (!playing || p.gm !== wasGm || p.gmCape !== hadCape) {
+        const { kind, race, job, color, gm, gmCape } = p
+        $('face').src = creator.portrait({ kind, race, job, color, gm, gmCape })
+        $('player').textContent = (gm ? '[MJ] ' : '') + p.name
+      }
       if (!playing) {
         playing = true
         creator.group.visible = false
@@ -483,8 +496,7 @@ function receive(msg) {
         camera.clearViewOffset()
         camera.fov = 55
         resize()
-        initHUD(p, skill, app.consume)
-        syncGm(!!p.gm)
+        initHUD(p, skill, app.consume, app)
       }
       syncGm(!!p.gm)
       if (!p.hp && dialog !== 'dead') app.open('dead')
@@ -508,17 +520,18 @@ function receive(msg) {
       break
     case 'log':
       line(msg.text, undefined, msg.channel)
-      toast(msg.text, dialog === 'book' ? 'feedback' : 'alert', 2500)
+      toast(msg.text, dialog === 'gm' ? 'gmFeedback' : dialog === 'book' ? 'feedback' : 'alert', 2500)
       break
     case 'chat':
       line(msg.text, msg.name, msg.channel)
+      if (dialog === 'gm' && msg.channel === 'Annonce') toast(msg.text, 'gmFeedback', 3000)
       break
     case 'gm':
       receiveGm(msg)
       break
     case 'error':
       if (!id) failed(msg.text)
-      else toast(msg.text, dialog === 'book' ? 'feedback' : 'alert')
+      else toast(msg.text, dialog === 'gm' ? 'gmFeedback' : dialog === 'book' ? 'feedback' : 'alert')
       break
     case 'impact':
     case 'eruption':
@@ -559,7 +572,15 @@ function frame(now) {
   else {
     entities.update(p, selected(), t, dt, ping)
     if (now - previousMap > 85) {
-      map(p, entities.all, controls.viewAngle, hour, book.allies, book.profile?.lairs ?? [])
+      map(
+        p,
+        entities.all,
+        controls.viewAngle,
+        hour,
+        book.allies,
+        book.profile?.lairs ?? [],
+        book.profile?.activities,
+      )
       book.refreshMap()
       const area = $('location').textContent
       if (area !== lastZone) {
@@ -580,6 +601,7 @@ function frame(now) {
     camera.position,
     playing && p?.instance,
     p?.room,
+    book.profile?.activities,
   )
   renderer.render(scene, camera)
   if (software) {

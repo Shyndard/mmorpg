@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="fr">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Frostvale · Rythme de progression</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #eaf2f7;
+      background: #091620;
+      font:
+        16px/1.5 system-ui,
+        sans-serif;
+    }
+    main {
+      width: min(1120px, 93%);
+      margin: 38px auto 70px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font:
+        500 clamp(32px, 5vw, 55px) / 1.1 Georgia,
+        serif;
+      margin: 8px 0 16px;
+    }
+    h2 {
+      font:
+        500 24px/1.2 Georgia,
+        serif;
+      margin-bottom: 12px;
+    }
+    em {
+      display: block;
+      color: #e4bb77;
+      letter-spacing: 0.13em;
+      font: 700 12px system-ui;
+    }
+    p,
+    small {
+      color: #b4cad7;
+    }
+    small {
+      display: block;
+      font-size: 14px;
+    }
+    button {
+      color: #eaf2f7;
+      padding: 9px 16px;
+      border: 1px solid #50738a;
+      border-radius: 8px;
+      background: #152938;
+      font-size: 15px;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #234456;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+      margin: 26px 0 18px;
+    }
+    section {
+      padding: 24px;
+      border: 1px solid #284351;
+      border-radius: 16px;
+      background: #102433;
+    }
+    label {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 15px;
+      margin-top: 18px;
+    }
+    output {
+      color: #80ddc9;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    input {
+      width: 100%;
+      margin: 12px 0;
+      accent-color: #80ddc9;
+      cursor: pointer;
+    }
+    strong {
+      font:
+        500 38px/1.1 Georgia,
+        serif;
+      display: block;
+      margin: 10px 0;
+      color: #ffce81;
+    }
+    .track {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 9px 0;
+      font-size: 14px;
+    }
+    .track > span {
+      width: 86px;
+    }
+    .track > b {
+      min-width: 80px;
+      text-align: right;
+      font-weight: 500;
+    }
+    i {
+      border-radius: 4px;
+      display: block;
+      height: 10px;
+      flex: 1;
+      background: #233e51;
+      overflow: hidden;
+    }
+    i span {
+      display: block;
+      background: #73ceb9;
+      height: 100%;
+    }
+    .track:last-child i span {
+      background: #eeb76c;
+    }
+    #tracks {
+      margin: 18px 0;
+    }
+    footer {
+      margin-top: 22px;
+      font-size: 14px;
+      color: #a6c1d3;
+    }
+    @media (max-width: 750px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+      section {
+        padding: 18px;
+      }
+      main {
+        margin-top: 20px;
+      }
+      header {
+        align-items: flex-start;
+      }
+      button {
+        padding: 8px;
+      }
+      h2 {
+        font-size: 22px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <em>FROSTVALE &nbsp; / &nbsp; ÉTUDE DE GAMEPLAY</em
+      ><button type="reset" form="model">Réinitialiser</button>
+    </header>
+    <h1>Combien de temps dure l’aventure ?</h1>
+    <p>Explorez les hypothèses de l’étude. Les curseurs ne modifient aucun réglage du jeu.</p>
+    <form id="model">
+      <div class="grid">
+        <section>
+          <h2>01 &nbsp; Le parcours actuel</h2>
+          <p>51 victoires de niveau équivalent, avec report des excédents d’XP, sans quête ni boss.</p>
+          <label for="minutes">Temps moyen par victoire <output id="pace"></output></label>
+          <input id="minutes" type="range" min="0.5" max="10" step=".5" value="2" />
+          <label for="extra">Temps hors chasse <output id="other"></output></label>
+          <input id="extra" type="range" min="0" max="240" step="15" value="60" />
+          <strong id="current"></strong>
+          <small
+            >Projection jusqu’au niveau 10. Incluez les déplacements entre cibles dans la moyenne et les
+            autres activités dans le temps hors chasse. Ces durées sont hypothétiques.</small
+          >
+        </section>
+        <section>
+          <h2>02 &nbsp; La campagne proposée</h2>
+          <p>
+            24 000 XP répartis sur neuf passages de niveau. Les objectifs, les combats et les métiers y
+            contribuent.
+          </p>
+          <label for="hours">Jeu par semaine <output id="week"></output></label>
+          <input id="hours" type="range" min="1" max="30" step="1" value="6" />
+          <label for="rate">Gain moyen, toutes activités <output id="xp"></output></label>
+          <input id="rate" type="range" min="500" max="2000" step="50" value="1000" />
+          <strong id="target"></strong>
+          <small id="details"></small>
+        </section>
+      </div>
+      <section>
+        <h2>Quand les paliers arrivent-ils ?</h2>
+        <p>Les barres indiquent le temps cumulé de la campagne proposée, en semaines de jeu.</p>
+        <div id="tracks"></div>
+        <small
+          >Le déblocage de la dernière compétence active reste envisageable dès le niveau 5. Après le niveau
+          10, les projets collectifs et les maîtrises peuvent se poursuivre sans calendrier imposé.</small
+        >
+      </section>
+      <div class="grid">
+        <section>
+          <h2>03 &nbsp; Affluence à Fort-Givre</h2>
+          <label for="crowd">Débutants simultanés <output id="number"></output></label>
+          <input id="crowd" type="range" min="10" max="500" step="10" value="300" />
+          <label for="credit">Héros crédités par marmotte <output id="share"></output></label>
+          <input id="credit" type="range" min="1" max="8" value="1" />
+          <strong id="local"></strong>
+          <small id="full"></small>
+        </section>
+        <section>
+          <h2>Comment lire l’affluence</h2>
+          <p>
+            Chaque débutant cherche deux marmottes. Le modèle compte 7 cibles dans les 60 mètres autour du
+            départ et 28 dans toute la Lisière. La réapparition prend 18 secondes.
+          </p>
+          <br />
+          <small
+            >La durée correspond aux seules réapparitions nécessaires au dernier joueur si la première vague
+            est immédiatement disponible. Elle suppose une répartition parfaite des crédits, sans temps de
+            combat ni trajet. La participation multiple est déjà possible. Le curseur fait varier le nombre
+            moyen de bénéficiaires effectifs.</small
+          >
+        </section>
+      </div>
+    </form>
+    <footer>
+      Étude du 28 décembre 2026 · La durée d’une campagne et le nombre de connexions simultanées sont deux
+      mesures indépendantes. Les résultats décrivent des scénarios, sans prédiction de fidélité.
+    </footer>
+  </main>
+  <script>
+    const el = (id) => document.getElementById(id)
+    const value = (id) => Number(el(id).value)
+    const format = (n) => n.toLocaleString('fr-FR', { maximumFractionDigits: 2 })
+    const set = (id, text) => {
+      el(id).textContent = text
+    }
+    function duration(minutes) {
+      const n = Math.round(minutes)
+      return n < 60 ? n + ' min' : Math.floor(n / 60) + ' h ' + String(n % 60).padStart(2, '0')
+    }
+    function render() {
+      const weekly = value('hours'),
+        rate = value('rate')
+      const weeks = (xp) => format(xp / rate / weekly) + ' sem.'
+      set('pace', format(value('minutes')) + ' min')
+      set('other', duration(value('extra')))
+      set('current', duration(51 * value('minutes') + value('extra')))
+      set('week', weekly + ' h')
+      set('xp', format(rate) + ' XP/h')
+      set('target', weeks(24000))
+      set(
+        'details',
+        duration((24000 / rate) * 60) +
+          ' de jeu actif pour atteindre le niveau 10. Ce modèle suppose un rendement moyen stable, trajets et temps de préparation compris.',
+      )
+      el('tracks').replaceChildren()
+      for (const [level, xp] of [
+        [2, 250],
+        [3, 1000],
+        [5, 4000],
+        [7, 10000],
+        [9, 18500],
+        [10, 24000],
+      ]) {
+        const row = document.createElement('div')
+        row.className = 'track'
+        row.innerHTML =
+          '<span>Niveau ' +
+          level +
+          '</span><i><span style="width:' +
+          (100 * xp) / 24000 +
+          '%"></span></i><b>' +
+          weeks(xp) +
+          '</b>'
+        el('tracks').append(row)
+      }
+      set('number', value('crowd'))
+      set('share', value('credit'))
+      const wait = (n) => {
+        const s = 18 * (Math.ceil((value('crowd') * 2) / (value('credit') * n)) - 1)
+        return Math.floor(s / 60) + ' min ' + String(s % 60).padStart(2, '0') + ' s'
+      }
+      set('local', wait(7))
+      set(
+        'full',
+        'Avec les 7 marmottes proches du départ. En répartissant les joueurs sur les 28 marmottes de la zone, ce délai tombe à ' +
+          wait(28) +
+          '.',
+      )
+    }
+    el('model').oninput = render
+    el('model').onreset = () => requestAnimationFrame(render)
+    render()
+  </script>
+</html>

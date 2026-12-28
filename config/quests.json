@@ -101,5 +101,17 @@
     {"name": "Un métal sans reflet", "goal": "Fabriquer pour Obscurive · Alliage runique × 1.", "event": "craft", "key": "alloy", "count": 1, "npc": "n17", "level": 9, "repeat": true, "gold": 72, "xp": 108},
     {"name": "L’aube en armes", "goal": "Chasser dans les environs de Clairmont · Paladin de l’Aube × 4.", "event": "kill", "key": 22, "count": 4, "npc": "n18", "level": 10, "repeat": true, "gold": 30, "xp": 70},
     {"name": "La route de Clairmont", "goal": "Explorer le site « Soléclat », puis rejoindre Clairmont.", "event": "explore", "key": 12, "count": 1, "npc": "n18", "level": 10, "gold": 40, "xp": 140},
-    {"name": "Sous une bonne étoile", "goal": "Fabriquer pour Clairmont · Éclat du firmament × 1.", "event": "craft", "key": "star", "count": 1, "npc": "n18", "level": 10, "repeat": true, "gold": 80, "xp": 120}
+    {"name": "Sous une bonne étoile", "goal": "Fabriquer pour Clairmont · Éclat du firmament × 1.", "event": "craft", "key": "star", "count": 1, "npc": "n18", "level": 10, "repeat": true, "gold": 80, "xp": 120},
+  {"name":"Des sabots dans la cendre","goal":"Un poney a fui le convoi d’Alix. Cherchez ses traces aux Forges du Couchant.","event":"explore","key":8,"count":1,"npc":"n14","level":6,"gold":12,"xp":60},
+  {"name":"Les défenses du col","goal":"Écartez cinq sangliers de braise de la piste du convoi, en Forêt de braise.","event":"kill","key":8,"count":5,"npc":"n14","level":6,"requires":36,"gold":18,"xp":60},
+  {"name":"Un museau dans la farine","goal":"Cuisez deux pains du refuge pour amadouer le poney. Retournez voir Alix à Âtre-Roux.","event":"craft","key":"bread","count":2,"npc":"n14","level":6,"requires":37,"mount":"pony","gold":24,"xp":60},
+  {"name":"Une ramure foudroyée","goal":"Réduisez au silence cinq artificiers des orages dans les Terres du tonnerre.","event":"kill","key":10,"count":5,"npc":"n16","level":8,"gold":16,"xp":80},
+  {"name":"La piste céleste","goal":"Suivez la lueur des bois du cerf jusqu’à l’Observatoire des tempêtes.","event":"explore","key":10,"count":1,"npc":"n16","level":8,"requires":39,"gold":24,"xp":80},
+  {"name":"Le refuge de la harde","goal":"Retrouvez la harde aux Jardins suspendus, puis rapportez la nouvelle à Flore à Prévert.","event":"explore","key":9,"count":1,"npc":"n15","level":8,"requires":40,"mount":"stag","gold":32,"xp":80},
+  {"name":"Un appel sous la glace","goal":"Lise a entendu un loup solitaire. Cherchez sa piste aux Aiguilles de minuit.","event":"explore","key":11,"count":1,"npc":"n17","level":9,"gold":18,"xp":90},
+  {"name":"Briser le cercle","goal":"Vainquez six augures du Néant sur le Glacier noir pour libérer le loup.","event":"kill","key":21,"count":6,"npc":"n17","level":9,"requires":42,"gold":27,"xp":90},
+  {"name":"Le défi de la meute","goal":"Défiez Hurle-Aurore au Promontoire des loups, à l’est de Fort-Givre. Retrouvez Nora à Pinson.","event":"boss","key":2,"count":1,"npc":"n10","level":9,"requires":43,"mount":"wolf","gold":36,"xp":90},
+  {"name":"Les éperons solaires","goal":"Déjouez la chasse de six Fenrirs solaires dans la Couronne solaire.","event":"kill","key":12,"count":6,"npc":"n18","level":10,"gold":20,"xp":100},
+  {"name":"Le serment du Zénith","goal":"Portez le serment des cavaliers au Château du Zénith, au nord de Soléclat.","event":"explore","key":13,"count":1,"npc":"n8","level":10,"requires":45,"gold":30,"xp":100},
+  {"name":"La dernière chevauchée","goal":"Terrassez Poulpocalypse dans la Grotte des marées, puis réclamez les rênes à Gaspard à Soléclat.","event":"raid","key":"tides","count":1,"npc":"n8","level":10,"requires":46,"mount":"charger","gold":40,"xp":100}
 ]
