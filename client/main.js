@@ -216,6 +216,14 @@ const app = {
   get self() {
     return me()
   },
+  get target() {
+    return target
+  },
+  gmPower(action) {
+    const p = me()
+    if (!p?.gm || !p.hp || dialog || cutter.active) return
+    send({ op: 'gm', action, target: action === 'banish' ? target : undefined })
+  },
   get guild() {
     return book.social?.guild
   },
@@ -506,7 +514,7 @@ function receive(msg) {
       book.sync(msg)
       if (msg.allies) entities.setParty([id, ...msg.allies.map((ally) => ally.id)])
       else if (!book.allies.length) entities.setParty([id])
-      updateHUD(p, selected(), book.profile, book.allies)
+      updateHUD(p, selected(), book.profile, book.allies, app)
       raidHud(p)
       break
     }

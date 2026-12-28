@@ -1,0 +1,6 @@
+{
+  "haste": 2.1,
+  "frost": { "range": 14, "slow": 0.85, "duration": 6, "cd": 8 },
+  "grace": { "range": 16, "cd": 10 },
+  "banish": { "range": 28, "radius": 12, "cd": 6 }
+}

@@ -22,6 +22,7 @@ import {
   dt,
 } from './data.js'
 import { hit, combatTick, chargeStep } from './combat.js'
+import { clearGmPowers, ignoredByMobs, powers } from './powers.js'
 
 export function player(id, { name, race, job, color }) {
   const p = {
@@ -40,6 +41,7 @@ export function player(id, { name, race, job, color }) {
   }
   setLevel(p, 1)
   resetPlayer(p)
+  clearGmPowers(p)
   return p
 }
 
@@ -115,6 +117,8 @@ export function stepPlayer(sim, p) {
   for (const key of ['action', 'swing', 'recovery', 'gcd', 'sprint', 'gathering'])
     p[key] = Math.max(0, p[key] - dt)
   for (let i = 0; i < p.cd.length; i++) p.cd[i] = Math.max(0, p.cd[i] - dt)
+  if (!p.gm) clearGmPowers(p)
+  else if (p.gmCd) for (const key of Object.keys(p.gmCd)) p.gmCd[key] = Math.max(0, p.gmCd[key] - dt)
   p.swim = swimming(p.x, p.z)
   p.slowTime = Math.max(0, p.slowTime - dt)
   if (p.mount != null && (!ridingAllowed(p, sim.time) || !hasMount(p, p.profile, p.mount))) dismount(p)
@@ -150,7 +154,8 @@ export function stepPlayer(sim, p) {
   }
   p.speed =
     (p.swim ? game.swim : p.sprint ? p.sprintSpeed : (mounts[p.mount]?.speed ?? game.speed)) *
-    (p.slowTime ? 1 - p.slow : 1)
+    (p.slowTime ? 1 - p.slow : 1) *
+    (p.gm && p.haste ? powers.haste : 1)
   p.resource = Math.min(
     p.maxResource,
     p.resource + dt * cls.regen * (p.recovery ? game.combatRegen : game.restRegen),
@@ -241,7 +246,12 @@ export function stepMob(sim, m, nearby) {
     shot.left -= dt
     if (shot.left <= 0) {
       const victim = sim.players.get(shot.id) || sim.pets.get(shot.id)
-      if (living(victim) && distance(m, victim) <= stats.range + 2 && clearLine(m, victim))
+      if (
+        living(victim) &&
+        !ignoredByMobs(victim) &&
+        distance(m, victim) <= stats.range + 2 &&
+        clearLine(m, victim)
+      )
         hit(sim, m, victim, m.damage)
       m.shot = null
     }
@@ -251,6 +261,10 @@ export function stepMob(sim, m, nearby) {
   m.slowTime = Math.max(0, m.slowTime - dt)
   if (!m.action) act(m, 'idle', 0)
   let target = sim.players.get(m.aggro) || sim.pets.get(m.aggro)
+  if (ignoredByMobs(target)) {
+    target = null
+    m.aggro = null
+  }
   if (m.summon) {
     // Reacquire within this room without resetting health at the outdoor leash.
     if (!living(target) || target.instance !== m.instance) {
@@ -264,7 +278,12 @@ export function stepMob(sim, m, nearby) {
     target = null
     for (const [id, last] of m.participants) {
       const p = sim.players.get(id)
-      if (living(p) && sim.time - last < game.participationWindow && distance(p, m.origin) <= game.leash) {
+      if (
+        living(p) &&
+        !ignoredByMobs(p) &&
+        sim.time - last < game.participationWindow &&
+        distance(p, m.origin) <= game.leash
+      ) {
         target = p
         m.aggro = p.id
         break
@@ -291,7 +310,7 @@ export function stepMob(sim, m, nearby) {
     for (const p of nearby) {
       if (p.kind !== 'player') continue
       const d = distance(p, m)
-      if (living(p) && d < best && clearLine(m, p)) {
+      if (living(p) && !ignoredByMobs(p) && d < best && clearLine(m, p)) {
         best = d
         target = p
         m.aggro = p.id
@@ -325,7 +344,13 @@ export function stepMob(sim, m, nearby) {
         if (m.spent) m.finalWave = true
         m.spent = true
         for (const p of nearby)
-          if (p.kind === 'player' && living(p) && distance(p, m) <= wave.radius && clearLine(m, p))
+          if (
+            p.kind === 'player' &&
+            living(p) &&
+            !ignoredByMobs(p) &&
+            distance(p, m) <= wave.radius &&
+            clearLine(m, p)
+          )
             hit(sim, m, p, m.damage * wave.power)
       }
       return

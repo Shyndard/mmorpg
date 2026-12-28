@@ -11,6 +11,8 @@ import {
   races,
   skills,
   applyStats,
+  distance,
+  living,
 } from './data.js'
 import { notify } from './progression.js'
 import { maxLevel } from '../shared/rules.js'
@@ -32,6 +34,8 @@ import { exitHouse } from './housing.js'
 import { landNoclip } from './actors.js'
 import menu from '../config/gm-menu.json' with { type: 'json' }
 import { instanceStats } from './metrics.js'
+import { dropMobFocus, powerState, powers } from './powers.js'
+import { hit } from './combat.js'
 
 const fold = (value) =>
   String(value || '')
@@ -320,6 +324,10 @@ function playerSheet(hero, time) {
     gm: !!hero.gm,
     god: !!hero.god,
     noclip: !!hero.noclip,
+    hidden: !!hero.hidden,
+    unseen: !!hero.unseen,
+    haste: !!hero.haste,
+    smite: !!hero.smite,
   }
 }
 
@@ -459,7 +467,7 @@ function directory(sim, { view, query, filter, sort, page }) {
 
 function inspect(sim, p, msg) {
   const { view = 'world', request = 0, id, query = '', filter = 'all', sort = 'name', page = 1 } = msg
-  if (!Number.isSafeInteger(request) || !['world', 'players', 'guilds', 'stats'].includes(view))
+  if (!Number.isSafeInteger(request) || !['world', 'powers', 'players', 'guilds', 'stats'].includes(view))
     return sim.error(p, 'Vue MJ inconnue.')
   if (view === 'players' || view === 'guilds') {
     if (id !== undefined) {
@@ -488,6 +496,7 @@ function publish(sim, p) {
   const { view, request, id } = client.gmView
   const response = { op: 'gm', view, request }
   if (view === 'world') response.god = !!p.god
+  else if (view === 'powers') Object.assign(response, powerState(p))
   else if (view === 'stats') Object.assign(response, serverStats(sim))
   else if (id === undefined) Object.assign(response, directory(sim, client.gmView))
   else if (view === 'players') {
@@ -805,6 +814,84 @@ export function gmAction(sim, p, msg) {
         other.name + ' · invincibilité ' + (other.god ? 'activée.' : 'désactivée.'),
         'Maître du jeu',
       )
+    publish(sim, p)
+    return
+  }
+  if (['hidden', 'unseen', 'haste', 'smite'].includes(action)) {
+    p[action] = !p[action]
+    if ((action === 'hidden' || action === 'unseen') && p[action]) dropMobFocus(sim, p)
+    const labels = {
+      hidden: ['Invisibilité activée. Les autres joueurs ne vous voient plus.', 'Invisibilité désactivée.'],
+      unseen: ['Les créatures vous ignorent.', 'Les créatures vous voient à nouveau.'],
+      haste: ['Pas de l’esprit activé.', 'Pas de l’esprit désactivé.'],
+      smite: ['Frappe du maître activée.', 'Frappe du maître désactivée.'],
+    }
+    notify(sim, p, labels[action][p[action] ? 0 : 1], 'Maître du jeu')
+    publish(sim, p)
+    return
+  }
+  if (action === 'frost' || action === 'grace' || action === 'banish') {
+    if (!living(p)) return sim.error(p, 'Vous êtes à terre.')
+    if (p.instance && !p.dungeon && action !== 'grace')
+      return sim.error(p, 'Sortez de la maison pour faire cela.')
+    p.gmCd ??= { frost: 0, grace: 0, banish: 0 }
+    if (p.gmCd[action] > 0) return sim.error(p, 'Pouvoir en recharge.')
+    const spec = powers[action]
+    if (action === 'frost') {
+      let count = 0
+      for (const mob of sim.mobs.values()) {
+        if (!living(mob) || distance(p, mob) > spec.range) continue
+        mob.slow = spec.slow
+        mob.slowTime = spec.duration
+        count++
+      }
+      if (!count) return sim.error(p, 'Aucune créature à portée.')
+      p.gmCd.frost = spec.cd
+      sim.emit({ op: 'fx', id: p.id, skill: -1, range: spec.range, color: 0x5de9ff }, p)
+      notify(sim, p, count + (count > 1 ? ' créatures gelées.' : ' créature gelée.'), 'Maître du jeu')
+      publish(sim, p)
+      return
+    }
+    if (action === 'grace') {
+      let count = 0
+      for (const other of sim.players.values()) {
+        if (!living(other) || distance(p, other) > spec.range) continue
+        const amount = other.maxHp - other.hp
+        other.hp = other.maxHp
+        other.resource = other.maxResource
+        if (amount > 0) sim.emit({ op: 'heal', id: other.id, amount: Math.ceil(amount), from: p.id }, other)
+        count++
+      }
+      p.gmCd.grace = spec.cd
+      sim.emit({ op: 'fx', id: p.id, skill: -1, range: spec.range, healing: true }, p)
+      notify(
+        sim,
+        p,
+        count > 1 ? count + ' héros soignés autour de vous.' : 'Grâce du veilleur.',
+        'Maître du jeu',
+      )
+      publish(sim, p)
+      return
+    }
+    const chosen = typeof msg.target === 'string' ? sim.mobs.get(msg.target) : null
+    const victims = []
+    if (chosen && living(chosen) && distance(p, chosen) <= spec.range) victims.push(chosen)
+    else {
+      for (const mob of sim.mobs.values()) {
+        if (!living(mob) || mob.mega || distance(p, mob) > spec.radius) continue
+        victims.push(mob)
+      }
+    }
+    if (!victims.length) return sim.error(p, 'Aucune créature à bannir.')
+    for (const mob of victims) hit(sim, p, mob, 1, -1, true)
+    p.gmCd.banish = spec.cd
+    sim.emit({ op: 'fx', id: p.id, skill: -1, range: chosen ? spec.range : spec.radius }, p)
+    notify(
+      sim,
+      p,
+      victims.length > 1 ? victims.length + ' créatures bannies.' : victims[0].name + ' est banni.',
+      'Maître du jeu',
+    )
     publish(sim, p)
     return
   }

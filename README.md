@@ -239,9 +239,10 @@ Les quatre métiers se pratiquent avec le même héros : bûcheron, paysan, pêc
 
 Les deux apparences conservent les mêmes bonus, les mêmes pouvoirs, la mention **[MJ]** près du nom et le symbole ✦ dans le chat. Dans **K → Équipement → Tenue**, sélectionnez un emplacement pour examiner votre équipement. **Tout** rétablit l’aperçu de l’apparence choisie.
 
-Le panneau contient quatre onglets.
+Le panneau contient cinq onglets.
 
-- **Monde** regroupe l’apparence, les pouvoirs, la téléportation, les créatures, l’heure et les annonces. En vol libre, utilisez ZQSD pour vous déplacer, Espace pour monter et Ctrl pour descendre. **Joueurs à terre** ouvre la liste des héros à réanimer. **Soigner tous** demande confirmation.
+- **Monde** regroupe l’apparence, l’invincibilité, le vol libre, la téléportation, les créatures, l’heure et les annonces. En vol libre, utilisez ZQSD pour vous déplacer, Espace pour monter et Ctrl pour descendre. **Joueurs à terre** ouvre la liste des héros à réanimer. **Soigner tous** demande confirmation.
+- **Pouvoirs** active l’invincibilité, le vol libre, l’invisibilité, l’ignorance des créatures, le pas de l’esprit et la frappe du maître. **Souffle de givre**, **Grâce du veilleur** et **Bannissement** se lancent depuis cet onglet ou avec **6**, **7** et **8**. L’invisibilité masque le MJ et son familier aux autres joueurs; les autres MJ les voient encore. Les valeurs de portée, de durée et de recharge sont dans `config/gm-powers.json`.
 - **Joueurs** permet de saisir plusieurs mots, sans tenir compte des accents, pour retrouver un personnage par nom, compte, classe, zone ou guilde. Filtrez les héros à terre, recherchés par la garde, en donjon, en groupe ou MJ. Triez par nom, niveau, zone ou pourcentage de vie. Sélectionnez une ligne pour consulter la situation, envoyer un message privé, rejoindre, faire venir, soigner ou exclure le joueur. Les autres rubriques permettent de modifier la fiche, le sac, l’équipement, les quêtes, les talents, les métiers, le familier et la pêche.
 - **Guildes** permet de rechercher une guilde par son nom ou par un membre et de trier par présence, effectif ou renommée. Depuis **Membres**, ouvrez la fiche d’un joueur en ligne. Utilisez **Voir la guilde** depuis l’aperçu d’un joueur pour retrouver sa guilde.
 - **Stats** affiche l’activité du royaume, la durée des cycles de simulation et les ressources du serveur. L’affichage s’actualise toutes les cinq secondes tant que l’onglet reste ouvert.
@@ -303,6 +304,7 @@ L’auberge est à l’ouest de la place, au point (-10, -8). Son entrée donne 
 | Fermer, annuler le ciblage, ouvrir le menu                 | Échap                                         |
 | Mesures de rendu et de réseau                              | F3                                            |
 | Maître du jeu                                              | F4                                            |
+| Pouvoirs du maître du jeu                                  | 6, 7, 8                                       |
 | No clip, une fois activé                                   | ZQSD, Espace pour monter, Ctrl pour descendre |
 
 Le journal, les boutiques, les ateliers, la carte et les menus système utilisent une fenêtre de mêmes dimensions. Les rubriques sont à gauche sur grand écran et en haut sur petit écran. Le menu permet de régler les graphismes et de retrouver les commandes. Ouvrez [le profil faible](http://localhost:3000/?quality=0) pour démarrer avec une résolution réduite et sans anticrénelage. Les profils 1 et 2 activent respectivement les réglages moyen et élevé. Le paramètre d’adresse reste prioritaire pour ce chargement. Le menu laisse la partie en cours.

@@ -265,6 +265,17 @@
   min-width: 0;
   flex: 1;
 }
+#gm .gmCasts {
+  flex-direction: column;
+}
+#gm .gmCasts button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 0.15em;
+  width: 100%;
+}
 #gm .gmWorld select,
 #gm .gmWorld input {
   height: 2.4em;
@@ -812,7 +823,7 @@
   }
   #gmTabs {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     padding: 0;
   }
   #gmTabs button {

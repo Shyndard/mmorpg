@@ -10,6 +10,7 @@ import defense from '../config/defense.json' with { type: 'json' }
 import { inTown, height, move } from '../shared/world.js'
 import { act, classes, clearLine, distance, dt, experience, face, game, living, skills } from './data.js'
 import { rewardKill, grantXp } from './progression.js'
+import { ignoredByMobs } from './powers.js'
 
 // Only an explicit hostile target can opt an attack into PvP. Recheck
 // allegiance, protection and life at impact, including delayed casts.
@@ -62,13 +63,14 @@ function reward(sim, mob) {
   mob.participants.clear()
 }
 
-export function hit(sim, source, target, base, skill = -1) {
+export function hit(sim, source, target, base, skill = -1, lethal = false) {
   if (source.instance || target?.instance) {
     if (!source.dungeon || source.instance !== target?.instance) return
   }
-  if (target?.shield) return
+  if (target?.shield && !lethal) return
   if (!living(target) || !living(source) || target.kind === 'npc' || target.god) return
   if (target.kind === 'guard') return
+  if (source.kind === 'mob' && ignoredByMobs(target)) return
   const pvp = source.kind === 'player' && target.kind === 'player'
   if (pvp) {
     if (!enemy(sim, source, target.id, true)) return
@@ -129,7 +131,9 @@ export function hit(sim, source, target, base, skill = -1) {
     if (target === victim && victim.cut) endCut(sim, victim, 'Une attaque interrompt la récolte !')
     victim.recovery = game.recoveryDelay
   }
-  if (target.mega) {
+  const execute = target.kind === 'mob' && attacker?.gm && (lethal || attacker.smite)
+  if (execute) amount = target.hp
+  else if (target.mega) {
     // Even a coordinated burst must leave time for each phase's opening cast.
     const phases = (target.dungeon ? raid.dungeon : raid).phases
     const floor = phases[target.phase + 1]?.threshold || 0

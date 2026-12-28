@@ -17,7 +17,7 @@
 - Menu, aide, mini-carte, carte interactive, interface de combat, statistiques F3 et commandes locales. Le menu Graphismes garde les quatre présélections dans un groupe ouvert et place le profil Personnalisé dans un second groupe, mémorisé dans le navigateur.
 - Dix zones de difficulté, compétences visibles après apprentissage et coupe des sapins du décor hors du village, en plus des parcelles balisées. Un bandeau « Trop dangereux » apparaît dès qu’une zone a plus de cinq niveaux de plus que le héros.
 - Groupes de quatre joueurs avec partage d’XP à 15 m, guildes de dix membres, hall de Solveig, treize contrats, trois rangs, dons, commissions et une maison privée par guilde. Les guildes sont écrites dans `save/guilds.json` toutes les minutes et à la déconnexion, puis restaurées au démarrage.
-- Modèle distinct du prêtre, carte des Confins, murs du bâtiment occupé masqués côté caméra et panneau du maître du jeu en jeu, y compris l’édition complète d’un héros, d’une guilde, le passage de tous les héros au niveau maximum, le no clip pour voler à travers la carte, et l’onglet Stats avec les héros connectés et l’usage de l’instance.
+- Modèle distinct du prêtre, carte des Confins, murs du bâtiment occupé masqués côté caméra et panneau du maître du jeu en jeu, y compris l’édition complète d’un héros, d’une guilde, le passage de tous les héros au niveau maximum, le no clip pour voler à travers la carte, l’onglet Stats avec les héros connectés et l’usage de l’instance, et l’onglet Pouvoirs avec invisibilité, hâte, frappe, givre, grâce et bannissement.
 - Quatre gardes à Fort-Givre et six à Soléclat, poursuite des monstres et des agresseurs, périmètre bleu et ciblage de proximité avec Tab.
 - Pêche depuis la rive avec lancer, ferrage et remontée de la prise visibles par les autres joueurs.
 - Carnet de douze espèces et cinq raretés, trophées de taille, appâts et prises selon l’heure. Poulpe impérial et familier en sphère d’eau.
@@ -80,12 +80,18 @@ Vérifications locales du 28 décembre 2026 avec Node 26 et Chromium Headless Sh
 - `npm run test:browser` a validé le parcours à trois héros, la carte des activités et la mission du moulin avec `STEP_FRAMES=1` et captures. En rendu continu, un essai du parcours complet a manqué une frappe pendant la coupe d’un sapin. Le mode image par image actualise désormais le bandeau de danger avant de vérifier son affichage.
 - Une visite complémentaire en rendu continu a permis d’examiner dix sites et de terminer une activité de chaque type au moulin, au cromlech, aux forges, aux jardins et au camp. Ces contrôles utilisent les téléportations de développement et deux créatures de test pour la chasse. Les 34 parcours n’ont pas tous été joués intégralement dans le navigateur.
 
+## Pouvoirs du maître du jeu
+
+Dans **F4 → Pouvoirs**, le MJ active l’invincibilité, le vol libre, l’invisibilité, l’ignorance des créatures, le pas de l’esprit et la frappe du maître. **6**, **7** et **8** lancent le souffle de givre, la grâce du veilleur et le bannissement. Ces états restent en mémoire et disparaissent avec le rôle. Les portées et recharges sont dans `config/gm-powers.json`.
+
+Le 29 décembre 2026, `npm test` a validé 145 tests. Un test vérifie l’invisibilité, la hâte, la frappe, le givre, la grâce et le bannissement, ainsi que le refus de ces actions pour un héros sans le rôle. `npm run test:browser` a ouvert l’onglet Pouvoirs, activé l’invisibilité et affiché la barre des trois sorts.
+
 ## Apparence du maître du jeu
 
 Dans **F4 → Monde → Mon apparence**, le MJ peut passer de son personnage équipé à l’esprit bleu en lévitation avec son aura de cristaux. Le serveur sauvegarde ce choix par héros et le transmet aux autres joueurs. Le rôle et les bonus restent identiques. La sélection d’un emplacement dans Équipement permet de voir les pièces portées.
 
 Le 28 décembre 2026, `npm test` a validé 136 tests sous Node 26. Les tests de modèle couvrent les douze combinaisons de race et de classe, l’orbite des cristaux, la lévitation, la mort, les outils de récolte, la monture et le retour à l’équipement ordinaire. Les tests serveur vérifient le changement vu par un autre joueur, la reconnexion, le retrait du droit MJ et le rejet des commandes invalides.
 
-`npm run test:browser` a validé le parcours multijoueur puis le panneau MJ dans Chromium 1194. Le scénario dédié couvre les deux apparences, le portrait, les pouvoirs, la conservation d’une annonce en cours de rédaction lors du changement de tenue, l’annulation du passage au niveau maximal et la navigation entre les quatre onglets. Les contrôles visuels de l’onglet Monde ont porté sur des fenêtres de 1 200 × 800, 720 × 420 et 390 × 740 pixels. Les petits formats ont été simulés dans Chromium sur ordinateur.
+`npm run test:browser` a validé le parcours multijoueur puis le panneau MJ dans Chromium 1194. Le scénario dédié couvre les deux apparences, le portrait, les pouvoirs, la conservation d’une annonce en cours de rédaction lors du changement de tenue, l’annulation du passage au niveau maximal et la navigation entre les cinq onglets. Les contrôles visuels de l’onglet Monde ont porté sur des fenêtres de 1 200 × 800, 720 × 420 et 390 × 740 pixels. Les petits formats ont été simulés dans Chromium sur ordinateur.
 
 Une vérification visuelle complémentaire dans Chromium a utilisé une simulation locale avec le droit `game-master` fourni à la connexion de test. Elle a couvert la vue de face et de dos, le portrait, la monture, l’essayage et le passage du rôle entre deux héros. Cette vérification a porté sur un guerrier humain, sans connexion à un fournisseur IAM réel.

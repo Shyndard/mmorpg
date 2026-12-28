@@ -308,6 +308,7 @@ export function socialState(sim, p, c, changes) {
   for (const id of p.party?.members || []) {
     if (id === p.id) continue
     const a = sim.players.get(id)
+    if (!a || (a.hidden && !p.gm)) continue
     allies.push({
       id,
       name: a.name,

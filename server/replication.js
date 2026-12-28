@@ -2,6 +2,7 @@ import { entityPatch } from '../shared/stream.js'
 import { SpatialIndex } from './spatial.js'
 import { socialState, updateDirectory } from './social.js'
 import { server, game, travelDelay } from './data.js'
+import { hiddenFrom } from './powers.js'
 
 // Only send the public view of simulation objects. Quantization suppresses
 // micro-updates, particularly for regen and floating-point movement.
@@ -79,6 +80,20 @@ export function snapshot(e, time = 0) {
       gear: { ...e.profile?.gear },
       gm: !!e.gm,
       gmCape: !!(e.gm && e.gmCape),
+      ...(e.gm
+        ? {
+            god: !!e.god,
+            hidden: !!e.hidden,
+            unseen: !!e.unseen,
+            haste: !!e.haste,
+            smite: !!e.smite,
+            gmCd: {
+              frost: round(e.gmCd?.frost || 0),
+              grace: round(e.gmCd?.grace || 0),
+              banish: round(e.gmCd?.banish || 0),
+            },
+          }
+        : {}),
     })
   if (e.kind === 'pet') Object.assign(view, { owner: e.owner, type: e.type, dead: !!e.dead })
   if (e.kind === 'node') Object.assign(view, { city: !!e.city })
@@ -92,7 +107,7 @@ export function snapshot(e, time = 0) {
 }
 
 // Peers have no use for input acknowledgements or the owner's ability timers.
-function publicPlayer({ seq, cd, auto, foodCooldown, travelDelay, nextXp, ...peer }) {
+function publicPlayer({ seq, cd, auto, foodCooldown, travelDelay, nextXp, gmCd, ...peer }) {
   return peer
 }
 
@@ -153,6 +168,7 @@ function distribute(sim, e, index, range) {
   let frame
   for (const observer of index.at(e)) {
     const { p } = observer
+    if (hiddenFrom(p, e, sim.players)) continue
     const dx = p.x - round(e.x),
       dz = p.z - round(e.z)
     const squared = dx * dx + dz * dz

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join as joinPath } from 'node:path'
 import test from 'node:test'
 import gmMenu from '../config/gm-menu.json' with { type: 'json' }
+import gmPowers from '../config/gm-powers.json' with { type: 'json' }
 import terrain from '../config/terrain.json' with { type: 'json' }
 import raid from '../config/raid.json' with { type: 'json' }
 import { threatened } from '../shared/raid.js'
@@ -1156,6 +1157,77 @@ test('Game master no clip flies through obstacles and lands on solid ground', ()
   gm.send({ op: 'gm', action: 'noclip' })
   assert.equal(gm.messages.at(-1).text, 'Action réservée au maître du jeu.')
   assert.equal(gm.p.noclip, false)
+})
+
+test('Game master powers hide, haste, execute and cast frost, grace and banish', () => {
+  const sim = new Simulation()
+  sim.mobs.clear()
+  const gm = join(sim, 0, 'veille', ['game-master'])
+  const guest = join(sim, 1)
+  const decode = entityStream()
+  let seen
+  const observer = sim.connect((msg) => {
+    if (msg.op !== 'state') return
+    const update = decode(msg).entities.find((entity) => entity.id === gm.p.id)
+    if (update) seen = update
+  })
+  sim.receive(observer, {
+    op: 'join',
+    name: 'Givre',
+    race: 0,
+    job: 0,
+    color: '#112233',
+    delta: true,
+    stream: 2,
+  })
+  guest.send({ op: 'gm', action: 'hidden' })
+  assert.equal(guest.messages.at(-1).text, 'Action réservée au maître du jeu.')
+  assert.equal(guest.p.hidden, false)
+  gm.send({ op: 'gm', action: 'inspect', view: 'powers' })
+  assert.equal(gm.messages.at(-1).view, 'powers')
+  assert.equal(gm.messages.at(-1).hidden, false)
+  const watcher = sim.clients.get(observer.id)
+  sim.tick()
+  assert.equal(watcher.seen.has(gm.p.id), true)
+  gm.send({ op: 'gm', action: 'hidden' })
+  assert.equal(gm.p.hidden, true)
+  sim.tick()
+  assert.equal(watcher.seen.has(gm.p.id), false)
+  gm.send({ op: 'gm', action: 'haste' })
+  gm.send({ op: 'move', x: 1, z: 0, yaw: 0, seq: 1 })
+  sim.tick()
+  assert.equal(gm.p.speed, game.speed * gmPowers.haste)
+  guest.p.x = 90
+  guest.p.z = 90
+  sim.players.get(observer.id).x = 90
+  sim.players.get(observer.id).z = 90
+  const mob = sim.spawn(0, gm.p.x, gm.p.z + 2)
+  assert.ok(mob)
+  gm.send({ op: 'gm', action: 'unseen' })
+  for (let i = 0; i < 8; i++) sim.tick()
+  assert.notEqual(mob.aggro, gm.p.id)
+  gm.send({ op: 'gm', action: 'smite' })
+  hit(sim, gm.p, mob, 1)
+  assert.equal(mob.hp, 0)
+  const chilled = sim.spawn(0, gm.p.x, gm.p.z + 2)
+  gm.send({ op: 'gm', action: 'frost' })
+  assert.equal(chilled.slow, gmPowers.frost.slow)
+  assert.equal(chilled.slowTime, gmPowers.frost.duration)
+  gm.send({ op: 'gm', action: 'frost' })
+  assert.equal(gm.messages.at(-1).text, 'Pouvoir en recharge.')
+  guest.p.hp = 1
+  guest.p.x = gm.p.x
+  guest.p.z = gm.p.z
+  gm.send({ op: 'gm', action: 'grace' })
+  assert.equal(guest.p.hp, guest.p.maxHp)
+  gm.send({ op: 'gm', action: 'banish', target: chilled.id })
+  assert.equal(chilled.hp, 0)
+  sim.players.get(observer.id).x = gm.p.x
+  sim.players.get(observer.id).z = gm.p.z
+  gm.send({ op: 'gm', action: 'hidden' })
+  sim.tick()
+  assert.equal(watcher.seen.has(gm.p.id), true)
+  assert.equal(seen?.id, gm.p.id)
 })
 
 test('Game masters inspect connected heroes and instance usage', () => {

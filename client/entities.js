@@ -67,7 +67,7 @@ function caption(data, party) {
   if (data.kind === 'node') return resourceLabel(data)
   if (data.kind === 'station') return data.name
   if (data.kind === 'pet') return data.name
-  return (data.gm ? '[MJ] ' : '') + data.name
+  return (data.gm ? '[MJ] ' : '') + data.name + (data.hidden ? ' · Invisible' : '')
 }
 export function roster(scene, camera, controls, replaceFir) {
   const all = new Map(),
@@ -352,20 +352,22 @@ export function roster(scene, camera, controls, replaceFir) {
       dest = all.get(m.target)
     if (up && m.id === me) toast('Niveau ' + (m.level ?? e.level + 1) + ' !', 'notice', 2100)
     const projectile = (mage || m.projectile) && dest && !s?.area && !m.healing,
-      aoe = up || s?.area || s?.sprint || m.healing
-    const color = m.projectile
+      aoe = up || s?.area || s?.sprint || m.healing || m.range
+    const color = m.color
       ? m.color
-      : up
-        ? 0xffdb46
-        : m.healing
-          ? 0x7dffb0
-          : mage
-            ? m.skill === 0
-              ? 0xff5d18
-              : 0x5de9ff
-            : e.job === 0
-              ? 0xffb042
-              : 0x49ffb4
+      : m.projectile
+        ? m.color
+        : up
+          ? 0xffdb46
+          : m.healing
+            ? 0x7dffb0
+            : mage
+              ? m.skill === 0
+                ? 0xff5d18
+                : 0x5de9ff
+              : e.job === 0
+                ? 0xffb042
+                : 0x49ffb4
     const material = new T.MeshBasicMaterial({
       transparent: true,
       depthWrite: false,
@@ -379,7 +381,7 @@ export function roster(scene, camera, controls, replaceFir) {
       mesh.position.copy(e.obj.position)
       if (aoe) {
         mesh.position.y += up ? f * 3 : 0.18
-        mesh.scale.setScalar(0.5 + f * (s?.range || 1.7) * (s?.area ? 1.15 : 1))
+        mesh.scale.setScalar(0.5 + f * (s?.range || m.range || 1.7) * (s?.area || m.range ? 1.15 : 1))
       } else if (projectile) {
         mesh.position.copy(base).lerp(dest.obj.position, f)
         mesh.position.y += 1 + Math.sin(f * Math.PI) * 0.7

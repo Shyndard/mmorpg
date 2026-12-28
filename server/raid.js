@@ -2,6 +2,7 @@ import raid from '../config/raid.json' with { type: 'json' }
 import { threatened } from '../shared/raid.js'
 import { act, dt, living, distance, face } from './data.js'
 import { hit } from './combat.js'
+import { ignoredByMobs } from './powers.js'
 
 export function awaken(m) {
   const spec = m.dungeon ? raid.dungeon : raid
@@ -62,7 +63,9 @@ export function stepRaid(sim, m, candidates) {
     if (m.respawn <= 0) awaken(m)
     return
   }
-  const nearby = candidates.filter((p) => p.kind === 'player' && living(p) && distance(p, m) <= raid.radius)
+  const nearby = candidates.filter(
+    (p) => p.kind === 'player' && living(p) && !ignoredByMobs(p) && distance(p, m) <= raid.radius,
+  )
   if (!nearby.length) {
     if (m.aggro || m.partySize) {
       awaken(m)

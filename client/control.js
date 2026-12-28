@@ -87,12 +87,14 @@ export class Controls {
       }
       if (app.typing || e.ctrlKey || e.metaKey || e.altKey) return
       // Digit4 types an apostrophe on AZERTY, which opens Firefox Quick Find.
-      if (/^(Digit|Numpad)[1-5]$/.test(e.code)) {
+      if (/^(Digit|Numpad)[1-8]$/.test(e.code)) {
         if (e.target.matches('input,select,textarea,[contenteditable=true]')) return
+        const slot = Number(e.code.at(-1))
+        if (slot > 5 && !app.isGm) return
         e.preventDefault()
         if (!e.repeat) {
-          const slot = Number(e.code.at(-1))
-          if (slot === 5) app.consume?.()
+          if (slot > 5) app.gmPower?.(['frost', 'grace', 'banish'][slot - 6])
+          else if (slot === 5) app.consume?.()
           else app.skill(slot - 1)
         }
         return

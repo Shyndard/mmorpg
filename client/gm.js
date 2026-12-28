@@ -18,6 +18,7 @@ import races from '../config/races.json' with { type: 'json' }
 import { professions, tradeRank } from '../shared/professions.js'
 import { items } from '../shared/items.js'
 import { equipment, canWear } from '../shared/equipment.js'
+import powers from '../config/gm-powers.json' with { type: 'json' }
 
 // Administrative commands inside an editor must never submit the whole sheet.
 function button(parent, text, click) {
@@ -26,8 +27,21 @@ function button(parent, text, click) {
   return control
 }
 
-const tabIcons = { world: 'map', players: 'group', guilds: 'guild', stats: 'talent' }
-const tabs = { world: 'Monde', players: 'Joueurs', guilds: 'Guildes', stats: 'Stats' }
+const tabIcons = { world: 'map', powers: 'ward', players: 'group', guilds: 'guild', stats: 'talent' }
+const tabs = { world: 'Monde', powers: 'Pouvoirs', players: 'Joueurs', guilds: 'Guildes', stats: 'Stats' }
+const powerToggles = [
+  ['god', 'Invincibilité', 'Ignore les dégâts'],
+  ['noclip', 'Vol libre · No clip', 'Espace pour monter, Ctrl pour descendre'],
+  ['hidden', 'Invisibilité', 'Les autres joueurs ne vous voient plus'],
+  ['unseen', 'Invisible aux créatures', 'Les monstres et les méga-boss vous ignorent'],
+  ['haste', 'Pas de l’esprit', 'Vitesse de déplacement ×' + powers.haste],
+  ['smite', 'Frappe du maître', 'Vos coups terrassent les créatures'],
+]
+const powerCasts = [
+  ['frost', 'Souffle de givre', 'Gèle les créatures proches · 6'],
+  ['grace', 'Grâce du veilleur', 'Soigne les héros proches · 7'],
+  ['banish', 'Bannissement', 'Bannit la cible ou les créatures proches · 8'],
+]
 const playerSheets = {
   overview: 'Aperçu',
   sheet: 'Fiche',
@@ -106,6 +120,9 @@ function navigate(next, id) {
   if (tab === 'world') {
     worldTab(body)
     syncWorld()
+  } else if (tab === 'powers') {
+    powersTab(body)
+    syncPowers()
   } else element(body, 'p', 'Chargement…', 'guide')
   inspect()
   startRefresh()
@@ -218,6 +235,10 @@ function heroState(hero) {
   if (hero.gm) flags.push('Maître du jeu')
   if (hero.god) flags.push('Invincible')
   if (hero.noclip) flags.push('No clip')
+  if (hero.hidden) flags.push('Invisible')
+  if (hero.unseen) flags.push('Ignoré des créatures')
+  if (hero.haste) flags.push('Pas de l’esprit')
+  if (hero.smite) flags.push('Frappe du maître')
   if (hero.dungeon) flags.push('Donjon')
   else if (hero.instance) flags.push('Maison')
   return flags.join(' · ') || 'En jeu'
@@ -423,6 +444,22 @@ function worldTab(body) {
   )
 }
 
+function powerOn(action) {
+  if (action === 'noclip') return !!app.self?.noclip
+  if (action === 'god') return !!(state?.god ?? app.self?.god)
+  return !!(state?.[action] ?? app.self?.[action])
+}
+
+function syncToggles() {
+  for (const [action] of powerToggles) {
+    const toggle = $('gm-' + action)
+    if (!toggle) continue
+    toggle.disabled = action === 'god' ? !state && app.self?.god == null : false
+    const on = String(powerOn(action))
+    if (toggle.ariaChecked !== on) toggle.ariaChecked = on
+  }
+}
+
 function syncWorld() {
   const hero = app.self
   const gm = state
@@ -434,6 +471,47 @@ function syncWorld() {
   $('gm-god').disabled = !gm
   if ($('gm-god').ariaChecked !== String(!!gm?.god)) $('gm-god').ariaChecked = String(!!gm?.god)
   if ($('gm-noclip').ariaChecked !== String(hero.noclip)) $('gm-noclip').ariaChecked = String(hero.noclip)
+}
+
+function powersTab(body) {
+  const grid = element(body, 'div', '', 'gmWorld')
+  const states = card(grid, 'États', 'ward')
+  for (const [action, title, hint] of powerToggles) {
+    const toggle = button(states, '', () => app.gmAction({ action }))
+    toggle.className = 'gmSwitch'
+    toggle.id = 'gm-' + action
+    toggle.setAttribute('role', 'switch')
+    toggle.ariaLabel = title
+    const label = element(toggle, 'span')
+    element(label, 'b', title)
+    element(label, 'small', hint)
+    element(toggle, 'i')
+  }
+  const casts = card(grid, 'Sorts', 'flake')
+  const actions = element(casts, 'div', '', 'gmActions gmCasts')
+  for (const [action, title, hint] of powerCasts) {
+    const cast = button(actions, '', () =>
+      app.gmAction({ action, target: action === 'banish' ? app.target : undefined }),
+    )
+    cast.id = 'gm-' + action
+    const label = element(cast, 'span')
+    element(label, 'b', title)
+    element(label, 'small', hint)
+  }
+  element(
+    casts,
+    'small',
+    'En jeu, 6, 7 et 8 lancent ces sorts. Le bannissement vise la créature sélectionnée, sinon celles qui vous entourent.',
+  )
+}
+
+function syncPowers() {
+  if (tab !== 'powers' || !$('gm-frost')) return
+  syncToggles()
+  for (const [action] of powerCasts) {
+    const left = app.self?.gmCd?.[action] || 0
+    $('gm-' + action).disabled = left > 0 || !app.self?.hp
+  }
 }
 
 function playerSheetForm(form, hero) {
@@ -1129,6 +1207,7 @@ export function syncGm(isGm) {
   const time = Math.floor(app.hour) + ' h ' + String(Math.floor((app.hour % 1) * 60)).padStart(2, '0')
   if ($('gmTime').textContent !== time) $('gmTime').textContent = time
   if (tab === 'world') syncWorld()
+  if (tab === 'powers') syncPowers()
 }
 
 export function receiveGm(msg) {
@@ -1138,5 +1217,6 @@ export function receiveGm(msg) {
   if (!msg.detail) dirty = false
   state = msg
   if (tab === 'world') return syncWorld()
+  if (tab === 'powers') return syncPowers()
   render()
 }

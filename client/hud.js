@@ -3,6 +3,7 @@ import { raidLairId, bossLairId } from '../shared/geography.js'
 import { mounts, quickMount } from '../shared/mounts.js'
 import { itemImage } from './item-art.js'
 import { icon, icons } from './icons.js'
+import powers from '../config/gm-powers.json' with { type: 'json' }
 import game from '../config/game.json' with { type: 'json' }
 import { terrain, waypoint, mark } from './cartography.js'
 import bosses from '../config/bosses.json' with { type: 'json' }
@@ -66,6 +67,8 @@ export function initHUD(p, use, consume, app) {
   useSkill = use
   consumeItem = consume
   slotKey = null
+  $('gmPowers').replaceChildren()
+  $('gmPowers').hidden = true
   mountButton = document.createElement('button')
   mountButton.id = 'quickMount'
   mountButton.innerHTML = icon('mount') + '<b>R</b><span></span>'
@@ -143,14 +146,62 @@ function slots(p, learned, consumable) {
   }
   $('slots').append(food, mountButton)
 }
+const gmCasts = [
+  ['frost', 'Souffle de givre', '6', 'flake', '#5de9ff'],
+  ['grace', 'Grâce du veilleur', '7', 'heal', '#7dffb0'],
+  ['banish', 'Bannissement', '8', 'ice', '#9ad7ff'],
+]
+function gmPowers(app) {
+  const powersBar = $('gmPowers')
+  if (powersBar.childElementCount) return
+  for (const [action, name, key, symbol, accent] of gmCasts) {
+    const button = document.createElement('button')
+    button.dataset.power = action
+    button.setAttribute('aria-label', name)
+    button.style.setProperty('--accent', accent)
+    button.innerHTML =
+      icon(symbol) +
+      '<b>' +
+      key +
+      '</b><em></em><span><strong>' +
+      name +
+      '</strong>' +
+      (action === 'frost'
+        ? 'Gèle les créatures dans un rayon de ' + powers.frost.range + ' m.'
+        : action === 'grace'
+          ? 'Rend toute la vie et la ressource des héros dans un rayon de ' + powers.grace.range + ' m.'
+          : 'Bannit la créature ciblée, ou celles dans un rayon de ' + powers.banish.radius + ' m.') +
+      '</span>'
+    button.onclick = () => {
+      app.gmPower(action)
+      button.blur()
+    }
+    powersBar.append(button)
+  }
+}
 function skillReady(p, target, spec) {
   if (spec.area || spec.sprint) return true
   if (spec.restore && (!spec.damage || target?.kind !== 'mob')) return true
   if (!target?.hp || (target.kind !== 'mob' && p.auto !== target.id)) return false
   return Math.hypot(p.x - target.x, p.z - target.z) <= spec.range + 0.4
 }
-export function updateHUD(p, target, profile, allies = []) {
+export function updateHUD(p, target, profile, allies = [], app) {
   if (!profile) return
+  const powersBar = $('gmPowers')
+  powersBar.hidden = !p.gm
+  if (p.gm && app) {
+    gmPowers(app)
+    for (const button of powersBar.children) {
+      const action = button.dataset.power
+      const time = p.gmCd?.[action] || 0
+      const ready = !!p.hp && !time
+      button.classList.toggle('cooling', time > 0)
+      button.style.setProperty('--remaining', (100 * time) / (powers[action].cd || 1) + '%')
+      button.disabled = !ready
+      button.classList.toggle('far', !ready)
+      button.querySelector('em').textContent = time > 0 ? time.toFixed(1) : ''
+    }
+  }
   $('law').hidden = !p.wanted && !p.protected
   $('law').textContent = p.wanted ? 'Garde en alerte · ' + p.wanted + ' s' : 'Protection JcJ'
   $('level').textContent = p.level
@@ -531,7 +582,12 @@ export function menu(mode, app) {
         [
           'Plein écran · dès l’entrée dans le monde',
           'Échap · Fermer ou désélectionner  /  F3 · Diagnostic',
-          ...(app.isGm ? ['F4 · Maître du jeu  /  Stats du serveur  /  No clip dans l’onglet Monde'] : []),
+          ...(app.isGm
+            ? [
+                'F4 · Maître du jeu  /  Stats du serveur  /  No clip dans l’onglet Monde',
+                'Pouvoirs · 6 Souffle de givre  /  7 Grâce du veilleur  /  8 Bannissement',
+              ]
+            : []),
         ],
       ],
     ]) {
