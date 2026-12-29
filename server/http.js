@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs'
-import { stat } from 'node:fs/promises'
+import { realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -33,7 +33,7 @@ export async function serve(req, res) {
     if (!match || !type || match[2].split(/[\\/]/).some((s) => s.startsWith('.'))) throw Error()
     const base = path.join(root, match[1] === 'vendor' ? 'node_modules/three' : match[1])
     const file = path.resolve(base, match[2])
-    if (!file.startsWith(base + path.sep)) throw Error()
+    if (!file.startsWith(base + path.sep) || (await realpath(file)) !== file) throw Error()
     const info = await stat(file)
     if (!info.isFile()) throw Error()
     res.writeHead(200, {

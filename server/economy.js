@@ -1,3 +1,4 @@
+import { fits, fitsBag } from './balances.js'
 import world from '../config/world.json' with { type: 'json' }
 import social from '../config/social.json' with { type: 'json' }
 import rewards from '../config/rewards.json' with { type: 'json' }
@@ -21,6 +22,17 @@ import { nearRelay, relays } from '../shared/geography.js'
 import { movePetToInstance, familiarAction } from './familiars.js'
 
 const { shops, recipes, fields } = economy
+// Price data is static. Compute floor(value * share) exactly once in integer units.
+const [whole, fraction = ''] = String(social.salesShare).split('.')
+const numerator = BigInt(whole + fraction),
+  denominator = 10n ** BigInt(fraction.length)
+const commissions = Object.fromEntries(
+  Object.entries(items).map(([id, spec]) => [
+    id,
+    Math.max(1, Number((BigInt(spec.value ?? 0) * numerator) / denominator)),
+  ]),
+)
+
 function practice(sim, p, key, amount = 1) {
   const xp = (p.profile.trades[key] += amount)
   if (rank(xp) > rank(xp - amount))
@@ -120,6 +132,7 @@ export function action(sim, p, msg) {
       !spec ||
       !item.startsWith('catch_') ||
       !bag[item] ||
+      !fitsBag(profile, 'scale', rarity(item)) ||
       ![...sim.stations.values()].some((s) => s.trade === 'fish' && canInteract(p, s))
     )
       return error('Apportez un spécimen au ponton.')
@@ -130,6 +143,7 @@ export function action(sim, p, msg) {
     const forge = [...sim.stations.values()].find((s) => s.trade === 'mine' && canInteract(p, s))
     if (!spec?.slot || !bag[item] || !forge) return error('Apportez la pièce à l’enclume.')
     const amount = rewards.salvage[rarity(item)]
+    if (!fitsBag(profile, 'scrap', amount)) return error('Sac plein.')
     addItem(profile, item, -1)
     addItem(profile, 'scrap', amount)
     notify(sim, p, 'Recyclage · ' + amount + ' × Fragment forgé', 'Forge')
@@ -171,6 +185,7 @@ export function action(sim, p, msg) {
       if (
         !q ||
         q.npc !== target ||
+        !fits(profile.gold, q.gold) ||
         !activeQuest(profile.quests, index, p.level, profile.repeatAt) ||
         profile.quests[index] !== q.count
       )
@@ -198,9 +213,11 @@ export function action(sim, p, msg) {
         return error('Recette indisponible.')
       if (!forge && !unlockedRecipe(profile, item)) return error('Recette verrouillée dans le métier.')
       const cost = Object.entries(recipe.cost)
-      if (!cost.every(([key, n]) => bag[key] >= n * quantity)) return error('Ingrédients insuffisants.')
-      for (const [key, n] of cost) addItem(profile, key, -n * quantity)
       const produced = quantity * (item === 'bait' && knownTrade(profile, 'fish').includes(4) ? 2 : 1)
+      if (!fitsBag(profile, item, produced)) return error('Sac plein.')
+      if (!cost.every(([key, n]) => fitsBag(profile, key, -n * quantity)))
+        return error('Ingrédients insuffisants.')
+      for (const [key, n] of cost) addItem(profile, key, -n * quantity)
       addItem(profile, item, produced)
       practice(sim, p, recipe.trade, quantity)
       notify(sim, p, 'Fabrication · ' + spec.name + (produced > 1 ? ' × ' + produced : ''), 'Fabrication')
@@ -214,17 +231,27 @@ export function action(sim, p, msg) {
       if (!spec || spec.npc !== (shops[target]?.branch ?? target))
         return error('Adressez-vous au spécialiste.')
       if (action === 'sell') {
-        if (!bag[item]) return error('Objet absent du sac.')
+        const share = commissions[item]
+        if (
+          !fitsBag(profile, item, -1) ||
+          !fits(profile.gold, spec.value) ||
+          (p.guild && (!fits(p.guild.gold, share) || !fits(p.guild.commissions, share)))
+        )
+          return error('Vente impossible.')
         addItem(profile, item, -1)
         profile.gold += spec.value
         if (p.guild) {
-          const share = Math.max(1, Math.floor(spec.value * social.salesShare))
           p.guild.gold += share
           p.guild.commissions += share
         }
       } else {
         const price = spec.value * economy.shopMarkup
-        if (!shops[target].stock.includes(item) || profile.gold < price) return error('Achat impossible.')
+        if (
+          !shops[target]?.stock?.includes(item) ||
+          !fits(profile.gold, -price) ||
+          !fitsBag(profile, item, 1)
+        )
+          return error('Achat impossible.')
         profile.gold -= price
         addItem(profile, item, 1)
       }

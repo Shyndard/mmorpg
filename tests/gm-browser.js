@@ -34,6 +34,10 @@ export async function inspectGm(browser, url, shot) {
     await page.locator('#name').fill('Solstice')
     await page.locator('#enter').dispatchEvent('click')
     await page.locator('#gmOpen').waitFor()
+    await page.keyboard.press('F3')
+    await page.locator('#debug').waitFor()
+    await page.keyboard.press('F3')
+    await page.locator('#debug').waitFor({ state: 'hidden' })
     const hero = sim.players.get(client.id)
     const panel = page.locator('#gm')
     const press = (name) => panel.getByRole('button', { name, exact: true }).click()
@@ -44,6 +48,7 @@ export async function inspectGm(browser, url, shot) {
     // A role change can arrive while the journal is open and the hero is on foot.
     hero.gm = false
     await page.locator('.emptyCollection').waitFor()
+    await page.locator('#debug').waitFor({ state: 'hidden' })
     assert.equal(await page.locator('.mountJournal :is(img,canvas,.mountActions)').count(), 0)
     hero.gm = true
     await page.locator('.mountList img[src]').evaluate((img) => img.decode())
@@ -58,7 +63,11 @@ export async function inspectGm(browser, url, shot) {
     await page.keyboard.press('F4')
     await selected('gmCape')
     await panel.getByText('1 en ligne').waitFor()
+    await page.keyboard.press('F3')
+    await page.locator('#debug').waitFor()
     await shot(page, 'gm-world')
+    await page.keyboard.press('F3')
+    await page.locator('#debug').waitFor({ state: 'hidden' })
     assert.ok(await panel.locator('#gmBody').evaluate((el) => el.scrollHeight <= el.clientHeight + 1))
     const draft = panel.getByPlaceholder('Message à tout le serveur')
     await draft.fill('Un message en préparation')

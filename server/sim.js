@@ -1,3 +1,4 @@
+import { limits, metrics } from './security.js'
 import { dismount, favoriteMount, ride } from './mounts.js'
 import { SpatialIndex } from './spatial.js'
 import { TickTimings } from './timings.js'
@@ -13,7 +14,18 @@ import { removeListings } from './market.js'
 import { exitHouse as housingExit, housingAction } from './housing.js'
 import { spawnPet, stepPet, movePetToInstance } from './familiars.js'
 import { height, npcs, sites, trees, canInteract, cityTree, blocked, inTown } from '../shared/world.js'
-import { game, server, races, classes, monsters, dt, distance, living, resetPlayer } from './data.js'
+import {
+  game,
+  server,
+  races,
+  classes,
+  monsters,
+  dt,
+  distance,
+  clearLine,
+  living,
+  resetPlayer,
+} from './data.js'
 import { nearRelay, relays, lairPoints } from '../shared/geography.js'
 import { places } from '../shared/world.js'
 import { notify, progress } from './progression.js'
@@ -25,7 +37,7 @@ import { useSkill, enemy } from './combat.js'
 import { replicate } from './replication.js'
 import { command } from './commands.js'
 import { displayName, gmAction, isGmEntitlements } from './gm.js'
-import { applySave, heroKey, nameTaken, readRoster, readSave, writeSave } from './save.js'
+import { SaveIndex, applySave, heroKey, nameTaken, readRoster, readSave, writeSave } from './save.js'
 import { attachGuild, readGuilds, rememberMember, writeGuilds } from './guilds.js'
 import { mkdirSync } from 'node:fs'
 
@@ -82,7 +94,12 @@ function input(p, msg, time) {
 // One instance per world. The transport provides the send callback and the
 // trusted authorization flag. Commands never accept positions or health as input.
 export class Simulation {
-  constructor({ saveDir = null, saveSeconds = server.saveSeconds, onEvent = () => {} } = {}) {
+  constructor({
+    asyncSaves = false,
+    saveDir = null,
+    saveSeconds = server.saveSeconds,
+    onEvent = () => {},
+  } = {}) {
     this.time = 0
     this.timings = new TickTimings()
     this.hour = game.startingHour
@@ -91,6 +108,8 @@ export class Simulation {
     this.onEvent = onEvent
     this.savedAt = Date.now()
     if (this.saveDir) mkdirSync(this.saveDir, { recursive: true })
+    this.store = asyncSaves && saveDir ? new SaveIndex(saveDir) : null
+    this.accounts = new Map()
     this.clients = new Map()
     this.rifts = new Map()
     this.wellTimers = new Map()
@@ -108,6 +127,8 @@ export class Simulation {
     )
     this.lots = new Map()
     this.guilds = new Map()
+    this.guildSeats = new Map()
+    this.guildNames = new Set()
     this.marketVersion = 0
     this.nodes = new Map(
       sites.map((s, i) => [
@@ -167,7 +188,9 @@ export class Simulation {
     if (this.saveDir)
       for (const team of readGuilds(this.saveDir)) {
         this.guilds.set(team.id, team)
-        this.serial = Math.max(this.serial, team.id)
+        this.guildNames.add(team.name.toLowerCase())
+        for (const key of team.members) this.guildSeats.set(key, team)
+        this.serial = Math.max(this.serial, team.id + 1)
       }
   }
 
@@ -210,7 +233,7 @@ export class Simulation {
     const account = this.clients.get(p.id)?.account ?? p.account ?? null
     // A restart drops the market. Restore unsold escrow in the on-disk snapshot only.
     const bag = { ...p.profile.bag }
-    for (const lot of this.lots.values())
+    for (const lot of p.listings.values())
       if (lot.owner === p.id) bag[lot.item] = (bag[lot.item] || 0) + lot.quantity
     const body = { ...p, profile: { ...p.profile, bag } }
     if (p.noclip) {
@@ -220,7 +243,7 @@ export class Simulation {
       body.z = grounded.z
       body.y = grounded.y
     }
-    writeSave(this.saveDir, account, body)
+    writeSave(this.store || this.saveDir, account, body)
   }
 
   saveAll() {
@@ -231,22 +254,29 @@ export class Simulation {
   }
 
   disconnect(c) {
+    if (this.clients.get(c.id) !== c) return
     const p = this.players.get(c.id)
+    if (!p) {
+      this.clients.delete(c.id)
+      return
+    }
     removeListings(this, c.id)
     if (p?.noclip) landNoclip(p)
-    if (p) this.savePlayer(p)
+    if (this.store) this.saveAll()
+    else this.savePlayer(p)
     if (this.saveDir && p?.guild) rememberMember(p.guild, p)
     if (this.saveDir) {
       if (p?.party) leaveTeams(this, p, 'party')
       if (p?.instance && !p.dungeon) housingExit(this, p)
     } else leaveTeams(this, p)
-    if (this.saveDir) writeGuilds(this)
+    if (this.saveDir && !this.store) writeGuilds(this)
     endCut(this, p)
     this.clients.delete(c.id)
     const pet = p?.pet
     if (pet) this.pets.delete(pet)
     this.players.delete(c.id)
-    if (p) this.online.delete(p.saveKey)
+    this.online.delete(p.saveKey)
+    if (p.account) this.accounts.delete(p.account.toLowerCase())
     maintainDungeons(this)
     for (const mob of this.mobs.values()) mob.participants.delete(c.id)
   }
@@ -257,7 +287,11 @@ export class Simulation {
   }
 
   error(p, text) {
-    this.clients.get(p.id)?.send({ op: 'error', text })
+    const client = this.clients.get(p.id)
+    if (client?.operation === 'equip' || client?.operation === 'unequip') metrics.equipmentErrors++
+    if (client?.economic) metrics.economyErrors++
+    if (client) client.errors = (client.errors || 0) + 1
+    client?.send({ op: 'error', text })
   }
 
   join(c, msg) {
@@ -275,36 +309,45 @@ export class Simulation {
       !/^#[0-9a-f]{6}$/i.test(color)
     )
       return this.error(c, 'Apparence invalide.')
-    if (c.account)
-      for (const other of this.players.values())
-        if (other.account && other.account.toLowerCase() === c.account.toLowerCase())
-          return this.error(c, 'Ce compte est déjà en jeu.')
+    if (c.account && this.accounts.has(c.account.toLowerCase()))
+      return this.error(c, 'Ce compte est déjà en jeu.')
+    if (this.store && (this.store.writer.failed || this.store.writer.pending.size >= limits.maxPending))
+      return this.error(c, 'Sauvegarde indisponible.')
+    const source = this.store || this.saveDir
     let saved = null
     if (this.saveDir) {
-      saved = readSave(this.saveDir, c.account, name)
+      saved = readSave(source, c.account, name)
       if (saved === false) return this.error(c, 'Sauvegarde illisible.')
       if (!saved) {
         if (c.account) {
-          const roster = readRoster(this.saveDir, c.account)
+          const roster = readRoster(source, c.account)
           if (roster === false) return this.error(c, 'Sauvegarde illisible.')
           if (roster.length >= server.maxCharacters)
             return this.error(c, 'Vous avez déjà le nombre maximal de héros.')
         }
-        if (nameTaken(this.saveDir, name, c.account)) return this.error(c, 'Ce nom est déjà pris.')
+        if (nameTaken(source, name, c.account)) return this.error(c, 'Ce nom est déjà pris.')
       }
+    }
+    if (!saved && this.guilds.size) {
+      const key = heroKey(name)
+      if (this.guildSeats.has(key)) return this.error(c, 'Ce nom est déjà pris.')
     }
     const hero = saved
       ? { name: saved.name, race: saved.race, job: saved.job, color: saved.color }
       : { name, race, job, color }
-    for (const p of this.players.values())
-      if (p.name.toLowerCase() === hero.name.toLowerCase()) return this.error(c, 'Ce nom est déjà pris.')
+    if (this.online.has(heroKey(hero.name))) return this.error(c, 'Ce nom est déjà pris.')
     const p = player(c.id, hero)
     if (saved) applySave(p, { ...saved, name: hero.name })
     p.account = c.account
+    p.listings = new Map()
+    if (p.account) this.accounts.set(p.account.toLowerCase(), p)
     p.saveKey = heroKey(p.name)
     p.gm = isGmEntitlements(c.entitlements)
     p.gmCape = p.gm && saved?.gmCape !== false
-    if (!saved) placeArrival(p, this.players)
+    if (!saved) {
+      this.store?.reserve(c.account, p.name)
+      placeArrival(p, this.players)
+    }
     this.players.set(c.id, p)
     this.online.set(p.saveKey, p)
     spawnPet(this, p)
@@ -321,6 +364,8 @@ export class Simulation {
 
   receive(c, msg) {
     if (!msg || this.clients.get(c.id) !== c) return
+    c.operation = msg.action
+    c.economic = msg.op === 'action' || msg.op === 'house'
     if (msg.op === 'ping' && Number.isFinite(msg.t)) return c.send({ op: 'pong', t: msg.t })
     const p = this.players.get(c.id)
     if (!p) {
@@ -350,8 +395,20 @@ export class Simulation {
         break
       case 'action':
         return action(this, p, msg)
-      case 'gm':
-        return gmAction(this, p, msg)
+      case 'gm': {
+        const before = c.errors
+        const allowed = isGmEntitlements(c.entitlements) && p.gm
+        if (allowed) gmAction(this, p, msg)
+        else this.error(p, 'Action réservée au maître du jeu.')
+        metrics.gm++
+        this.onEvent({
+          type: 'gm',
+          actor: c.id,
+          action: msg.action,
+          accepted: allowed && before === c.errors,
+        })
+        return
+      }
       case 'auto': {
         if (!living(p)) break
         const node = this.nodes.get(msg.target)
@@ -363,7 +420,7 @@ export class Simulation {
         }
         const m = enemy(this, p, msg.target, msg.pvp === true)
         if (!m && msg.pvp === true) this.error(p, 'Cible protégée ou alliée.')
-        p.auto = living(m) && distance(p, m) <= game.targetDistance ? m.id : null
+        p.auto = living(m) && distance(p, m) <= game.targetDistance && clearLine(p, m) ? m.id : null
         if (p.auto) dismount(p)
         break
       }

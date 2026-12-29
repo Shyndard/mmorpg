@@ -1,12 +1,15 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { readJson, writeJson } from './storage.js'
+import { limits } from './security.js'
+import { classes } from './data.js'
+import { maxLevel } from '../shared/rules.js'
 import { join } from 'node:path'
 import rules from '../config/social.json' with { type: 'json' }
 import { items } from '../shared/items.js'
 import { heroKey } from './save.js'
 
 const heroName = /^[\p{L}\p{N} _'’\-]{1,18}$/u
-const guildName = /^[\p{L}\p{N}][\p{L}\p{N} ’_-]{2,23}$/u
-const memberKey = /^(account|name)-[A-Za-z0-9_]+$/
+const guildName = /^[\p{L}\p{N}][\p{L}\p{N} ’_-]{1,23}$/u
+const memberKey = /^(account|name)-[A-Za-z0-9_\x27-]+$/
 
 export const guildPath = (dir) => join(dir, 'guilds.json')
 
@@ -26,7 +29,7 @@ export function liveGuildId(sim, key) {
 }
 
 function count(value) {
-  return Number.isSafeInteger(value) && value > 0 ? value : 0
+  return Number.isSafeInteger(value) && value > 0 && value <= limits.maxBalance ? value : 0
 }
 
 function restoreBag(saved) {
@@ -41,7 +44,7 @@ function restoreBag(saved) {
 }
 
 function whole(value, fallback = 0) {
-  return Number.isSafeInteger(value) && value >= 0 ? value : fallback
+  return Number.isSafeInteger(value) && value >= 0 && value <= limits.maxBalance ? value : fallback
 }
 
 function restoreHome(saved) {
@@ -64,8 +67,13 @@ function restoreHome(saved) {
 
 export function restoreGuild(saved) {
   if (!saved || typeof saved !== 'object') return null
-  if (!Number.isInteger(saved.id) || saved.id < 1) return null
-  //if (typeof saved.name !== 'string' || !guildName.test(saved.name)) return null
+  if (!Number.isSafeInteger(saved.id) || saved.id > limits.maxBalance || saved.id < 1) return null
+  if (
+    typeof saved.name !== 'string' ||
+    saved.name !== saved.name.normalize('NFC').trim() ||
+    !guildName.test(saved.name)
+  )
+    return null
   if (!Array.isArray(saved.members) || !saved.members.length || saved.members.length > rules.guildSize)
     return null
   const members = new Set()
@@ -75,14 +83,20 @@ export function restoreGuild(saved) {
     if (!entry || typeof entry !== 'object') return null
     if (typeof entry.key !== 'string' || !memberKey.test(entry.key) || seats.has(entry.key)) return null
     if (typeof entry.name !== 'string' || !heroName.test(entry.name)) return null
-    const key = entry.key.startsWith('account-') ? heroKey(entry.name) : entry.key
+    const key = heroKey(entry.name)
+    if (
+      !entry.key.startsWith('account-') &&
+      entry.key !== key &&
+      entry.key !== 'name-' + encodeURIComponent(entry.name.toLowerCase()).replace(/%/g, '_')
+    )
+      return null
     if (!memberKey.test(key) || members.has(key)) return null
     seats.set(entry.key, key)
     members.add(key)
     names.set(key, {
       name: entry.name,
-      job: Number.isInteger(entry.job) && entry.job >= 0 ? entry.job : 0,
-      level: Number.isInteger(entry.level) && entry.level >= 1 ? entry.level : 1,
+      job: Number.isInteger(entry.job) && classes[entry.job] ? entry.job : 0,
+      level: Number.isInteger(entry.level) && entry.level >= 1 && entry.level <= maxLevel ? entry.level : 1,
     })
   }
   const leader = typeof saved.leader === 'string' ? seats.get(saved.leader) : null
@@ -102,7 +116,12 @@ export function restoreGuild(saved) {
   if (Array.isArray(saved.homes))
     for (const home of saved.homes.slice(0, rules.upgrades.house.max)) {
       const restored = restoreHome(home)
-      if (!restored) return null
+      if (
+        !restored ||
+        Object.keys(restored.stash).length > restored.stashes * rules.house.slots ||
+        restored.rooms.some((r) => Object.keys(r.bag).length > rules.house.roomSlots)
+      )
+        return null
       for (const room of restored.rooms) {
         const owner = room.owner ? seats.get(room.owner) || room.owner : null
         room.owner = owner && members.has(owner) ? owner : null
@@ -155,19 +174,8 @@ export function snapshotGuild(sim, team) {
 }
 
 export function readGuilds(dir) {
-  let raw
-  try {
-    raw = readFileSync(guildPath(dir), 'utf8')
-  } catch (error) {
-    if (error.code === 'ENOENT') return []
-    throw error
-  }
-  let data
-  try {
-    data = JSON.parse(raw)
-  } catch {
-    throw Error('Sauvegarde des guildes illisible.')
-  }
+  const data = readJson(guildPath(dir), limits.guildBytes)
+  if (data === null) return []
   if (!data || typeof data !== 'object' || !Array.isArray(data.guilds))
     throw Error('Sauvegarde des guildes illisible.')
   const guilds = []
@@ -192,22 +200,13 @@ export function readGuilds(dir) {
 
 export function writeGuilds(sim) {
   if (!sim.saveDir) return
-  mkdirSync(sim.saveDir, { recursive: true })
-  const file = guildPath(sim.saveDir)
-  const tmp = file + '.tmp'
-  writeFileSync(
-    tmp,
-    JSON.stringify(
-      {
-        version: 1,
-        guilds: [...sim.guilds.values()].map((team) => snapshotGuild(sim, team)),
-        savedAt: Date.now(),
-      },
-      null,
-      2,
-    ),
-  )
-  renameSync(tmp, file)
+  const data = {
+    version: 1,
+    guilds: [...sim.guilds.values()].map((team) => snapshotGuild(sim, team)),
+    savedAt: Date.now(),
+  }
+  if (sim.store) sim.store.writer.put('guilds.json', data)
+  else writeJson(guildPath(sim.saveDir), data)
 }
 
 export function rememberMember(team, p) {
@@ -215,11 +214,9 @@ export function rememberMember(team, p) {
 }
 
 export function attachGuild(sim, p) {
-  for (const team of sim.guilds.values()) {
-    if (!team.members.has(p.saveKey)) continue
-    p.guild = team
-    rememberMember(team, p)
-    return team
-  }
-  return null
+  const team = sim.guildSeats.get(p.saveKey)
+  if (!team) return null
+  p.guild = team
+  rememberMember(team, p)
+  return team
 }

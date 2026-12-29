@@ -1,3 +1,4 @@
+import { fits } from './balances.js'
 import raid from '../config/raid.json' with { type: 'json' }
 import { exitHouse, houseState } from './housing.js'
 import rules from '../config/social.json' with { type: 'json' }
@@ -39,12 +40,18 @@ function create(sim, p, kind, name) {
     })
     rememberMember(p.guild, p)
     sim.guilds.set(p.guild.id, p.guild)
+    sim.guildNames.add(name.toLowerCase())
+    sim.guildSeats.set(id, p.guild)
   }
   delete p.invites[kind]
 }
 function successorName(sim, team, guild) {
   if (!guild) return sim.players.get(team.leader).name
   return onlineMember(sim, team.leader)?.name || team.names.get(team.leader)?.name || team.leader
+}
+function removeGuild(sim, team) {
+  sim.guildNames.delete(team.name.toLowerCase())
+  sim.guilds.delete(team.id)
 }
 function leave(sim, p, kind) {
   const team = p[kind]
@@ -57,7 +64,10 @@ function leave(sim, p, kind) {
   }
   team.members.delete(id)
   team.officers.delete(id)
-  if (guild) team.names.delete(id)
+  if (guild) {
+    team.names.delete(id)
+    sim.guildSeats.delete(id)
+  }
   p[kind] = null
   announce(
     sim,
@@ -67,7 +77,7 @@ function leave(sim, p, kind) {
     guild,
   )
   if (!team.members.size) {
-    if (guild) sim.guilds.delete(team.id)
+    if (guild) removeGuild(sim, team)
     return
   }
   if (team.leader === id) {
@@ -82,10 +92,11 @@ export function dropMember(sim, team, key) {
   for (const home of team.homes) for (const room of home.rooms) if (room.owner === key) room.owner = null
   const name = team.names.get(key)?.name || key
   team.members.delete(key)
+  sim.guildSeats.delete(key)
   team.officers.delete(key)
   team.names.delete(key)
   announce(sim, team, name + ' quitte la guilde.', 'Guilde', true)
-  if (!team.members.size) return sim.guilds.delete(team.id)
+  if (!team.members.size) return removeGuild(sim, team)
   if (team.leader === key) {
     team.leader = team.officers.values().next().value ?? team.members.values().next().value
     team.officers.delete(team.leader)
@@ -133,8 +144,7 @@ export function socialAction(sim, p, { kind, action, target, name, index }) {
       name = typeof name === 'string' ? name.normalize('NFC').trim() : ''
       if (!/^[\p{L}\p{N}][\p{L}\p{N} ’_-]{2,23}$/u.test(name))
         return error('Nom de guilde invalide · 3 à 24 caractères.')
-      for (const guildTeam of sim.guilds.values())
-        if (guildTeam.name.toLowerCase() === name.toLowerCase()) return error('Ce nom est déjà pris.')
+      if (sim.guildNames.has(name.toLowerCase())) return error('Ce nom est déjà pris.')
     }
     create(sim, p, kind, guild ? name : 'Groupe')
     return
@@ -148,7 +158,10 @@ export function socialAction(sim, p, { kind, action, target, name, index }) {
     if (full(from[kind])) return error('Effectif complet.')
     p[kind] = from[kind]
     p[kind].members.add(seat(kind, p))
-    if (guild) rememberMember(p.guild, p)
+    if (guild) {
+      sim.guildSeats.set(p.saveKey, p.guild)
+      rememberMember(p.guild, p)
+    }
     return announce(
       sim,
       p[kind],
@@ -162,7 +175,8 @@ export function socialAction(sim, p, { kind, action, target, name, index }) {
   if (guild && action === 'claim') {
     const q = Number.isInteger(index) && rules.contracts[index]
     if (!atHall()) return error('Rejoignez le hall des aventuriers.')
-    if (!q || team.counts[index] !== q.count) return error('Contrat indisponible.')
+    if (!q || !fits(team.gold, q.gold) || !fits(team.renown, q.renown) || team.counts[index] !== q.count)
+      return error('Contrat indisponible.')
     team.counts[index] = -1
     team.gold += q.gold
     team.renown += q.renown

@@ -79,6 +79,11 @@ export class Controls {
         app.open(app.menu === 'gm' ? '' : 'gm')
         return
       }
+      if (e.code === 'F3') {
+        e.preventDefault()
+        if (app.isGm && !app.typing && !e.repeat) app.debug()
+        return
+      }
       if (app.menu) return
       if (e.key === 'Enter') {
         app.chat()
@@ -99,7 +104,7 @@ export class Controls {
         }
         return
       }
-      if (['Space', 'Tab', 'F3', 'F4', 'NumLock'].includes(e.code)) e.preventDefault()
+      if (['Space', 'Tab', 'F4', 'NumLock'].includes(e.code)) e.preventDefault()
       if (e.repeat) return
       if (k === 'e') app.interact()
       if (k === 'v') {
@@ -110,7 +115,6 @@ export class Controls {
       if (e.code === 'Tab') app.next()
       if (k === 'r') app.ride()
       if (k === 'p') app.togglePvp()
-      if (e.code === 'F3') app.debug()
       if (e.code === 'Space' && !this.app?.self?.swim) this.jump = true
       if (e.code === 'NumLock') this.auto = !this.auto
       if ('zws'.includes(k)) this.auto = false

@@ -2,6 +2,10 @@
 
 Jeu de rôle 3D multijoueur pour navigateur. Un serveur autoritaire réunit jusqu’à dix personnes dans la même vallée. Chaque joueur et chaque guilde sont sauvegardés dans le dossier `save/` toutes les minutes et à la déconnexion, puis rechargés à la connexion. L’authentification externe par un IAM reste facultative.
 
+## Sécurité du serveur
+
+Lisez [le guide de déploiement et de reprise](docs/securite-serveur.md) avant une mise à jour. Les anciens comptes IAM doivent être rattachés au sujet vérifié. En production, renseignez aussi `FROSTVALE_PROXY_IPS` et configurez le proxy pour remplacer les en-têtes transmis.
+
 ## Démarrer une partie
 
 Sur **une seule machine hôte**, installez Node.js 22.12 ou plus récent avec npm. Décompressez l’archive, ouvrez le dossier contenant `package.json` dans un terminal et lancez les deux commandes suivantes.
@@ -14,7 +18,7 @@ npm run dev
 La première commande télécharge les dépendances. Laissez le terminal ouvert pendant la partie. Le serveur fournit aussi le client, le moteur 3D, les polices, les musiques et les bruitages.
 
 1. Sur la machine hôte, ouvrez [localhost:3000](http://localhost:3000) dans un navigateur récent avec WebGL 2 et accélération graphique.
-2. Sur les autres ordinateurs du **même réseau local**, ouvrez l’adresse indiquée par la ligne « Réseau local » du terminal. Si plusieurs adresses apparaissent, utilisez celle de l’interface qui relie les joueurs. Les invités ont seulement besoin de leur navigateur.
+2. Par défaut, le serveur écoute sur la boucle locale. Pour inviter des personnes du **même réseau local**, relancez avec `HOST=0.0.0.0 npm run dev` sur un réseau de confiance protégé par un pare-feu, puis ouvrez l’adresse indiquée par la ligne « Réseau local » du terminal. Si plusieurs adresses apparaissent, utilisez celle de l’interface qui relie les joueurs. Les invités ont seulement besoin de leur navigateur.
 3. S’il n’existe pas encore de héros, choisissez un pseudonyme, une race, une classe et une couleur, puis cliquez sur « Entrer dans le monde ». Si des personnages sont déjà sauvegardés, l’écran liste ces héros : choisissez-en un, ou créez-en un autre avec « Nouveau héros ». Un compte IAM peut garder jusqu’à trois héros. Dès l’entrée dans le monde, le jeu passe en plein écran. Le premier joueur peut explorer pendant que les autres arrivent. Pour un essai sur une machine, utilisez deux fenêtres côte à côte avec des noms différents.
 4. Appuyez sur Entrée pour vous parler. Les personnages apparaissent côte à côte près de la fontaine. Chaque joueur voit le même cycle de 12 minutes et les mêmes ennemis. Quand plus personne n’est connecté, le monde se met en pause jusqu’à la prochaine entrée.
 
@@ -40,7 +44,7 @@ export IAM_REDIRECT_URI="http://adresse-du-serveur:3000/auth/callback"
 npm run dev
 ```
 
-Le fournisseur doit autoriser les scopes `openid`, `profile`, `email` et `entitlements`. Sans session valide, l’ouverture du jeu redirige directement vers l’IAM. Si le navigateur ouvre le jeu sur un autre hôte que celui de `IAM_REDIRECT_URI`, le serveur renvoie d’abord vers cet hôte, afin que le cookie de connexion et le retour `/auth/callback` restent sur la même adresse. Le nom d’utilisateur IAM (`preferred_username`) est proposé comme pseudonyme initial lors de la création; le joueur peut alors le modifier. Un héros déjà sauvegardé conserve son nom, sa race, sa classe et sa couleur. Le même compte peut créer d’autres héros, chacun avec sa propre progression et sa propre guilde. Sur l’application IAM, créez l’entitlement `game-master` et liez-y les comptes ou les groupes concernés. Le serveur lit cette entitlement à la connexion et donne alors le rôle de maître du jeu. La connexion utilise PKCE et des sessions temporaires conservées en mémoire; un redémarrage du serveur invalide les sessions. Le serveur refuse les WebSocket non authentifiés. L’adresse HTTP convient au réseau local, mais ne chiffre pas le trafic ni le cookie de session sur le réseau; pour un accès Internet ou un réseau non fiable, utilisez une URL HTTPS stable et remplacez cette URI par `https://votre-domaine/auth/callback`.
+Le fournisseur doit autoriser les scopes `openid`, `profile`, `email` et `entitlements`. Sans session valide, l’ouverture du jeu redirige directement vers l’IAM. En production, utilisez uniquement l’hôte exact de `IAM_REDIRECT_URI`. Le nom d’utilisateur IAM (`preferred_username`) est proposé comme pseudonyme initial lors de la création; le joueur peut alors le modifier. Un héros déjà sauvegardé conserve son nom, sa race, sa classe et sa couleur. Le même compte peut créer d’autres héros, chacun avec sa propre progression et sa propre guilde. Sur l’application IAM, créez l’entitlement `game-master` et liez-y les comptes ou les groupes concernés. Le serveur lit cette entitlement à la connexion et donne alors le rôle de maître du jeu. La connexion utilise PKCE et des sessions temporaires conservées en mémoire; un redémarrage du serveur invalide les sessions. Le serveur refuse les WebSocket non authentifiés. L’adresse HTTP convient au réseau local, mais ne chiffre pas le trafic ni le cookie de session sur le réseau; pour un accès Internet ou un réseau non fiable, utilisez une URL HTTPS stable et remplacez cette URI par `https://votre-domaine/auth/callback`.
 
 ## Déploiement derrière un reverse proxy
 
@@ -241,7 +245,7 @@ Les deux apparences conservent les mêmes bonus, les mêmes pouvoirs, la mention
 
 Le panneau contient cinq onglets.
 
-- **Monde** regroupe l’apparence, l’invincibilité, le vol libre, la téléportation, les créatures, l’heure et les annonces. En vol libre, utilisez ZQSD pour vous déplacer, Espace pour monter et Ctrl pour descendre. **Joueurs à terre** ouvre la liste des héros à réanimer. **Soigner tous** demande confirmation.
+- **Monde** regroupe l’apparence, l’invincibilité, le vol libre, la téléportation, les créatures, l’heure et les annonces. En vol libre, utilisez ZQSD pour vous déplacer, Espace pour monter et Ctrl pour descendre. **F3** affiche les mesures de rendu et de réseau. **Joueurs à terre** ouvre la liste des héros à réanimer. **Soigner tous** demande confirmation.
 - **Pouvoirs** active l’invincibilité, le vol libre, l’invisibilité, l’ignorance des créatures, le pas de l’esprit et la frappe du maître. **Souffle de givre**, **Grâce du veilleur** et **Bannissement** se lancent depuis cet onglet ou avec **6**, **7** et **8**. L’invisibilité masque le MJ et son familier aux autres joueurs; les autres MJ les voient encore. Les valeurs de portée, de durée et de recharge sont dans `config/gm-powers.json`.
 - **Joueurs** permet de saisir plusieurs mots, sans tenir compte des accents, pour retrouver un personnage par nom, compte, classe, zone ou guilde. Filtrez les héros à terre, recherchés par la garde, en donjon, en groupe ou MJ. Triez par nom, niveau, zone ou pourcentage de vie. Sélectionnez une ligne pour consulter la situation, envoyer un message privé, rejoindre, faire venir, soigner ou exclure le joueur. Les autres rubriques permettent de modifier la fiche, le sac, l’équipement, les quêtes, les talents, les métiers, le familier et la pêche.
 - **Guildes** permet de rechercher une guilde par son nom ou par un membre et de trier par présence, effectif ou renommée. Depuis **Membres**, ouvrez la fiche d’un joueur en ligne. Utilisez **Voir la guilde** depuis l’aperçu d’un joueur pour retrouver sa guilde.
@@ -302,7 +306,7 @@ L’auberge est à l’ouest de la place, au point (-10, -8). Son entrée donne 
 | Compétences, consommable                                   | 1, 2, 3, 4, 5 ou icônes de la barre           |
 | Ouvrir le chat puis envoyer                                | Entrée                                        |
 | Fermer, annuler le ciblage, ouvrir le menu                 | Échap                                         |
-| Mesures de rendu et de réseau                              | F3                                            |
+| Mesures de rendu et de réseau, réservées au maître du jeu  | F3                                            |
 | Maître du jeu                                              | F4                                            |
 | Pouvoirs du maître du jeu                                  | 6, 7, 8                                       |
 | No clip, une fois activé                                   | ZQSD, Espace pour monter, Ctrl pour descendre |
@@ -317,7 +321,7 @@ Le jeu se joue sur ordinateur, au clavier et à la souris. Dans l’eau, le hér
 
 ## Outils de développement
 
-Sur la machine hôte, avec une connexion directe à localhost ou 127.0.0.1, entrez ces commandes dans le chat. Fixez la variable d’environnement `FROSTVALE_DEV` à `0` avant le démarrage pour les désactiver.
+Sur la machine hôte, avec une connexion directe à localhost ou 127.0.0.1, entrez ces commandes dans le chat. Activez-les avec `FROSTVALE_DEV=1 npm run dev` en écoute locale, sans IAM ni proxy.
 
 | Commande                       | Effet                                                              |
 | ------------------------------ | ------------------------------------------------------------------ |

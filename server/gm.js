@@ -183,7 +183,7 @@ function familiarsOk(list) {
   const next = []
   const seen = new Set()
   for (const key of list) {
-    if (typeof key !== 'string' || !familiars.kinds[key] || seen.has(key)) return null
+    if (typeof key !== 'string' || !Object.hasOwn(familiars.kinds, key) || seen.has(key)) return null
     seen.add(key)
     next.push(key)
   }
@@ -218,7 +218,7 @@ function fishingOk(journal) {
   if (journal.records !== undefined) {
     if (!journal.records || typeof journal.records !== 'object' || Array.isArray(journal.records)) return null
     for (const [id, entry] of Object.entries(journal.records)) {
-      if (!fishing.species[id] || !entry || typeof entry !== 'object') return null
+      if (!Object.hasOwn(fishing.species, id) || !entry || typeof entry !== 'object') return null
       const count = whole(entry.count, 0, 1000000)
       const best = whole(entry.best, 0, 10000)
       const trophies = whole(entry.trophies, 0, 1000000)
@@ -273,7 +273,7 @@ function playerSheet(hero, time) {
   return {
     id: hero.id,
     name: hero.name,
-    account: hero.account || '',
+    account: hero.account?.startsWith('oidc-') ? '' : hero.account || '',
     race: hero.race,
     job: hero.job,
     color: hero.color,
@@ -380,7 +380,7 @@ function serverStats(sim) {
       rifts: sim.rifts.size,
       lots: sim.lots.size,
     },
-    instance: instanceStats(sim.saveDir),
+    instance: sim.staffStats ? sim.staffStats() : instanceStats(sim.saveDir),
   }
 }
 
@@ -410,7 +410,9 @@ function directory(sim, { view, query, filter, sort, page }) {
       const guild = entry.guild?.name || ''
       const job = classes[entry.job].name
       if (words.length) {
-        const key = searchKey([entry.name, entry.account, job, guild, zone].join(' '))
+        const key = searchKey(
+          [entry.name, entry.account?.startsWith('oidc-') ? '' : entry.account, job, guild, zone].join(' '),
+        )
         if (!words.every((word) => key.includes(word))) continue
       }
       row = {
@@ -511,11 +513,13 @@ function publish(sim, p) {
 
 function persistPlayer(sim, hero) {
   hero.profileDirty = true
-  sim.savePlayer(hero)
+  if (sim.store) sim.saveAll()
+  else sim.savePlayer(hero)
 }
 
 function persistGuilds(sim) {
-  writeGuilds(sim)
+  if (sim.store) sim.saveAll()
+  else writeGuilds(sim)
 }
 
 function findGuild(sim, id) {
@@ -635,7 +639,7 @@ function editPlayer(sim, p, msg) {
     patch.familiars = list
   }
   if (msg.familiar !== undefined) {
-    if (typeof msg.familiar !== 'string' || !familiars.kinds[msg.familiar])
+    if (typeof msg.familiar !== 'string' || !Object.hasOwn(familiars.kinds, msg.familiar))
       return sim.error(p, 'Familier invalide.')
     patch.familiar = msg.familiar
   }
@@ -789,10 +793,12 @@ export function gmAction(sim, p, msg) {
       setLevel(other, maxLevel)
       other.xp = 0
       if (fallen) act(other, 'idle', 0)
-      persistPlayer(sim, other)
+      other.profileDirty = true
+      if (!sim.store) persistPlayer(sim, other)
       sim.emit({ op: 'level', id: other.id, level: other.level }, other)
       notify(sim, other, 'Le maître du jeu vous a placé au niveau ' + maxLevel + '.', 'Maître du jeu')
     }
+    if (sim.store) sim.saveAll()
     sim.emit({
       op: 'chat',
       name: 'Maître du jeu',
@@ -978,14 +984,14 @@ export function gmAction(sim, p, msg) {
     return
   }
   if (action === 'guildEdit') {
-    const team = findGuild(sim, msg.id)
+    const current = findGuild(sim, msg.id)
+    const team = current && { ...current }
     if (!team) return sim.error(p, 'Guilde introuvable.')
     if (msg.name !== undefined) {
       const name = typeof msg.name === 'string' ? msg.name.normalize('NFC').trim() : ''
       if (!guildName.test(name)) return sim.error(p, 'Nom de guilde invalide.')
-      for (const other of sim.guilds.values())
-        if (other !== team && fold(other.name) === fold(name))
-          return sim.error(p, 'Ce nom de guilde existe déjà.')
+      if (fold(current.name) !== fold(name) && sim.guildNames.has(fold(name)))
+        return sim.error(p, 'Ce nom de guilde existe déjà.')
       team.name = name
     }
     if (msg.gold !== undefined) {
@@ -1015,7 +1021,7 @@ export function gmAction(sim, p, msg) {
     }
     if (msg.house !== undefined) {
       if (msg.house === null || msg.house === false) {
-        if (team.homes.length) evictHouse(sim, team)
+        if (team.homes.length) evictHouse(sim, current)
         team.homes = []
       } else {
         const home = homeOk(team, msg.house === true ? { stashes: 1, stash: {}, rooms: [] } : msg.house)
@@ -1023,9 +1029,12 @@ export function gmAction(sim, p, msg) {
         const previous = team.homes[0]
         team.homes = [home]
         if (previous && previous.rooms.some((r, i) => !home.rooms[i] || r.owner !== home.rooms[i].owner))
-          evictHouse(sim, team)
+          evictHouse(sim, current)
       }
     }
+    sim.guildNames.delete(fold(current.name))
+    sim.guildNames.add(fold(team.name))
+    Object.assign(current, team)
     persistGuilds(sim)
     notify(sim, p, team.name + ' a été modifiée.', 'Maître du jeu')
     publish(sim, p)
