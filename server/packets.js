@@ -1,3 +1,4 @@
+import {sequenced} from '../shared/transactions.js'
 import { server, races, classes } from './data.js'
 import { items, economy } from '../shared/items.js'
 import { equipment } from '../shared/equipment.js'
@@ -80,7 +81,8 @@ function register(op, actions, group, shape = {}, required = []) {
   for (const action of actions.split(' ')) {
     const check = fields(
       {
-        op: key,
+        op:key,
+        ...(sequenced(op)?{tx:int(Number.MAX_SAFE_INTEGER,1),epoch:v=>typeof v==='string'&&/^[a-f0-9-]{36}$/.test(v)}:{}),
         ...(action ? { action: key } : {}),
         ...(op === 'action' ? { target } : {}),
         ...(op === 'social' ? { kind: (k) => k === 'party' || k === 'guild' } : {}),
@@ -110,6 +112,7 @@ register(
     color,
     kind: (v) => v === 'player',
     delta: bool,
+    transactions:bool,
     stream: int(2, 1),
   },
   ['name', 'race', 'job', 'color'],
@@ -206,6 +209,7 @@ register('gm', 'hidden unseen haste smite frost grace noclip revive', 'gm')
 
 export function packetGroup(msg) {
   if (!plain(msg) || typeof msg.op !== 'string') return null
+  if((msg.tx===undefined)!==(msg.epoch===undefined))return null
   const schema = schemas.get(msg.op)?.get(msg.action === undefined ? '' : msg.action)
   return schema?.check(msg) ? schema.group : null
 }

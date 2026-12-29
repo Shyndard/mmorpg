@@ -1,3 +1,6 @@
+import {randomUUID} from 'node:crypto'
+import {sequenced} from '../shared/transactions.js'
+import {captureRestrictions,restoreRestrictions} from './restrictions.js'
 import { limits, metrics } from './security.js'
 import { dismount, favoriteMount, ride } from './mounts.js'
 import { SpatialIndex } from './spatial.js'
@@ -41,6 +44,7 @@ import { SaveIndex, applySave, heroKey, nameTaken, readRoster, readSave, writeSa
 import { attachGuild, readGuilds, rememberMember, writeGuilds } from './guilds.js'
 import { mkdirSync } from 'node:fs'
 
+const busyActions=new Set(['equip','unequip','craft','forge','scale','salvage','list','purchase','cancel','buy','sell','learn','learnTrade','learnPet','summon','dismiss'])
 const forestKey = (x, z) => Math.floor(x / server.treeRange) + ',' + Math.floor(z / server.treeRange)
 const wakeRange = game.mobDistance + 10
 const perceptionRange = Math.max(
@@ -112,7 +116,7 @@ export class Simulation {
     this.accounts = new Map()
     this.clients = new Map()
     this.rifts = new Map()
-    this.wellTimers = new Map()
+    this.recentHeroes = new Map()
     this.players = new Map()
     this.online = new Map()
     this.mobs = new Map()
@@ -235,7 +239,7 @@ export class Simulation {
     const bag = { ...p.profile.bag }
     for (const lot of p.listings.values())
       if (lot.owner === p.id) bag[lot.item] = (bag[lot.item] || 0) + lot.quantity
-    const body = { ...p, profile: { ...p.profile, bag } }
+    const body = { ...p, restrictions:captureRestrictions(this,p), profile: { ...p.profile, bag } }
     if (p.noclip) {
       const grounded = { ...body }
       landNoclip(grounded)
@@ -262,14 +266,18 @@ export class Simulation {
     }
     removeListings(this, c.id)
     if (p?.noclip) landNoclip(p)
-    if (this.store) this.saveAll()
-    else this.savePlayer(p)
+    if(this.saveDir)this.saveAll()
+    else {
+      const key=(p.account||'')+'/'+p.saveKey
+      this.recentHeroes.delete(key)
+      if(this.recentHeroes.size>=limits.maxProfiles)this.recentHeroes.delete(this.recentHeroes.keys().next().value)
+      this.recentHeroes.set(key,captureRestrictions(this,p))
+    }
     if (this.saveDir && p?.guild) rememberMember(p.guild, p)
     if (this.saveDir) {
       if (p?.party) leaveTeams(this, p, 'party')
       if (p?.instance && !p.dungeon) housingExit(this, p)
     } else leaveTeams(this, p)
-    if (this.saveDir && !this.store) writeGuilds(this)
     endCut(this, p)
     this.clients.delete(c.id)
     const pet = p?.pet
@@ -351,6 +359,9 @@ export class Simulation {
     this.players.set(c.id, p)
     this.online.set(p.saveKey, p)
     spawnPet(this, p)
+    const recentKey=(p.account||'')+'/'+p.saveKey
+    restoreRestrictions(this,p,c,saved?.restrictions??this.recentHeroes.get(recentKey))
+    this.recentHeroes.delete(recentKey)
     attachGuild(this, p)
     this.onEvent({
       type: saved ? 'character-loaded' : 'character-created',
@@ -359,7 +370,11 @@ export class Simulation {
     })
     c.delta = msg.delta === true
     c.compact = c.delta && msg.stream === 2
-    c.send({ op: 'welcome', id: c.id })
+    if (msg.transactions===true){
+      c.epoch=randomUUID()
+      c.lastTransaction=0
+    }
+    c.send({op:'welcome',id:c.id,...(c.epoch?{epoch:c.epoch}:{})})
   }
 
   receive(c, msg) {
@@ -371,6 +386,19 @@ export class Simulation {
     if (!p) {
       if (msg.op === 'join') this.join(c, msg)
       return
+    }
+    if(sequenced(msg.op)){
+      if(c.epoch||msg.tx!==undefined||msg.epoch!==undefined){
+        if(!c.epoch||msg.epoch!==c.epoch||!Number.isSafeInteger(msg.tx)||msg.tx<=c.lastTransaction){
+          metrics.replays++
+          c.safety?.signal('replay',performance.now())
+          return this.error(p,'Opération périmée ou déjà traitée.')
+        }
+        // Consume even rejected attempts. Throttling can leave gaps on an ordered socket.
+        c.lastTransaction=msg.tx
+      }
+      if((p.cast||p.charge)&& (msg.op==='house'||(msg.op==='action'&&busyActions.has(msg.action))))
+        return this.error(p,'Terminez votre action en cours.')
     }
     if (p.instance && !p.dungeon && ['auto', 'skill'].includes(msg.op))
       return this.error(p, 'Sortez de la maison pour faire cela.')

@@ -13,7 +13,7 @@ import { Simulation } from './sim.js'
 import { serve } from './http.js'
 import { createAuth } from './auth.js'
 import { server } from './data.js'
-import { characterSummary, listCharacters, heroKey } from './save.js'
+import { characterSummary, listCharacters, heroKey, migrateLegacyAccount } from './save.js'
 
 const heroName = /^[\p{L}\p{N} _'’\-]{1,18}$/u
 
@@ -93,6 +93,7 @@ async function serveCharacter(req, res) {
       json(res, 401, { error: 'Authentification requise.' })
       return true
     }
+    if (saveDir) migrateLegacyAccount(sim.store || saveDir, auth.username(token), account)
   } else {
     const listed = (url.searchParams.get('names') || url.searchParams.get('name') || '')
       .split(',')
@@ -371,6 +372,7 @@ http.on('upgrade', (req, socket, head) => {
 sockets.on('connection', (ws, req) => {
   const token = auth.sessionToken(req)
   const account = auth.account(token)
+  if (account && saveDir) migrateLegacyAccount(sim.store || saveDir, auth.username(token), account)
   if (account) activeAccounts.set(account, ws)
   const ip = req.budget
   ip.active++

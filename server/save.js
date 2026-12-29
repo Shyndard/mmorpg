@@ -5,7 +5,7 @@ import familiars from '../config/familiars.json' with { type: 'json' }
 import fishing from '../config/fishing.json' with { type: 'json' }
 import { canLearnTrade } from '../shared/professions.js'
 import activityRules from '../config/activities.json' with { type: 'json' }
-import { mkdirSync, readdirSync, lstatSync } from 'node:fs'
+import { mkdirSync, readdirSync, lstatSync, renameSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import raid from '../config/raid.json' with { type: 'json' }
 import social from '../config/social.json' with { type: 'json' }
@@ -38,6 +38,27 @@ export function saveKey(account, name) {
 
 export function savePath(dir, account, name) {
   return join(dir, saveKey(account, name) + '.json')
+}
+
+function oidcSaveFile(account) {
+  return /^oidc-[a-f0-9]{64}$/.test(account) ? account + '.json' : null
+}
+
+function legacyAccountFile(username) {
+  return typeof username === 'string' && username ? 'account-' + fileId(username) + '.json' : null
+}
+
+export function migrateLegacyAccount(dir, username, account) {
+  const dest = oidcSaveFile(account)
+  const src = legacyAccountFile(username)
+  if (!dest || !src || src === dest) return false
+  if (dir instanceof SaveIndex) return dir.migrateLegacy(src, dest)
+  if (!dir) return false
+  const from = join(dir, src)
+  const to = join(dir, dest)
+  if (!existsSync(from) || existsSync(to)) return false
+  renameSync(from, to)
+  return true
 }
 
 function count(value) {
@@ -306,6 +327,21 @@ export class SaveIndex {
     this.files.set(file, data)
     this.writer.put(file, data)
   }
+  migrateLegacy(src, dest) {
+    if (!validFile(src) || !validFile(dest) || this.files.has(dest)) return false
+    if (!this.files.has(src) || this.files.get(src) === false) return false
+    const data = this.files.get(src)
+    const pending = this.writer.pending.get(src)
+    renameSync(join(this.dir, src), join(this.dir, dest))
+    this.files.delete(src)
+    this.files.set(dest, pending ?? data)
+    if (pending) {
+      this.writer.pending.delete(src)
+      this.writer.pending.set(dest, pending)
+    }
+    for (const [key, file] of this.names) if (file === src) this.names.set(key, dest)
+    return true
+  }
 }
 function load(dir, account, name) {
   if (dir instanceof SaveIndex) return dir.get(account, name)
@@ -411,6 +447,7 @@ export function snapshot(p) {
     z: p.dungeon ? (p.rift?.exit ?? raid.dungeon.landing).z : p.z,
     yaw: p.yaw,
     insideHouse: !!p.instance && !p.dungeon,
+    restrictions:p.restrictions,
     profile: structuredClone(p.profile),
     savedAt: Date.now(),
   }

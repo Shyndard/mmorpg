@@ -20,7 +20,7 @@ import { server } from '../server/data.js'
 import { packetGroup } from '../server/packets.js'
 import { Budget, Addresses, limits, metrics } from '../server/security.js'
 import { SaveQueue, recover } from '../server/storage.js'
-import { heroKey, readSave, snapshot, applySave } from '../server/save.js'
+import { heroKey, readSave, snapshot, applySave, migrateLegacyAccount, SaveIndex, saveKey } from '../server/save.js'
 import quests from '../config/quests.json' with { type: 'json' }
 
 const directory = () => mkdtempSync(join(tmpdir(), 'frost-security-'))
@@ -182,6 +182,42 @@ test('A sale and quest pay once through disconnect, immediate reconnect and rest
   assert.equal(enter(restart, 'Vente', 'one').p.profile.gold, 32 + q.gold)
   assert.equal(enter(restart, 'Achat', 'two').p.profile.bag.bread, 2)
   t.diagnostic('Last save batch ms ' + metrics.saveMs.toFixed(2))
+})
+test('A verified IAM login adopts the matching legacy account save', async () => {
+  const dir = directory()
+  const legacy = {
+    version: 2,
+    characters: [
+      {
+        version: 1,
+        name: 'Givre',
+        race: 0,
+        job: 0,
+        color: '#abcdef',
+        level: 3,
+        xp: 10,
+        hp: 20,
+        resource: 10,
+        x: 0,
+        z: 10,
+        yaw: 0,
+        profile: { gold: 40, bag: {}, learned: [], gear: {}, quests: [] },
+      },
+    ],
+  }
+  writeFileSync(join(dir, 'account-remi.json'), JSON.stringify(legacy))
+  const account = 'oidc-' + 'a'.repeat(64)
+  const store = new SaveIndex(dir)
+  assert.equal(readSave(store, account, 'Givre'), null)
+  assert.equal(migrateLegacyAccount(store, 'remi', account), true)
+  assert.equal(existsSync(join(dir, 'account-remi.json')), false)
+  assert.equal(existsSync(join(dir, saveKey(account, 'Givre') + '.json')), true)
+  assert.equal(readSave(store, account, 'Givre').name, 'Givre')
+  assert.equal(migrateLegacyAccount(store, 'remi', account), false)
+  writeFileSync(join(dir, 'account-xavier.json'), JSON.stringify(legacy))
+  assert.equal(migrateLegacyAccount(store, 'xavier', account), false)
+  assert.equal(existsSync(join(dir, 'account-xavier.json')), true)
+  await store.writer.running
 })
 test('Unreadable files, links and out-of-range profile fields fail safely', () => {
   const dir = directory(),
