@@ -1019,7 +1019,7 @@ export function journal(app, send, me, all, portrait, renderer) {
       if (page === 'c') {
         if (msg.social && msg.allies) render()
       } else if (page === 'h') {
-        if (msg.profile || changed || p.mount !== mountView.riding) render()
+        if (msg.profile || changed || p.mount !== mountView.riding || p.gm !== mountView.gm) render()
       } else if (page === 'i' && updateInventory) {
         if (msg.profile || changed) {
           $('gold').textContent = profile.gold + ' or'

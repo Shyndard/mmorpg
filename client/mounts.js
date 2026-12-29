@@ -14,6 +14,7 @@ function display(view, spec) {
 
 export function mountJournal(parent, renderer, player, profile, state, actions) {
   state.riding = player.mount
+  state.gm = player.gm
   const available = mounts.filter((m) => hasMount(player, profile, m.index)).sort((a, b) => a.level - b.level)
   const root = element(parent, 'div', '', 'mountJournal')
   if (!available.length) {

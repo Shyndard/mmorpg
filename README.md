@@ -261,7 +261,7 @@ Dans les deux listes, appuyez sur **/** pour reprendre la recherche, sur **Entr�
 
 Les champs de blé bordent Fort-Givre à l’est, puis Pinson et Givreval. Cherchez les simples près des hameaux de niveau 4 à 10 et les veines cristallines dans ceux de niveau 7 à 10. Les anciens bosquets restent intacts.
 
-Pour régler ces mécaniques, modifiez les seuils et vitesses dans `config/mounts.json`, les gestes dans `config/woodcutting.json` et les parcelles et ressources des hameaux dans `config/economy.json`. Le serveur choisit les touches et évalue le moment des frappes. Le sol reste plat dans les deux arènes et sur leur pourtour pour garder les zones d’attaque visibles.
+Pour régler ces mécaniques, modifiez les niveaux et les étapes des quêtes dans `config/quests.json`, les vitesses des montures dans `config/mounts.json`, les gestes dans `config/woodcutting.json` et les parcelles et ressources des hameaux dans `config/economy.json`. Le serveur choisit les touches et évalue le moment des frappes. Le sol reste plat dans les deux arènes et sur leur pourtour pour garder les zones d’attaque visibles.
 
 **Pêche depuis la berge.** Une fois dans l’eau, vous nagez et la pêche est bloquée. Rejoignez une rive avant de lancer votre ligne. Repérez les bancs de truites dans la rivière à l’est ou les ombles au lac. Sur la carte agrandie, repérez le signe ≈ en zoomant. Approchez à 6 m ou moins puis appuyez sur E pour lancer la ligne. Le flotteur plonge quand le poisson mord. Ferrez avec la touche indiquée au centre de la jauge. Le ponton près du pont permet de transformer vos prises.
 

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { Simulation } from '../server/sim.js'
+import { mounts } from '../shared/mounts.js'
 import social from '../config/social.json' with { type: 'json' }
 import { server, setLevel } from '../server/data.js'
 
@@ -40,10 +41,16 @@ export async function inspectGm(browser, url, shot) {
     await page.keyboard.press('h')
     await page.locator('.mountInfo h3').filter({ hasText: 'Dragon du firmament' }).waitFor()
     assert.deepEqual(await page.locator('.mountList button b').allTextContents(), ['Dragon du firmament'])
+    // A role change can arrive while the journal is open and the hero is on foot.
+    hero.gm = false
+    await page.locator('.emptyCollection').waitFor()
+    assert.equal(await page.locator('.mountJournal :is(img,canvas,.mountActions)').count(), 0)
+    hero.gm = true
+    await page.locator('.mountList img[src]').evaluate((img) => img.decode())
     await shot(page, 'dragon-journal')
     await page.locator('.mountActions .primary').click()
     await page.locator('#quickMount[aria-pressed=true]').waitFor()
-    assert.equal(hero.mount, 4)
+    assert.equal(mounts[hero.mount].id, 'dragon')
     await shot(page, 'dragon')
     await page.keyboard.press('r')
     await page.locator('#quickMount[aria-pressed=false]').waitFor()
