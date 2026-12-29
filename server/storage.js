@@ -1,3 +1,4 @@
+import moderation from '../config/moderation.json' with { type: 'json' }
 import { randomUUID } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import {
@@ -18,7 +19,13 @@ const flags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
 const journal = '.pending'
 const batchLimit = limits.guildBytes + limits.heroBytes * limits.maxPending
 const maxBytes = (name) =>
-  name === 'guilds.json' ? limits.guildBytes : name === journal ? batchLimit : limits.heroBytes
+  name === '.moderation'
+    ? moderation.fileBytes
+    : name === 'guilds.json'
+      ? limits.guildBytes
+      : name === journal
+        ? batchLimit
+        : limits.heroBytes
 export const validFile = (name) =>
   typeof name === 'string' && /^(?:guilds|(?:account|name|oidc)-[a-zA-Z0-9_'!-]+)\.json$/.test(name)
 function parse(info, read, max) {
@@ -160,4 +167,10 @@ export class SaveQueue {
     if (!this.running && this.pending.size) this.running = Promise.resolve().then(() => this.drain())
     return this.running
   }
+}
+
+// Separate from player batches. The file name never comes from a packet.
+export async function writeModeration(dir, data) {
+  if (!(await lstat(dir)).isDirectory()) throw Error('Invalid save directory')
+  await replace(dir, '.moderation', data)
 }

@@ -51,6 +51,7 @@ export function chop(sim, p, msg) {
   const cut = p.cut
   if (!cut || msg.id !== cut.id) return
   if (msg.op === 'cancelCut') return endCut(sim, p, 'Récolte interrompue.')
+  if (msg.round > cut.round + 1) sim.clients.get(p.id)?.safety?.signal('impossible', performance.now())
   if (cut.round < 0 || cut.results.length !== cut.round || msg.round !== cut.round || cut.swing || !living(p))
     return
   const delta = cut.elapsed - targetTime(cut, cut.elapsed)
@@ -64,6 +65,7 @@ export function chop(sim, p, msg) {
           : delta < 0
             ? 'early'
             : 'late'
+  sim.clients.get(p.id)?.safety?.observeHarvest(result === 'perfect' ? delta : Infinity, performance.now())
   cut.results.push(result)
   cut.swing = rules.swing
 }
@@ -145,7 +147,10 @@ export function stepCut(sim, p) {
     cut.swing = Math.max(0, cut.swing - dt)
   }
   if (cut.elapsed < cut.sweep || cut.swing) return
-  if (cut.results.length === cut.round) cut.results.push('miss')
+  if (cut.results.length === cut.round) {
+    sim.clients.get(p.id)?.safety?.observeHarvest(Infinity, performance.now())
+    cut.results.push('miss')
+  }
   if (cut.results.length < cut.rounds) return nextPass(cut)
   const score = grade(cut.results, cut)
   endCut(sim, p)

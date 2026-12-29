@@ -1,3 +1,4 @@
+import { fits, fitsBag } from './balances.js'
 import familiars from '../config/familiars.json' with { type: 'json' }
 import { height, move, clearLine, cityTree, solid, swimming } from '../shared/world.js'
 import { unlockedGather } from '../shared/professions.js'
@@ -18,7 +19,12 @@ export function petStats(p) {
 }
 
 export function dismissPet(sim, p) {
-  if (p.pet) sim.pets.delete(p.pet)
+  const pet = sim.pets.get(p.pet)
+  if (pet) {
+    p.petGatherAt = sim.time + pet.gather
+    p.petSwingAt = sim.time + pet.swing
+    sim.pets.delete(p.pet)
+  }
   p.pet = null
 }
 
@@ -44,8 +50,8 @@ export function spawnPet(sim, p) {
     level: p.level,
     anim: 'idle',
     skill: -1,
-    swing: 0,
-    gather: 0,
+    swing: Math.max(0, (p.petSwingAt ?? 0) - sim.time),
+    gather: Math.max(0, (p.petGatherAt ?? 0) - sim.time),
     dead: false,
     job: 0,
     race: 0,
@@ -173,14 +179,22 @@ export function stepPet(sim, pet) {
       act(pet, 'gather', dt * 2)
       task.elapsed += dt
       if (task.elapsed >= familiars.gatherTime) {
+        const count = learned.includes(3) ? 2 : 1
+        const trade = economy.fields[target.item].trade
+        pet.task = null
+        pet.gather = familiars.gatherCooldown
+        if (
+          !target.hp ||
+          !fitsBag(owner.profile, target.item, count) ||
+          !fits(owner.profile.trades[trade], 1)
+        )
+          return
         target.hp = 0
         sim.regrowing.add(target)
         target.readyAt = sim.time + economy.regrowth
-        addItem(owner.profile, target.item, learned.includes(3) ? 2 : 1)
-        owner.profile.trades[economy.fields[target.item].trade]++
+        addItem(owner.profile, target.item, count)
+        owner.profile.trades[trade]++
         owner.profileDirty = true
-        pet.task = null
-        pet.gather = familiars.gatherCooldown
         notify(sim, owner, pet.name + ' a récolté ' + target.name + '.', 'Familier')
       }
     }

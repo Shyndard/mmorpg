@@ -111,6 +111,16 @@ export async function inspectGm(browser, url, shot) {
     assert.ok(!actions.includes('healAll'))
     // Freeze movement after one populated tick to measure the directory separately from world rendering.
     clearInterval(tick)
+    if (process.env.STEP_FRAMES === '1')
+      await page.evaluate(() => {
+        const draw = window.requestAnimationFrame.bind(window)
+        let pending
+        window.requestAnimationFrame = (fn) => {
+          if (fn.name !== 'frame') return draw(fn)
+          pending = fn
+        }
+        window.stepFrame = () => pending?.(performance.now())
+      })
     server.maxPlayers = 500
     const names = ['Aëlys', 'Alban', 'Aldric', 'Ambrine', 'Anaëlle', 'Andorin', 'Anja', 'Armel']
     const letters = []
@@ -133,6 +143,7 @@ export async function inspectGm(browser, url, shot) {
         stream: 2,
       })
       const other = sim.players.get(peer.id)
+      if (i === 0) for (let n = 0; n < 6; n++) peer.safety.signal('impossible', performance.now())
       setLevel(other, 1 + ((i * 3) % 10))
       const guild = [
         'Les Veilleurs',
@@ -156,6 +167,21 @@ export async function inspectGm(browser, url, shot) {
       if (i === 4) other.hp = Math.floor(other.maxHp * 0.42)
     }
     sim.tick()
+    await press('Sécurité')
+    const cases = panel.locator('.gmCase')
+    await cases.first().waitFor()
+    assert.equal(await cases.count(), 8)
+    await shot(page, 'gm-security')
+    await panel.locator('#gmSearch').fill('Aëlys')
+    await panel.getByText('1 dossier', { exact: true }).waitFor()
+    await cases.first().click()
+    await panel.getByText('Action invalide ou interdite × 6').waitFor()
+    await shot(page, 'gm-security-detail')
+    await press('Avertir')
+    await panel.getByLabel('Motif', { exact: true }).selectOption('conduct')
+    await press('Confirmer')
+    await panel.getByText('Avertissement', { exact: true }).waitFor()
+    assert(letters.some(([i, text]) => i === 0 && text.startsWith('Avertissement')))
     await press('Joueurs')
     const rows = panel.locator('.gmRecord')
     await panel.getByText('1–8 sur 500').waitFor()
@@ -217,6 +243,10 @@ export async function inspectGm(browser, url, shot) {
       [390, 740],
     ]) {
       await page.setViewportSize({ width, height })
+      await press('Sécurité')
+      await cases.first().waitFor()
+      await shot(page, 'gm-security-' + width)
+      assert.ok(await panel.locator('#gmBody').evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
       await press('Monde')
       await shot(page, 'gm-' + width)
       await press('Joueurs')

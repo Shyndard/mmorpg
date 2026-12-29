@@ -6,6 +6,7 @@ export function fits(balance, delta) {
   return (
     Number.isSafeInteger(balance) &&
     balance >= 0 &&
+    balance <= limits.maxBalance &&
     Number.isSafeInteger(delta) &&
     balance + delta >= 0 &&
     balance + delta <= limits.maxBalance
@@ -23,4 +24,23 @@ export function reserve(profile, item, delta) {
   const n = (map.get(item) || 0) + delta
   if (n) map.set(item, n)
   else map.delete(item)
+}
+
+export function held(profile, item, quantity) {
+  const count = reserved.get(profile)?.get(item)
+  return fits(count, -quantity) && fits(profile.bag[item] ?? 0, count)
+}
+
+// Snapshots and disconnects use the actual debits, independent of listing metadata.
+export function bagWithEscrow(profile) {
+  const bag = { ...profile.bag }
+  const escrow = reserved.get(profile)
+  if (escrow) for (const [item, count] of escrow) bag[item] = (bag[item] ?? 0) + count
+  return bag
+}
+
+export function returnEscrow(profile) {
+  if (!reserved.has(profile)) return
+  profile.bag = bagWithEscrow(profile)
+  reserved.delete(profile)
 }

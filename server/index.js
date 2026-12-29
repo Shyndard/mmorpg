@@ -1,8 +1,9 @@
+import moderationRules from '../config/moderation.json' with { type: 'json' }
 import { staffSampler } from './metrics.js'
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { isIP } from 'node:net'
-import { limits, metrics, Budget, Addresses } from './security.js'
+import { limits, metrics, AccountLimits, AccountSafety, Addresses } from './security.js'
 import { packetGroup } from './packets.js'
 import { networkInterfaces } from 'node:os'
 import { createServer } from 'node:http'
@@ -193,6 +194,7 @@ function redirectToLogin(req, res) {
 }
 
 if (auth.enabled) sim.staffStats = staffSampler(saveDir)
+const accounts = new AccountLimits()
 const addresses = new Addresses()
 const activeAccounts = new Map()
 process.on('SIGUSR2', () => {
@@ -202,9 +204,14 @@ process.on('SIGUSR2', () => {
     worstClient = 0
   for (const entry of addresses.values()) worstIp = Math.max(worstIp, entry.violations)
   for (const client of sim.clients.values()) worstClient = Math.max(worstClient, client.violations || 0)
+  const now = performance.now()
+  let maxScore = 0
+  for (const entry of accounts.values()) maxScore = Math.max(maxScore, entry.scoreAt(now))
   logServer(
     JSON.stringify({
       ...metrics,
+      trackedAccounts: accounts.size,
+      maxScore: Math.ceil(maxScore),
       worstIp,
       worstClient,
       tickMeanMs: avg,
@@ -276,7 +283,8 @@ function inspectRequest(req, upgrade) {
         metrics.oauthInvalid++
         return 401
       }
-      if (activeAccounts.has(auth.account(token))) return 409
+      req.account = auth.account(token)
+      if (activeAccounts.has(req.account)) return 409
     }
     if (
       host !== new URL(origin).host &&
@@ -291,6 +299,10 @@ function inspectRequest(req, upgrade) {
   } else if (!direct) return 403
   if (h.origin !== undefined ? h.origin !== origin : upgrade && (auth.enabled || !local)) return 403
   if (upgrade && req.url !== '/') return 404
+  if (req.account) {
+    req.safety = accounts.acquire(req.account, now)
+    if (!req.safety) return 429
+  }
   if (!upgrade) {
     if (path.startsWith('/auth/') && !b.take('auth', now)) return 429
     if (path === '/character' && !b.take('character', now)) return 429
@@ -375,7 +387,8 @@ sockets.on('connection', (ws, req) => {
   const ip = req.budget
   ip.active++
   metrics.sockets++
-  const budget = new Budget()
+  const socketBudget = req.safety ?? new AccountSafety()
+  let budget = socketBudget
   const client = sim.connect(
     (msg) => {
       if (ws.readyState !== WebSocket.OPEN) return
@@ -389,6 +402,16 @@ sockets.on('connection', (ws, req) => {
     account,
     auth.entitlements(token),
   )
+  client.safety = budget
+  budget.active = true
+  if (!account)
+    client.bindSafety = (key) => {
+      const record = accounts.acquire('hero/' + key, performance.now())
+      if (!record) return false
+      record.active = true
+      client.safety = budget = record
+      return true
+    }
   ws.authToken = token
   ws.alive = true
   const deadline = setTimeout(() => {
@@ -399,6 +422,8 @@ sockets.on('connection', (ws, req) => {
   })
   ws.on('close', (code) => {
     clearTimeout(deadline)
+    budget.active = false
+    budget.last = performance.now()
     if (account) activeAccounts.delete(account)
     ip.active--
     ip.last = performance.now()
@@ -418,7 +443,7 @@ sockets.on('connection', (ws, req) => {
     if (ws.readyState !== WebSocket.OPEN) return false
     metrics.packets++
     if (!auth.validSession(token)) return reject(1008, 'Session expirée')
-    if (!budget.take('all', now, server.maxPacketsPerSecond)) return reject(1008, 'Trop de messages')
+    if (!socketBudget.take('all', now, server.maxPacketsPerSecond)) return reject(1008, 'Trop de messages')
     if (ws.bufferedAmount > limits.maxBuffered) {
       dropSocket(ws, 'envoi saturé')
       return false
@@ -444,14 +469,21 @@ sockets.on('connection', (ws, req) => {
     } catch {
       return reject(1007, 'Message illisible')
     }
-    const group = packetGroup(msg)
+    let group = packetGroup(msg)
+    if (group === 'skill' && msg.op === 'auto' && sim.nodes.has(msg.target)) group = 'harvest'
     if (
       !group ||
       (group === 'join' && sim.players.has(client.id)) ||
       (group !== 'join' && group !== 'ping' && !sim.players.has(client.id))
-    )
+    ) {
+      budget.signal('impossible', now)
       return reject(budget.take('invalid', now) ? 0 : 1008, 'Message invalide')
-    if (!budget.take(group, now)) return reject(budget.severe(group) ? 1008 : 0, 'Trop de messages')
+    }
+    if (!budget.take(group, now)) {
+      metrics.throttled++
+      if (client.moderation) sim.moderation.record(client.moderation, 'throttled')
+      return reject(budget.severe(group) ? 1008 : 0, 'Trop de messages')
+    }
     if (group === 'move' && msg.seq !== undefined) {
       if (msg.seq <= client.lastSeq) return reject()
       client.lastSeq = msg.seq
@@ -469,6 +501,8 @@ setInterval(() => {
   previous = metrics.packets
 }, 1000).unref()
 setInterval(() => {
+  sim.sweepRestrictions(Date.now())
+  accounts.sweep(performance.now())
   addresses.sweep(performance.now())
   auth.sweep()
 }, limits.sweepMs).unref()
@@ -494,6 +528,11 @@ function syncWorld() {
   }
 }
 let stopping = false
+setInterval(() => {
+  if (stopping) return
+  sim.moderation.sweep()
+  void sim.moderation.flush()
+}, moderationRules.flushMs).unref()
 const shutdown = async () => {
   if (stopping) return
   stopping = true
@@ -510,6 +549,12 @@ const shutdown = async () => {
       await new Promise((resolve) => setTimeout(resolve, limits.retryMs))
       await writer.retry()
     }
+  }
+  await sim.moderation.flush()
+  while (saveDir && sim.moderation.dirty) {
+    console.error('Échec de sauvegarde de la modération. Nouvelle tentative en cours.')
+    await new Promise((resolve) => setTimeout(resolve, limits.retryMs))
+    await sim.moderation.flush()
   }
   process.exit(0)
 }

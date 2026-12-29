@@ -1,3 +1,8 @@
+import { Moderation } from './moderation.js'
+import { bagWithEscrow } from './balances.js'
+import { randomUUID } from 'node:crypto'
+import { captureRestrictions, restoreRestrictions } from './restrictions.js'
+import { sequenced } from '../shared/transactions.js'
 import { limits, metrics } from './security.js'
 import { dismount, favoriteMount, ride } from './mounts.js'
 import { SpatialIndex } from './spatial.js'
@@ -41,6 +46,23 @@ import { SaveIndex, applySave, heroKey, nameTaken, readRoster, readSave, writeSa
 import { attachGuild, readGuilds, rememberMember, writeGuilds } from './guilds.js'
 import { mkdirSync } from 'node:fs'
 
+const blockedDuringCast = new Set([
+  'equip',
+  'unequip',
+  'craft',
+  'forge',
+  'sell',
+  'buy',
+  'list',
+  'purchase',
+  'cancel',
+  'summon',
+  'dismiss',
+  'travel',
+  'reset',
+  'salvage',
+  'scale',
+])
 const forestKey = (x, z) => Math.floor(x / server.treeRange) + ',' + Math.floor(z / server.treeRange)
 const wakeRange = game.mobDistance + 10
 const perceptionRange = Math.max(
@@ -109,10 +131,11 @@ export class Simulation {
     this.savedAt = Date.now()
     if (this.saveDir) mkdirSync(this.saveDir, { recursive: true })
     this.store = asyncSaves && saveDir ? new SaveIndex(saveDir) : null
+    this.moderation = new Moderation(saveDir)
     this.accounts = new Map()
     this.clients = new Map()
     this.rifts = new Map()
-    this.wellTimers = new Map()
+    this.recentHeroes = new Map()
     this.players = new Map()
     this.online = new Map()
     this.mobs = new Map()
@@ -232,10 +255,8 @@ export class Simulation {
     if (!this.saveDir || !p) return
     const account = this.clients.get(p.id)?.account ?? p.account ?? null
     // A restart drops the market. Restore unsold escrow in the on-disk snapshot only.
-    const bag = { ...p.profile.bag }
-    for (const lot of p.listings.values())
-      if (lot.owner === p.id) bag[lot.item] = (bag[lot.item] || 0) + lot.quantity
-    const body = { ...p, profile: { ...p.profile, bag } }
+    const bag = bagWithEscrow(p.profile)
+    const body = { ...p, restrictions: captureRestrictions(this, p), profile: { ...p.profile, bag } }
     if (p.noclip) {
       const grounded = { ...body }
       landNoclip(grounded)
@@ -253,6 +274,11 @@ export class Simulation {
     this.savedAt = Date.now()
   }
 
+  sweepRestrictions(now) {
+    for (const [key, state] of this.recentHeroes)
+      if (now - state.at >= limits.accountRetentionMs) this.recentHeroes.delete(key)
+  }
+
   disconnect(c) {
     if (this.clients.get(c.id) !== c) return
     const p = this.players.get(c.id)
@@ -260,10 +286,16 @@ export class Simulation {
       this.clients.delete(c.id)
       return
     }
+    this.moderation.detach(c)
     removeListings(this, c.id)
     if (p?.noclip) landNoclip(p)
     if (this.store) this.saveAll()
-    else this.savePlayer(p)
+    else if (this.saveDir) this.savePlayer(p)
+    else {
+      if (this.recentHeroes.size >= limits.maxTrackedAccounts)
+        this.recentHeroes.delete(this.recentHeroes.keys().next().value)
+      this.recentHeroes.set(JSON.stringify([p.account, p.saveKey]), captureRestrictions(this, p))
+    }
     if (this.saveDir && p?.guild) rememberMember(p.guild, p)
     if (this.saveDir) {
       if (p?.party) leaveTeams(this, p, 'party')
@@ -295,6 +327,7 @@ export class Simulation {
   }
 
   join(c, msg) {
+    if (this.moderation.blocked(c.account)) return this.error(c, 'Accès suspendu par la modération.')
     if (this.players.size >= server.maxPlayers) return this.error(c, 'Le royaume est complet.')
     const { race, job, color } = msg
     const name = typeof msg.name === 'string' ? msg.name.normalize('NFC').trim() : ''
@@ -336,6 +369,8 @@ export class Simulation {
       ? { name: saved.name, race: saved.race, job: saved.job, color: saved.color }
       : { name, race, job, color }
     if (this.online.has(heroKey(hero.name))) return this.error(c, 'Ce nom est déjà pris.')
+    if (c.bindSafety && !c.bindSafety(heroKey(hero.name)))
+      return this.error(c, 'Patientez avant de vous reconnecter.')
     const p = player(c.id, hero)
     if (saved) applySave(p, { ...saved, name: hero.name })
     p.account = c.account
@@ -351,7 +386,14 @@ export class Simulation {
     this.players.set(c.id, p)
     this.online.set(p.saveKey, p)
     spawnPet(this, p)
+    if (this.saveDir) restoreRestrictions(this, p, c, saved?.restrictions)
+    else {
+      const key = JSON.stringify([p.account, p.saveKey])
+      restoreRestrictions(this, p, c, this.recentHeroes.get(key))
+      this.recentHeroes.delete(key)
+    }
     attachGuild(this, p)
+    this.moderation.attach(c, p)
     this.onEvent({
       type: saved ? 'character-loaded' : 'character-created',
       name: p.name,
@@ -359,7 +401,11 @@ export class Simulation {
     })
     c.delta = msg.delta === true
     c.compact = c.delta && msg.stream === 2
-    c.send({ op: 'welcome', id: c.id })
+    if (msg.transactions === true) {
+      c.epoch = randomUUID()
+      c.lastTransaction = 0
+    }
+    c.send({ op: 'welcome', id: c.id, epoch: c.epoch })
   }
 
   receive(c, msg) {
@@ -372,6 +418,20 @@ export class Simulation {
       if (msg.op === 'join') this.join(c, msg)
       return
     }
+    if (msg.op === 'move') return input(p, msg, this.time)
+    if (sequenced(msg.op) && (c.epoch || msg.tx !== undefined || msg.epoch !== undefined)) {
+      if (!c.epoch || c.epoch !== msg.epoch || !Number.isSafeInteger(msg.tx) || msg.tx <= c.lastTransaction) {
+        if (c.safety) c.safety.signal('replays', performance.now())
+        else metrics.replays++
+        return
+      }
+      c.lastTransaction = msg.tx
+    }
+    if (
+      (p.cast || p.charge) &&
+      (msg.op === 'house' || (msg.op === 'action' && blockedDuringCast.has(msg.action)))
+    )
+      return this.error(p, 'Terminez votre attaque avant cette action.')
     if (p.instance && !p.dungeon && ['auto', 'skill'].includes(msg.op))
       return this.error(p, 'Sortez de la maison pour faire cela.')
     if (p.cut && ['house', 'auto', 'action', 'skill', 'respawn', 'social'].includes(msg.op))
@@ -390,23 +450,18 @@ export class Simulation {
       case 'chop':
       case 'cancelCut':
         return chop(this, p, msg)
-      case 'move':
-        input(p, msg, this.time)
-        break
       case 'action':
         return action(this, p, msg)
       case 'gm': {
         const before = c.errors
         const allowed = isGmEntitlements(c.entitlements) && p.gm
+        if (!allowed) c.safety?.signal('impossible', performance.now())
         if (allowed) gmAction(this, p, msg)
         else this.error(p, 'Action réservée au maître du jeu.')
         metrics.gm++
-        this.onEvent({
-          type: 'gm',
-          actor: c.id,
-          action: msg.action,
-          accepted: allowed && before === c.errors,
-        })
+        const accepted = allowed && before === c.errors
+        if (msg.action !== 'inspect' || !accepted)
+          this.onEvent({ type: 'gm', actor: c.id, action: msg.action, accepted })
         return
       }
       case 'auto': {

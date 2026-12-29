@@ -2,6 +2,12 @@ import limits from '../config/security.json' with { type: 'json' }
 export { limits }
 export const metrics = {
   rejected: 0,
+  replays: 0,
+  impossible: 0,
+  alerts: 0,
+  harvestPatterns: 0,
+  blockedReconnects: 0,
+  throttled: 0,
   packets: 0,
   packetsPerSecond: 0,
   sockets: 0,
@@ -57,5 +63,60 @@ export class Addresses extends Map {
   }
   sweep(now) {
     for (const [key, b] of this) if (!b.active && now - b.last >= limits.idleMs) this.delete(key)
+  }
+}
+
+// Scores are observational only. Enforcement depends on actual rate limits.
+export class AccountSafety extends Budget {
+  score = 0
+  updated = 0
+  streak = 0
+  active = false
+  last = 0
+  scoreAt(now) {
+    return Math.max(0, this.score - Math.max(0, now - this.updated) / limits.decayMs)
+  }
+  signal(kind, now) {
+    metrics[kind]++
+    const prior = this.scoreAt(now)
+    this.updated = now
+    this.score = Math.min(limits.alertScore * 2, prior + 1)
+    const crossed = prior < limits.alertScore && this.score >= limits.alertScore
+    if (crossed) metrics.alerts++
+    this.onSignal?.(kind, crossed)
+  }
+  observeHarvest(delta, now) {
+    if (now - this.lastHarvest > limits.harvestPauseMs) this.streak = 0
+    this.lastHarvest = now
+    this.streak = Math.abs(delta) <= limits.harvestTolerance ? this.streak + 1 : 0
+    if (this.streak >= limits.harvestSamples) {
+      this.signal('harvestPatterns', now)
+      this.streak = 0
+    }
+  }
+}
+
+export class AccountLimits extends Map {
+  acquire(key, now) {
+    let entry = this.get(key)
+    if (!entry) {
+      if (this.size >= limits.maxTrackedAccounts) return null
+      entry = new AccountSafety()
+      this.set(key, entry)
+    }
+    if (entry.active) return null
+    if (!entry.connections || now - entry.start >= limits.reconnectWindowMs) {
+      entry.start = now
+      entry.connections = 0
+    }
+    if (++entry.connections > limits.maxConnectionsPerWindow) {
+      entry.signal('blockedReconnects', now)
+      return null
+    }
+    entry.last = now
+    return entry
+  }
+  sweep(now) {
+    for (const [key, b] of this) if (!b.active && now - b.last >= limits.accountRetentionMs) this.delete(key)
   }
 }

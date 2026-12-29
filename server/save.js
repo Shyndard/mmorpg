@@ -412,6 +412,7 @@ export function snapshot(p) {
     yaw: p.yaw,
     insideHouse: !!p.instance && !p.dungeon,
     profile: structuredClone(p.profile),
+    restrictions: p.restrictions,
     savedAt: Date.now(),
   }
 }

@@ -1,3 +1,4 @@
+import { sequenced } from '../shared/transactions.js'
 import { server, races, classes } from './data.js'
 import { items, economy } from '../shared/items.js'
 import { equipment } from '../shared/equipment.js'
@@ -81,6 +82,14 @@ function register(op, actions, group, shape = {}, required = []) {
     const check = fields(
       {
         op: key,
+        ...(sequenced(op)
+          ? {
+              tx: int(Number.MAX_SAFE_INTEGER, 1),
+              epoch: (v) =>
+                typeof v === 'string' &&
+                /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(v),
+            }
+          : {}),
         ...(action ? { action: key } : {}),
         ...(op === 'action' ? { target } : {}),
         ...(op === 'social' ? { kind: (k) => k === 'party' || k === 'guild' } : {}),
@@ -109,6 +118,7 @@ register(
     job: int(classes.length - 1),
     color,
     kind: (v) => v === 'player',
+    transactions: bool,
     delta: bool,
     stream: int(2, 1),
   },
@@ -174,6 +184,7 @@ register('gm', 'inspect', 'gm', {
   sort: key,
   page: positive,
 })
+register('gm', 'moderate', 'gm', { id: key, decision: key, reason: key }, ['id', 'decision', 'reason'])
 register('gm', 'editPlayer', 'gm', edit, ['target'])
 register(
   'gm',

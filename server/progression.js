@@ -115,11 +115,16 @@ export function rewardKill(sim, p, mob) {
       : Math.max(1, Math.round(stats.gold * rewards.goldRate * (mob.boss ? bosses.goldMultiplier : 1)))) +
     (p.guild ? social.ranks[guildRank(p.guild.renown) - 1].gold : 0)
   const quantity = Math.random() < stats.bonusChance ? 2 : 1
-  if (fits(profile.gold, gold)) profile.gold += gold
-  addItem(profile, stats.loot, quantity)
   const drop = rollGear(p, mob)
-  if (drop) addItem(profile, drop, 1)
-  if (mob.boss) addItem(profile, 'crown', 1)
+  const loot = { [stats.loot]: quantity }
+  if (drop) loot[drop] = (loot[drop] || 0) + 1
+  if (mob.boss) loot.crown = (loot.crown || 0) + 1
+  const entries = Object.entries(loot)
+  const credited = fits(profile.gold, gold) && entries.every(([item, n]) => fitsBag(profile, item, n))
+  if (credited) {
+    profile.gold += gold
+    for (const [item, n] of entries) addItem(profile, item, n)
+  } else sim.error(p, 'Capacité atteinte, butin non reçu.')
   const previous = profile.familiars.length
   rollFamiliar(sim, p, mob)
   if (mob.shiny && !mob.boss && !mob.mega) {
@@ -133,10 +138,7 @@ export function rewardKill(sim, p, mob) {
       'Collection',
     )
   }
-  if (mob.boss || mob.mega) {
-    const loot = { [stats.loot]: quantity }
-    if (drop) loot[drop] = 1
-    if (mob.boss) loot.crown = (loot.crown || 0) + 1
+  if (credited && (mob.boss || mob.mega)) {
     sim.clients.get(p.id).send({
       op: 'victory',
       name: mob.name,
@@ -147,20 +149,21 @@ export function rewardKill(sim, p, mob) {
       familiars: profile.familiars.slice(previous).map((k) => familiars.kinds[k].name),
     })
   }
-  notify(
-    sim,
-    p,
-    'Butin · ' +
-      quantity +
-      ' × ' +
-      items[stats.loot].name +
-      (drop ? ' · ' + items[drop].name : '') +
-      (mob.boss ? ' · Couronne de givre' : '') +
-      ' · +' +
-      gold +
-      ' or',
-    'Butin',
-  )
+  if (credited)
+    notify(
+      sim,
+      p,
+      'Butin · ' +
+        quantity +
+        ' × ' +
+        items[stats.loot].name +
+        (drop ? ' · ' + items[drop].name : '') +
+        (mob.boss ? ' · Couronne de givre' : '') +
+        ' · +' +
+        gold +
+        ' or',
+      'Butin',
+    )
   creditHunt(sim, p, mob)
   progress(sim, p, 'kill', mob.type, mob.tier)
   if (mob.mega && mob.dungeon) progress(sim, p, 'raid', 'tides')

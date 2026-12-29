@@ -1,3 +1,4 @@
+import { securityTab } from './gm-security.js'
 import { element, button as makeButton } from './ui.js'
 import { mountDirectory, newSearch } from './gm-directory.js'
 import menu from '../config/gm-menu.json' with { type: 'json' }
@@ -27,8 +28,22 @@ function button(parent, text, click) {
   return control
 }
 
-const tabIcons = { world: 'map', powers: 'ward', players: 'group', guilds: 'guild', stats: 'talent' }
-const tabs = { world: 'Monde', powers: 'Pouvoirs', players: 'Joueurs', guilds: 'Guildes', stats: 'Stats' }
+const tabIcons = {
+  world: 'map',
+  powers: 'ward',
+  players: 'group',
+  guilds: 'guild',
+  stats: 'talent',
+  security: 'ward',
+}
+const tabs = {
+  world: 'Monde',
+  powers: 'Pouvoirs',
+  players: 'Joueurs',
+  guilds: 'Guildes',
+  stats: 'Stats',
+  security: 'Sécurité',
+}
 const powerToggles = [
   ['god', 'Invincibilité', 'Ignore les dégâts'],
   ['noclip', 'Vol libre · No clip', 'Espace pour monter, Ctrl pour descendre'],
@@ -78,12 +93,14 @@ let dirty = false
 let refresh = 0
 let pending = 0
 let request = 0
+let securitySearch = { page: 1, query: '' }
 let showResults
 
 function inspect(delay = 0) {
   clearTimeout(pending)
   const data = { action: 'inspect', view: tab, request: ++request }
   if (detailId !== undefined) data.id = detailId
+  else if (tab === 'security') Object.assign(data, securitySearch)
   else if (searches[tab]) Object.assign(data, searches[tab])
   if (delay) pending = setTimeout(() => app.gmAction(data), delay)
   else app.gmAction(data)
@@ -184,9 +201,10 @@ function stopRefresh() {
 
 function startRefresh() {
   stopRefresh()
-  if (tab !== 'stats' || $('gm').hidden) return
+  if (!['stats', 'security'].includes(tab) || $('gm').hidden) return
   refresh = setInterval(() => {
-    if ($('gm').hidden || tab !== 'stats') return stopRefresh()
+    if ($('gm').hidden || !['stats', 'security'].includes(tab)) return stopRefresh()
+    if (tab === 'security' && $('gm').querySelector('dialog')) return
     inspect()
   }, menu.statsRefreshMs)
 }
@@ -1120,9 +1138,18 @@ function detailHeader(parent, name, subtitle) {
 function render() {
   const body = $('gmBody')
   const scroll = body.scrollTop
+  const focus = tab === 'security' && document.activeElement?.id === 'gmSearch'
+  const start = focus ? document.activeElement.selectionStart : 0
   const draft = body.querySelector('.gmOverview input')?.value
   body.replaceChildren()
-  if (tab === 'stats') {
+  if (tab === 'security') {
+    securityTab(body, state, securitySearch, inspect, navigate, app)
+    if (focus && $('gmSearch')) {
+      $('gmSearch').focus()
+      $('gmSearch').setSelectionRange(start, start)
+    }
+    body.scrollTop = scroll
+  } else if (tab === 'stats') {
     statsTab(body)
     body.scrollTop = scroll
   } else if (!state.detail) {
@@ -1193,6 +1220,7 @@ export function showGm(visible) {
     $('gmBody').replaceChildren()
     if (!app?.isGm) {
       tab = 'world'
+      securitySearch = { page: 1, query: '' }
       searches = { players: newSearch(), guilds: newSearch() }
     }
   }

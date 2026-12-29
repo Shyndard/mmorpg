@@ -469,7 +469,10 @@ function directory(sim, { view, query, filter, sort, page }) {
 
 function inspect(sim, p, msg) {
   const { view = 'world', request = 0, id, query = '', filter = 'all', sort = 'name', page = 1 } = msg
-  if (!Number.isSafeInteger(request) || !['world', 'powers', 'players', 'guilds', 'stats'].includes(view))
+  if (
+    !Number.isSafeInteger(request) ||
+    !['world', 'powers', 'players', 'guilds', 'stats', 'security'].includes(view)
+  )
     return sim.error(p, 'Vue MJ inconnue.')
   if (view === 'players' || view === 'guilds') {
     if (id !== undefined) {
@@ -486,7 +489,17 @@ function inspect(sim, p, msg) {
       return sim.error(p, 'Recherche invalide.')
   }
   const client = sim.clients.get(p.id)
+  if (
+    view === 'security' &&
+    (typeof query !== 'string' ||
+      query.length > menu.queryLength ||
+      !Number.isSafeInteger(page) ||
+      page < 1 ||
+      (id !== undefined && typeof id !== 'string'))
+  )
+    return sim.error(p, 'Recherche invalide.')
   client.gmView = { view, request }
+  if (view === 'security') Object.assign(client.gmView, { id, page, query })
   if (view === 'players' || view === 'guilds')
     Object.assign(client.gmView, id !== undefined ? { id } : { query, filter, sort, page })
   publish(sim, p)
@@ -499,6 +512,7 @@ function publish(sim, p) {
   const response = { op: 'gm', view, request }
   if (view === 'world') response.god = !!p.god
   else if (view === 'powers') Object.assign(response, powerState(p))
+  else if (view === 'security') Object.assign(response, sim.moderation.view(client, client.gmView))
   else if (view === 'stats') Object.assign(response, serverStats(sim))
   else if (id === undefined) Object.assign(response, directory(sim, client.gmView))
   else if (view === 'players') {
@@ -737,6 +751,18 @@ export function gmAction(sim, p, msg) {
   if (!p.gm) return sim.error(p, 'Action réservée au maître du jeu.')
   const action = msg.action
   if (action === 'inspect') return inspect(sim, p, msg)
+  if (action === 'moderate') {
+    const done = sim.moderation.decide(sim, p, msg, (other) => {
+      if (!outdoor(sim, p)) return false
+      if (other.instance || !place(p, other.x, other.z)) return sim.error(p, 'Position inaccessible.')
+      p.hidden = true
+      dropMobFocus(sim, p)
+      notify(sim, p, 'Observation invisible activée. Désactivez-la dans Pouvoirs.', 'Maître du jeu')
+      return true
+    })
+    if (done) publish(sim, p)
+    return
+  }
   if (action === 'morph') {
     if (typeof msg.cape !== 'boolean' || msg.target !== undefined)
       return sim.error(p, 'Apparence de maître du jeu invalide.')
@@ -951,6 +977,10 @@ export function gmAction(sim, p, msg) {
     if (!other) return sim.error(p, 'Joueur introuvable.')
     if (action === 'kick') {
       if (other === p) return sim.error(p, 'Vous ne pouvez pas vous exclure.')
+      if (other.gm) return sim.error(p, 'Ce joueur est protégé.')
+      if (!sim.moderation.record(sim.clients.get(other.id).moderation, 'kick', p))
+        return sim.error(p, 'Registre de modération complet.')
+      void sim.moderation.flush()
       const client = sim.clients.get(other.id)
       notify(sim, other, 'Vous avez été exclu par le maître du jeu.', 'Maître du jeu')
       sim.emit({ op: 'chat', name: 'Maître du jeu', text: other.name + ' a été exclu.', channel: 'Annonce' })

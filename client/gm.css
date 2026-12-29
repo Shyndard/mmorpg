@@ -823,7 +823,7 @@
   }
   #gmTabs {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(3, 1fr);
     padding: 0;
   }
   #gmTabs button {
@@ -860,4 +860,84 @@
   #gm .gmBagRow input {
     width: 4em;
   }
+}
+
+#gmTabs button {
+  flex: 1;
+  padding-inline: 0.5em;
+}
+#gm .gmSecurity {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#gm .gmSecurity h3 {
+  margin: 0.7em 0 0.4em;
+}
+#gm .gmSecurity .gmActions,
+#gm .gmSecurity .gmTools {
+  align-items: center;
+  margin: 0.65em 0;
+}
+#gm .gmSecurity .guide {
+  color: var(--muted);
+  margin: 0.7em 0;
+}
+#gm .gmCase,
+#gm .gmIncident {
+  display: grid;
+  width: 100%;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.78em;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 0.8fr);
+  text-align: left;
+  margin-bottom: 0.3em;
+}
+#gm .gmIncident {
+  grid-template-columns: 10em 1fr 1fr;
+  border-bottom: 1px solid var(--edge);
+}
+#gm .gmIncident time,
+#gm .gmSecurity small {
+  color: var(--muted);
+  font-size: 0.92em;
+}
+#gm .gmRisk {
+  font-size: 0.94em;
+  font-variant-numeric: tabular-nums;
+}
+#gm .risk0 {
+  color: #8debc2;
+}
+#gm .risk1 {
+  color: #ffe49e;
+}
+#gm .risk2 {
+  color: #ffb36b;
+}
+#gm .risk3 {
+  color: #ffa5a1;
+}
+@media (max-width: 820px) {
+  #gmTabs button {
+    gap: 0.22em;
+    padding-inline: 0.15em;
+  }
+  #gm .gmCase,
+  #gm .gmIncident {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  #gm .gmIncident small {
+    grid-column: 1/-1;
+  }
+}
+#gm .gmSecurity input[type='search'] {
+  flex: 1 1 16em;
+  max-width: 24em;
+}
+#gm .gmSecurity .gmCase {
+  padding-block: 0.58em;
+}
+#gmTabs button[aria-pressed] {
+  transition: none;
 }

@@ -1,0 +1,12 @@
+{
+  "historySize": 50,
+  "retentionDays": 7,
+  "maxCases": 1024,
+  "fileBytes": 16777216,
+  "flushMs": 5000,
+  "alertIntervalMs": 60000,
+  "groupMs": 10000,
+  "suspensionHours": 24,
+  "criticalScore": 8,
+  "watchScore": 3
+}

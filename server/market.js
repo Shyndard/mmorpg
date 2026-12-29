@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto'
-import { fits, fitsBag, reserve } from './balances.js'
+import { fits, fitsBag, held, reserve, returnEscrow } from './balances.js'
 import economy from '../config/economy.json' with { type: 'json' }
 import { items } from '../shared/items.js'
 import { addItem, notify } from './progression.js'
@@ -9,14 +9,14 @@ const valid = (value, max) => Number.isSafeInteger(value) && value >= 1 && value
 export function removeListings(sim, owner) {
   const player = sim.players.get(owner)
   if (!player) return
-  for (const [id, lot] of player.listings)
-    if (lot.owner === owner) {
-      reserve(player.profile, lot.item, -lot.quantity)
-      addItem(player.profile, lot.item, lot.quantity)
+  returnEscrow(player.profile)
+  for (const [id, lot] of player.listings) {
+    if (sim.lots.get(id) === lot) {
       sim.lots.delete(id)
-      player.listings.delete(id)
       sim.marketVersion++
     }
+  }
+  player.listings.clear()
 }
 
 // All checks and the complete transfer run in the same synchronous server turn.
@@ -47,6 +47,9 @@ export function trade(sim, p, { action, item, quantity, price, id }) {
     const seller = sim.players.get(lot.owner)
     if (
       !seller ||
+      lot.id !== id ||
+      !Object.hasOwn(items, lot.item) ||
+      !held(seller.profile, lot.item, lot.quantity) ||
       seller.listings.get(id) !== lot ||
       !valid(lot.quantity, economy.maxQuantity) ||
       !valid(lot.price, economy.maxPrice)

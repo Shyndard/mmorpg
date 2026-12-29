@@ -56,6 +56,10 @@ export function harvest(sim, p, { node, bonus, quantity, gold }) {
   const { item } = node,
     key = fields[item].trade
   const count = quantity + (rank(p.profile.trades[key]) === rank(Infinity) ? economy.masterBonus : 0)
+  if (!node.hp || !Number.isSafeInteger(quantity) || quantity <= 0) return
+  if (!fitsBag(p.profile, item, count) || !fits(p.profile.trades[key], 1))
+    return sim.error(p, 'Capacité de récolte atteinte.')
+  if (key === 'fish' && !recordCatch(sim, p, item, gold)) return
   node.hp = 0
   sim.regrowing.add(node)
   node.readyAt = sim.time + economy.regrowth
@@ -71,7 +75,6 @@ export function harvest(sim, p, { node, bonus, quantity, gold }) {
     bonus ? 'Récolte de qualité · ' + loot + ' (bonus +' + bonus + ')' : 'Récolte · ' + loot,
     'Récolte',
   )
-  if (key === 'fish') recordCatch(sim, p, item, gold)
 }
 function eat(sim, p, item) {
   const profile = p.profile,
@@ -214,7 +217,8 @@ export function action(sim, p, msg) {
       if (!forge && !unlockedRecipe(profile, item)) return error('Recette verrouillée dans le métier.')
       const cost = Object.entries(recipe.cost)
       const produced = quantity * (item === 'bait' && knownTrade(profile, 'fish').includes(4) ? 2 : 1)
-      if (!fitsBag(profile, item, produced)) return error('Sac plein.')
+      if (!fits(profile.trades[recipe.trade], quantity) || !fitsBag(profile, item, produced))
+        return error('Sac plein.')
       if (!cost.every(([key, n]) => fitsBag(profile, key, -n * quantity)))
         return error('Ingrédients insuffisants.')
       for (const [key, n] of cost) addItem(profile, key, -n * quantity)
