@@ -1,3 +1,5 @@
+import { randomInt } from 'node:crypto'
+import { fits, fitsBag, reserve } from './balances.js'
 import economy from '../config/economy.json' with { type: 'json' }
 import { items } from '../shared/items.js'
 import { addItem, notify } from './progression.js'
@@ -6,16 +8,20 @@ const valid = (value, max) => Number.isSafeInteger(value) && value >= 1 && value
 
 export function removeListings(sim, owner) {
   const player = sim.players.get(owner)
-  for (const [id, lot] of sim.lots)
+  if (!player) return
+  for (const [id, lot] of player.listings)
     if (lot.owner === owner) {
-      if (player) addItem(player.profile, lot.item, lot.quantity)
+      reserve(player.profile, lot.item, -lot.quantity)
+      addItem(player.profile, lot.item, lot.quantity)
       sim.lots.delete(id)
+      player.listings.delete(id)
       sim.marketVersion++
     }
 }
 
 // All checks and the complete transfer run in the same synchronous server turn.
 export function trade(sim, p, { action, item, quantity, price, id }) {
+  if (sim.players.get(p.id) !== p) return
   const profile = p.profile
   if (action === 'list') {
     if (
@@ -23,33 +29,53 @@ export function trade(sim, p, { action, item, quantity, price, id }) {
       !valid(price, economy.maxPrice) ||
       typeof item !== 'string' ||
       !Object.hasOwn(items, item) ||
-      !(profile.bag[item] >= quantity)
+      !fitsBag(profile, item, -quantity)
     )
       return sim.error(p, 'Quantité, objet ou prix incorrect.')
-    if ([...sim.lots.values()].filter((lot) => lot.owner === p.id).length >= economy.maxLots)
-      return sim.error(p, 'Limite de lots atteinte.')
-    const key = 'l' + sim.serial++
+    if (p.listings.size >= economy.maxLots) return sim.error(p, 'Limite de lots atteinte.')
+    // Old references must not point at the first new listing after a restart.
+    sim.nextListing ??= randomInt(2 ** 46)
+    const key = 'l' + sim.nextListing++
     addItem(profile, item, -quantity)
+    reserve(profile, item, quantity)
     sim.lots.set(key, { id: key, owner: p.id, name: p.name, item, quantity, price })
+    p.listings.set(key, sim.lots.get(key))
     notify(sim, p, 'Lot déposé · ' + items[item].name, 'Marché')
   } else {
     const lot = sim.lots.get(id)
     if (!lot) return sim.error(p, 'Ce lot n’est plus disponible.')
     const seller = sim.players.get(lot.owner)
+    if (
+      !seller ||
+      seller.listings.get(id) !== lot ||
+      !valid(lot.quantity, economy.maxQuantity) ||
+      !valid(lot.price, economy.maxPrice)
+    )
+      return sim.error(p, 'Lot invalide.')
     if (action === 'cancel') {
       if (seller !== p) return sim.error(p, 'Ce lot ne vous appartient pas.')
-      notify(sim, p, 'Lot récupéré.', 'Marché')
     } else if (action === 'purchase') {
-      if (!seller || seller === p || profile.gold < lot.price) return sim.error(p, 'Achat impossible.')
+      if (
+        seller === p ||
+        !fits(profile.gold, -lot.price) ||
+        !fits(seller.profile.gold, lot.price) ||
+        !fitsBag(profile, lot.item, lot.quantity)
+      )
+        return sim.error(p, 'Achat impossible.')
       profile.gold -= lot.price
       seller.profile.gold += lot.price
       seller.profileDirty = true
+    } else return
+    reserve(seller.profile, lot.item, -lot.quantity)
+    addItem(profile, lot.item, lot.quantity)
+    sim.lots.delete(id)
+    seller.listings.delete(id)
+    if (action === 'cancel') notify(sim, p, 'Lot récupéré.', 'Marché')
+    else {
       const summary = lot.quantity + ' × ' + items[lot.item].name + ' · ' + lot.price + ' or'
       notify(sim, seller, 'Vente · ' + summary, 'Marché')
       notify(sim, p, 'Achat · ' + summary, 'Marché')
-    } else return
-    addItem(profile, lot.item, lot.quantity)
-    sim.lots.delete(id)
+    }
   }
   sim.marketVersion++
   p.profileDirty = true

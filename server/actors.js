@@ -1,3 +1,4 @@
+import { limits } from './security.js'
 import { hasMount, mounts } from '../shared/mounts.js'
 import { dismount, ridingAllowed } from './mounts.js'
 import { stepRaid } from './raid.js'
@@ -166,7 +167,10 @@ export function stepPlayer(sim, p) {
   const input = p.input
   const moving = input && (input.x || input.z)
   const ground = height(p.x, p.z)
-  if (p.jump && !p.swim && p.vy === 0 && p.y <= ground + 0.01) p.vy = game.jump
+  if (p.jump && input && !(p.jumpAt > sim.time) && !p.swim && p.vy === 0 && p.y <= ground + 0.01) {
+    p.vy = game.jump
+    p.jumpAt = sim.time + limits.jumpSeconds
+  }
   p.jump = false
   if (p.charge) chargeStep(sim, p)
   else if (input) {

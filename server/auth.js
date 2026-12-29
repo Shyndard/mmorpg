@@ -1,3 +1,4 @@
+import { limits, metrics } from './security.js'
 import { constants, createHash, createPublicKey, randomBytes, timingSafeEqual, verify } from 'node:crypto'
 import settings from '../config/auth.json' with { type: 'json' }
 
@@ -61,18 +62,15 @@ function entitlementName(value) {
 }
 
 function readEntitlements(...sources) {
-  const names = []
-  for (const source of sources) {
-    for (const key of ['entitlements', 'roles']) {
-      const value = source?.[key]
-      if (!Array.isArray(value)) continue
-      for (const entry of value) {
+  const names = new Set()
+  for (const source of sources)
+    if (Array.isArray(source?.entitlements)) {
+      for (const entry of source.entitlements) {
         const name = entitlementName(entry)
-        if (name && !names.includes(name)) names.push(name)
+        if (name) names.add(name)
       }
     }
-  }
-  return names
+  return [...names]
 }
 
 function readConfiguration(env) {
@@ -113,8 +111,24 @@ export function createAuth(env = process.env, fetcher = fetch) {
   const sessions = new Map()
   const states = new Map()
   let providerMetadata
+  let pending = 0
+  let discovering
+  function sweep(now = Date.now()) {
+    for (const map of [states, sessions])
+      for (const [key, value] of map) {
+        if (value.expiresAt > now) break
+        map.delete(key)
+      }
+  }
 
-  async function provider() {
+  function provider() {
+    if (!discovering)
+      discovering = discover().finally(() => {
+        discovering = null
+      })
+    return discovering
+  }
+  async function discover() {
     if (providerMetadata) return providerMetadata
     const response = await fetcher(new URL('.well-known/openid-configuration', config.issuer), {
       redirect: 'error',
@@ -150,7 +164,10 @@ export function createAuth(env = process.env, fetcher = fetch) {
     const token = cookie(req, cookieName)
     const session = sessions.get(token)
     if (!session || session.expiresAt <= Date.now()) {
-      if (token) sessions.delete(token)
+      if (token) {
+        metrics.oauthInvalid++
+        sessions.delete(token)
+      }
       return null
     }
     return token
@@ -176,6 +193,7 @@ export function createAuth(env = process.env, fetcher = fetch) {
     }
     const usableKey = (key) =>
       key.kid === header.kid &&
+      (header.alg === 'ES256' ? key.kty === 'EC' && key.crv === 'P-256' : key.kty === 'RSA') &&
       (!key.alg || key.alg === header.alg) &&
       (!key.use || key.use === 'sig') &&
       (!key.key_ops || key.key_ops.includes('verify'))
@@ -217,6 +235,7 @@ export function createAuth(env = process.env, fetcher = fetch) {
       (Number.isFinite(claims.nbf) && claims.nbf > now + 60) ||
       typeof claims.sub !== 'string' ||
       !claims.sub ||
+      claims.sub.length > 255 ||
       typeof claims.nonce !== 'string' ||
       !secureEqual(claims.nonce, nonce)
     )
@@ -232,8 +251,13 @@ export function createAuth(env = process.env, fetcher = fetch) {
     if (user.sub !== claims.sub) throw new Error('Authentik userinfo subject does not match')
     const username =
       typeof user.preferred_username === 'string' ? user.preferred_username.normalize('NFC').trim() : ''
-    if (!/^[\p{L}\p{N} _'’\-]{1,18}$/u.test(username)) return null
-    return { username, entitlements: readEntitlements(user, claims) }
+    const account =
+      'oidc-' +
+      createHash('sha256')
+        .update(JSON.stringify([claims.iss, claims.sub]))
+        .digest('hex')
+    const display = /^[\p{L}\p{N} _'’\-]{1,18}$/u.test(username) ? username : null
+    return { account, username: display, entitlements: readEntitlements(user, claims) }
   }
 
   async function login(req, res) {
@@ -242,7 +266,8 @@ export function createAuth(env = process.env, fetcher = fetch) {
     const nonce = randomBytes(32).toString('base64url')
     const verifier = randomBytes(32).toString('base64url')
     const now = Date.now()
-    for (const [key, flow] of states) if (flow.expiresAt <= now) states.delete(key)
+    sweep(now)
+    if (states.size >= limits.states) return text(res, 503, 'Réessayez plus tard.')
     states.set(state, { nonce, verifier, expiresAt: now + settings.stateSeconds * 1000 })
     const url = new URL(metadata.authorization_endpoint)
     url.search = new URLSearchParams({
@@ -267,7 +292,7 @@ export function createAuth(env = process.env, fetcher = fetch) {
     const state = url.searchParams.get('state') ?? ''
     const browserState = cookie(req, stateCookieName)
     const flow = states.get(state)
-    states.delete(state)
+    if (flow && browserState && secureEqual(state, browserState)) states.delete(state)
     const reason = !flow
       ? 'unknown state'
       : flow.expiresAt <= Date.now()
@@ -278,11 +303,13 @@ export function createAuth(env = process.env, fetcher = fetch) {
             ? 'state cookie mismatch'
             : url.searchParams.has('error')
               ? 'provider error'
-              : !url.searchParams.get('code')
+              : url.searchParams.getAll('state').length !== 1 ||
+                  url.searchParams.getAll('code').length !== 1 ||
+                  !url.searchParams.get('code')
                 ? 'missing code'
                 : ''
     if (reason) {
-      console.error('IAM callback rejected:', reason)
+      metrics.oauthInvalid++
       return text(res, 400, 'Connexion Authentik invalide ou expirée.', {
         'Set-Cookie': cookieHeader(stateCookieName, '', 0, config.secureCookies),
       })
@@ -314,16 +341,12 @@ export function createAuth(env = process.env, fetcher = fetch) {
     const identity = await verifyIdentity(tokens.id_token, tokens.access_token, flow.nonce, metadata)
     const username = identity?.username ?? null
     const entitlements = identity?.entitlements ?? []
-    console.log(
-      new Date().toISOString(),
-      '[serveur]',
-      `Authentification réussie : ${username || 'identité sans nom de joueur'}.`,
-    )
-
     const token = randomBytes(32).toString('base64url')
-    for (const [sessionToken, session] of sessions)
-      if (session.expiresAt <= Date.now()) sessions.delete(sessionToken)
+    sweep()
+    if (sessions.size >= limits.sessions) return text(res, 503, 'Réessayez plus tard.')
+    sessions.delete(sessionToken(req))
     sessions.set(token, {
+      account: identity.account,
       expiresAt: Date.now() + settings.sessionSeconds * 1000,
       username,
       entitlements,
@@ -359,20 +382,33 @@ export function createAuth(env = process.env, fetcher = fetch) {
         res.end()
         return true
       }
+      if (pending >= limits.authPending) {
+        text(res, 503, 'Réessayez plus tard.')
+        return true
+      }
+      pending++
       try {
         await login(req, res)
-      } catch (error) {
-        console.error('Authentik login failed:', error)
+      } catch {
         text(res, 502, 'Authentik est momentanément indisponible. Réessayez plus tard.')
+      } finally {
+        pending--
       }
       return true
     }
     if (url.pathname === '/auth/callback' && req.method === 'GET') {
+      if (pending >= limits.authPending) {
+        text(res, 503, 'Réessayez plus tard.')
+        return true
+      }
+      pending++
       try {
         await callback(req, res, url)
-      } catch (error) {
-        console.error('Authentik callback failed:', error)
+      } catch {
+        metrics.oauthInvalid++
         text(res, 502, 'La connexion Authentik a échoué. Réessayez.')
+      } finally {
+        pending--
       }
       return true
     }
@@ -380,19 +416,17 @@ export function createAuth(env = process.env, fetcher = fetch) {
       let validOrigin = false
       try {
         const origin = new URL(req.headers.origin)
-        validOrigin = origin.origin === `${new URL(config.redirectUri).protocol}//${req.headers.host}`
+        validOrigin =
+          origin.origin === new URL(config.redirectUri).origin &&
+          req.headers.origin === origin.origin &&
+          !canonicalHref(req, '/')
       } catch {}
-      if (!validOrigin) return text(res, 403, 'Origine invalide.')
-      const token = sessionToken(req)
-      if (token) {
-        const username = sessions.get(token).username
-        console.log(
-          new Date().toISOString(),
-          '[serveur]',
-          `Déconnexion IAM : ${username || 'identité sans nom de joueur'}.`,
-        )
-        sessions.delete(token)
+      if (!validOrigin) {
+        text(res, 403, 'Origine invalide.')
+        return true
       }
+      const token = sessionToken(req)
+      if (token) sessions.delete(token)
       res.writeHead(204, {
         'Cache-Control': 'no-store',
         'Set-Cookie': cookieHeader(cookieName, '', 0, config.secureCookies),
@@ -405,6 +439,11 @@ export function createAuth(env = process.env, fetcher = fetch) {
 
   return {
     enabled: !!config,
+    origin: config && new URL(config.redirectUri).origin,
+    sweep,
+    account(token) {
+      return token && this.validSession(token) ? sessions.get(token)?.account : null
+    },
     handle,
     canonicalHref,
     sessionToken,

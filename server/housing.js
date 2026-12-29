@@ -1,3 +1,4 @@
+import { fits, fitsBag } from './balances.js'
 import { dismount } from './mounts.js'
 import { movePetToInstance } from './familiars.js'
 import rules from '../config/social.json' with { type: 'json' }
@@ -87,7 +88,13 @@ export function housingAction(sim, p, msg) {
   const { action, upgrade, room, item, quantity = 1, target } = msg
   const index = msg.index ?? p.homeIndex ?? 0
   if (action === 'donate') {
-    if (!Number.isSafeInteger(msg.quantity) || quantity <= 0 || p.profile.gold < quantity)
+    if (
+      !Number.isSafeInteger(msg.quantity) ||
+      quantity <= 0 ||
+      !fits(p.profile.gold, -quantity) ||
+      !fits(team.gold, quantity) ||
+      !fits(team.donations, quantity)
+    )
       return error('Montant du don invalide.')
     p.profile.gold -= quantity
     team.gold += quantity
@@ -112,7 +119,7 @@ export function housingAction(sim, p, msg) {
     const spec =
       typeof upgrade === 'string' && Object.hasOwn(rules.upgrades, upgrade) && rules.upgrades[upgrade]
     if (!spec || guildRank(team.renown) < spec.rank) return error('Amélioration indisponible.')
-    if (team.gold < spec.cost) return error('Le coffre de guilde est insuffisant.')
+    if (!fits(team.gold, -spec.cost)) return error('Le coffre de guilde est insuffisant.')
     if (upgrade === 'house') {
       if (team.homes.length >= spec.max) return error('La guilde a déjà une maison.')
       if (index !== team.homes.length) return error('Maison déjà achetée ou indisponible.')
@@ -172,7 +179,8 @@ export function housingAction(sim, p, msg) {
   const store = shared ? home.stash : slot?.chest && access(p, slot) ? slot.bag : null
   if (!store) return error('Stockage indisponible.')
   if (action.startsWith('deposit')) {
-    if (!(p.profile.bag[item] >= quantity)) return error('Objet absent du sac.')
+    if (!fitsBag(p.profile, item, -quantity) || !fits(store[item] ?? 0, quantity))
+      return error('Objet absent du sac.')
     if (
       !store[item] &&
       Object.keys(store).length >= (shared ? home.stashes * limits.slots : limits.roomSlots)
@@ -181,7 +189,8 @@ export function housingAction(sim, p, msg) {
     addItem(p.profile, item, -quantity)
     store[item] = (store[item] || 0) + quantity
   } else {
-    if (!(store[item] >= quantity)) return error('Objet absent du stockage.')
+    if (!fits(store[item], -quantity) || !fitsBag(p.profile, item, quantity))
+      return error('Objet absent du stockage.')
     store[item] -= quantity
     if (!store[item]) delete store[item]
     addItem(p.profile, item, quantity)

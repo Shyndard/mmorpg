@@ -36,8 +36,7 @@ export function enterWell(sim, p, index, group) {
   const instance = group + '/well/' + index
   let room = sim.rifts.get(instance)
   if (room?.cleared || room?.until <= sim.time) return sim.error(p, 'Ce puits est épuisé.')
-  const key = p.saveKey + '/' + index
-  const remaining = sim.wellTimers.get(key) - sim.time
+  const remaining = p.wellUntil?.get(index) - sim.time
   if (!room?.participants.has(p.saveKey) && remaining > 0)
     return sim.error(p, 'Le puits se régénère · ' + Math.ceil(remaining) + ' s')
   if (!room) {
@@ -56,13 +55,12 @@ export function enterWell(sim, p, index, group) {
     }
     sim.rifts.set(instance, room)
   }
-  if (!room.participants.has(p.saveKey)) sim.wellTimers.set(key, sim.time + options.cooldown)
+  if (!room.participants.has(p.saveKey)) (p.wellUntil??=new Map()).set(index, sim.time + options.cooldown)
   room.participants.add(p.saveKey)
   return instance
 }
 
 export function stepWells(sim, occupied) {
-  for (const [key, until] of sim.wellTimers) if (until <= sim.time) sim.wellTimers.delete(key)
   for (const [id, room] of sim.rifts) {
     if (!occupied.has(id)) {
       sim.rifts.delete(id)

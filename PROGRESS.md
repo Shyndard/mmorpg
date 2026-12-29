@@ -14,7 +14,7 @@
 - Dix niveaux, seize compétences, vingt-huit passifs et quatre arbres de talents.
 - 48 quêtes, quatre métiers à huit rangs, 31 recettes d’artisanat, 36 recettes d’équipement, or et hôtel des ventes.
 - Équipement en cinq emplacements, consommable assignable sur la touche 5, familiers invocables et révocables, tâches activables.
-- Menu, aide, mini-carte, carte interactive, interface de combat, statistiques F3 et commandes locales. Le menu Graphismes garde les quatre présélections dans un groupe ouvert et place le profil Personnalisé dans un second groupe, mémorisé dans le navigateur.
+- Menu, aide, mini-carte, carte interactive, interface de combat, statistiques F3 réservées au maître du jeu et commandes locales. Le menu Graphismes garde les quatre présélections dans un groupe ouvert et place le profil Personnalisé dans un second groupe, mémorisé dans le navigateur.
 - Dix zones de difficulté, compétences visibles après apprentissage et coupe des sapins du décor hors du village, en plus des parcelles balisées. Un bandeau « Trop dangereux » apparaît dès qu’une zone a plus de cinq niveaux de plus que le héros.
 - Groupes de quatre joueurs avec partage d’XP à 15 m, guildes de dix membres, hall de Solveig, treize contrats, trois rangs, dons, commissions et une maison privée par guilde. Les guildes sont écrites dans `save/guilds.json` toutes les minutes et à la déconnexion, puis restaurées au démarrage.
 - Modèle distinct du prêtre, carte des Confins, murs du bâtiment occupé masqués côté caméra et panneau du maître du jeu en jeu, y compris l’édition complète d’un héros, d’une guilde, le passage de tous les héros au niveau maximum, le no clip pour voler à travers la carte, l’onglet Stats avec les héros connectés et l’usage de l’instance, et l’onglet Pouvoirs avec invisibilité, hâte, frappe, givre, grâce et bannissement.
@@ -79,6 +79,18 @@ Vérifications locales du 28 décembre 2026 avec Node 26 et Chromium Headless Sh
 - `npm test` a validé 134 tests. Les tests de simulation couvrent les 34 activités, le refus des actions invalides, les combats locaux, la reconnexion, les délais et le partage des objets entre deux héros. Ils placent le héros à portée de chaque objet. Un contrôle complémentaire avec les déplacements et collisions partagés a trouvé un chemin à pied pour chaque enchaînement. Il ne mesure pas le temps de réaction des joueurs.
 - `npm run test:browser` a validé le parcours à trois héros, la carte des activités et la mission du moulin avec `STEP_FRAMES=1` et captures. En rendu continu, un essai du parcours complet a manqué une frappe pendant la coupe d’un sapin. Le mode image par image actualise désormais le bandeau de danger avant de vérifier son affichage.
 - Une visite complémentaire en rendu continu a permis d’examiner dix sites et de terminer une activité de chaque type au moulin, au cromlech, aux forges, aux jardins et au camp. Ces contrôles utilisent les téléportations de développement et deux créatures de test pour la chasse. Les 34 parcours n’ont pas tous été joués intégralement dans le navigateur.
+
+## Collection de montures
+
+**H** ou **Maj + P** ouvre la collection. Seules les montures obtenues par le héros apparaissent dans la liste, le compteur et les aperçus. Les quêtes se suivent dans **J → En cours → Montures** dès le niveau 6. Le bouton de la barre d’action et **R** appellent la favorite du héros ou la monture disponible la plus rapide. Le dragon terrestre dépend du droit MJ de la session.
+
+Le 29 décembre 2026, les tests de montures sous Node 26 ont validé les anciennes sauvegardes, les quatre suites de trois quêtes, la remise finale, la restauration de la favorite et la perte d’accès. Ces scénarios placent le héros à proximité des objectifs et accélèrent les combats. Pour le destrier, le test de récompense place Poulpocalypse dans sa dernière phase. Le combat complet fait l’objet d’un test séparé. Après une première exécution réussie de `npm test` (143/143), une nouvelle exécution pendant les modifications de sauvegarde a donné 142/143. Seule la relecture de l’ancienne guilde « MJ » a échoué dans `readGuilds`.
+
+`npm run test:browser` a réussi sous Chromium Headless Shell 1194 avec `STEP_FRAMES=1`. Le parcours à trois héros vérifie la collection vide, puis une sauvegarde préparée avec deux montures, le choix de la favorite et l’invocation visible par un autre joueur. La simulation MJ vérifie que retirer le rôle masque aussitôt le dragon, même avec le journal ouvert. Un contrôle en rendu continu a confirmé le dégagement du bouton de monture à 1200 × 800, 720 × 420 et 390 × 740. Ces essais utilisent une session MJ simulée et des fenêtres redimensionnées, sans connexion IAM réelle ni appareil tactile.
+
+## Diagnostic du maître du jeu
+
+**F3** affiche les mesures de rendu et de réseau. Seul le maître du jeu peut activer ce mode. Le bandeau disparaît dès que le rôle est retiré.
 
 ## Pouvoirs du maître du jeu
 

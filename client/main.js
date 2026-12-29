@@ -234,6 +234,10 @@ const app = {
   togglePvp,
   rotate: creator.rotate,
   debug() {
+    if (!this.isGm) {
+      $('debug').hidden = true
+      return
+    }
     $('debug').hidden = !$('debug').hidden
   },
   chat() {
@@ -507,6 +511,7 @@ function receive(msg) {
         initHUD(p, skill, app.consume, app)
       }
       syncGm(!!p.gm)
+      if (!p.gm) $('debug').hidden = true
       if (!p.hp && dialog !== 'dead') app.open('dead')
       if (p.hp && dialog === 'dead') app.open('')
       if (target && (!selected() || (!selected().hp && selected().kind !== 'player'))) target = null

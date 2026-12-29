@@ -253,6 +253,8 @@ test('OIDC login verifies state, PKCE, ID-token signature, nonce, and userinfo',
   })
   assert.equal(callback.status, 302)
   assert.equal(callback.headers.Location, '/')
+  const replay = await request(auth, 'GET', `/auth/callback?code=ok&state=${state}`, { cookie: stateCookie })
+  assert.equal(replay.status, 400)
   const sessionCookie = callback.headers['Set-Cookie'][0].split(';')[0]
   const session = await request(auth, 'GET', '/auth/session', { cookie: sessionCookie })
   assert.deepEqual(JSON.parse(session.body), {
@@ -264,6 +266,16 @@ test('OIDC login verifies state, PKCE, ID-token signature, nonce, and userinfo',
   assert.equal(auth.username(sessionCookie.split('=')[1]), 'Authentik Hero')
   assert.deepEqual(auth.entitlements(sessionCookie.split('=')[1]), ['game-master'])
   assert.equal(auth.validSession(null), false)
+  const token = sessionCookie.split('=')[1]
+  assert.equal(
+    auth.account(token),
+    'oidc-' +
+      createHash('sha256')
+        .update(JSON.stringify([issuer, 'player-1']))
+        .digest('hex'),
+  )
+  assert(!createAuth(env).validSession(token))
+  assert(!auth.validSession('invalid'))
   const logout = await request(auth, 'POST', '/auth/logout', {
     cookie: sessionCookie,
     host: '192.168.1.2:3000',
@@ -273,4 +285,33 @@ test('OIDC login verifies state, PKCE, ID-token signature, nonce, and userinfo',
   assert.equal(auth.validSession(sessionCookie.split('=')[1]), false)
   assert.equal(auth.username(sessionCookie.split('=')[1]), null)
   assert.deepEqual(auth.entitlements(sessionCookie.split('=')[1]), [])
+})
+
+test('Expired sessions and OAuth states fail closed', async () => {
+  let nonce
+  const auth = createAuth(env, async (input) => {
+    const path = new URL(input).pathname
+    if (path.endsWith('.well-known/openid-configuration')) return reply(200, metadata)
+    if (path === '/jwks') return reply(200, { keys: [jwk] })
+    if (path === '/token') return reply(200, { id_token: idToken(nonce), access_token: 'access-token' })
+    if (path === '/userinfo') return reply(200, { sub: 'player-1', preferred_username: 'Hero' })
+    throw Error()
+  })
+  async function begin() {
+    const login = await request(auth, 'GET', '/auth/login')
+    const url = new URL(login.headers.Location)
+    nonce = url.searchParams.get('nonce')
+    return () =>
+      request(auth, 'GET', '/auth/callback?code=ok&state=' + url.searchParams.get('state'), {
+        cookie: login.headers['Set-Cookie'].split(';')[0],
+      })
+  }
+  const callback = await (await begin())()
+  const token = callback.headers['Set-Cookie'][0].split(';')[0].split('=')[1]
+  assert(auth.validSession(token))
+  const pending = await begin()
+  auth.sweep(Number.MAX_SAFE_INTEGER)
+  assert(!auth.validSession(token))
+  assert.equal(auth.account(token), null)
+  assert.equal((await pending()).status, 400)
 })

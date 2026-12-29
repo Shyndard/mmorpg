@@ -581,10 +581,11 @@ export function menu(mode, app) {
         'Système',
         [
           'Plein écran · dès l’entrée dans le monde',
-          'Échap · Fermer ou désélectionner  /  F3 · Diagnostic',
+          'Échap · Fermer ou désélectionner',
           ...(app.isGm
             ? [
                 'F4 · Maître du jeu  /  Stats du serveur  /  No clip dans l’onglet Monde',
+                'F3 · Diagnostic',
                 'Pouvoirs · 6 Souffle de givre  /  7 Grâce du veilleur  /  8 Bannissement',
               ]
             : []),

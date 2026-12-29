@@ -6,6 +6,7 @@ services:
       HOST: 0.0.0.0
       FROSTVALE_DEV: '0'
       FROSTVALE_PRODUCTION: '1'
+      FROSTVALE_PROXY_IPS: ${FROSTVALE_PROXY_IPS:?Définir les adresses exactes du proxy dans .env}
       FROSTVALE_SAVE_DIR: /app/save
       IAM_ISSUER: ${IAM_ISSUER:?Définir IAM_ISSUER dans .env}
       IAM_CLIENT_ID: ${IAM_CLIENT_ID:?Définir IAM_CLIENT_ID dans .env}

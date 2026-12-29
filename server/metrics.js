@@ -1,5 +1,6 @@
+import { Worker } from 'node:worker_threads'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, statSync, statfsSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, lstatSync, statfsSync } from 'node:fs'
 import { cpus, freemem, loadavg, totalmem, uptime } from 'node:os'
 import menu from '../config/gm-menu.json' with { type: 'json' }
 import { join } from 'node:path'
@@ -135,7 +136,7 @@ function folderSize(dir, limit = 5000) {
       if (entry.isDirectory()) walk(next)
       else if (entry.isFile()) {
         try {
-          bytes += statSync(next).size
+          bytes += lstatSync(next).size
           files++
         } catch {}
       }
@@ -175,4 +176,35 @@ export function instanceStats(saveDir) {
     disk: diskUsage(diskPath),
     saves: saveSample.value,
   }
+}
+
+// A single bounded request serves all staff. The game loop never waits for a probe.
+export function staffSampler(dir) {
+  const worker = new Worker(new URL('./stats-worker.js', import.meta.url), { workerData: dir, env: {} })
+  let last = -Infinity
+  let pending = false
+  let sample = { ram: {}, disk: {}, saves: {} }
+  worker.on('message', (value) => {
+    sample = value
+    pending = false
+  })
+  worker.on('error', () => {
+    console.error('Relevé système indisponible.')
+  })
+  worker.unref()
+  function read() {
+    const now = performance.now()
+    if (!pending && now - last >= menu.statsRefreshMs) {
+      last = now
+      pending = true
+      worker.postMessage(null)
+    }
+    return {
+      ...sample,
+      processUptime: Math.round(process.uptime()),
+      memory: { rss: process.memoryUsage.rss() },
+    }
+  }
+  read()
+  return read
 }

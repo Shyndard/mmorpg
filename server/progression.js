@@ -1,3 +1,4 @@
+import { fits, fitsBag } from './balances.js'
 import activityRules from '../config/activities.json' with { type: 'json' }
 import { activities, canUseProp } from '../shared/world.js'
 import { activityState, availableSteps, hunting } from '../shared/activities.js'
@@ -49,6 +50,7 @@ export function notify(sim, p, text, channel = 'Système') {
   sim.clients.get(p.id).send({ op: 'log', text, channel })
 }
 export function addItem(profile, item, quantity) {
+  if (!fitsBag(profile, item, quantity)) return false
   const count = (profile.bag[item] || 0) + quantity
   if (count) profile.bag[item] = count
   else delete profile.bag[item]
@@ -113,7 +115,7 @@ export function rewardKill(sim, p, mob) {
       : Math.max(1, Math.round(stats.gold * rewards.goldRate * (mob.boss ? bosses.goldMultiplier : 1)))) +
     (p.guild ? social.ranks[guildRank(p.guild.renown) - 1].gold : 0)
   const quantity = Math.random() < stats.bonusChance ? 2 : 1
-  profile.gold += gold
+  if (fits(profile.gold, gold)) profile.gold += gold
   addItem(profile, stats.loot, quantity)
   const drop = rollGear(p, mob)
   if (drop) addItem(profile, drop, 1)
@@ -171,6 +173,7 @@ export function useActivity(sim, p, index, slot) {
   const prop = activity && Number.isInteger(slot) && activity.steps[slot]
   if (
     !prop ||
+    !fits(p.profile.gold, activity.gold) ||
     p.noclip ||
     p.auto ||
     p.cast ||

@@ -218,6 +218,12 @@
   }
 }
 
+@media (min-width: 681px) {
+  #actions:has(#gmPowers:not([hidden])) ~ #near {
+    bottom: 13.6em;
+  }
+}
+
 /* Keep the sixth slot clear of chat and the journal buttons at full loadout. */
 #game:has(#slots > button:nth-child(5)) #actions {
   font-size: min(1em, max(10px, 1.18vw));
@@ -236,6 +242,10 @@
   }
 }
 @media (max-width: 680px) {
+  #game:has(#gmPowers:not([hidden])) {
+    /* Extra row of 3.6em at the action bar's 10px font size. */
+    --power-offset: 36px;
+  }
   #game #actions {
     bottom: 0.7em;
     font-size: min(10px, 3.4vw);
@@ -243,13 +253,13 @@
   #game #chat,
   #game #tools,
   #game #pause {
-    bottom: 7em;
+    bottom: calc(7em + var(--power-offset, 0px));
   }
   #game #gmOpen {
-    bottom: 10em;
+    bottom: calc(10em + var(--power-offset, 0px));
   }
   #game #near {
-    bottom: 16em;
+    bottom: calc(16em + var(--power-offset, 0px));
   }
   #slots #quickMount span {
     right: 0;

@@ -22,6 +22,8 @@ export function enemy(sim, p, id, pvp) {
   if (
     !living(other) ||
     other === p ||
+    (other.hidden && !p.gm) ||
+    other.instance ||
     other.god ||
     other.protectedUntil > sim.time ||
     (p.party && p.party === other.party) ||
@@ -186,6 +188,7 @@ export function hit(sim, source, target, base, skill = -1, lethal = false) {
 function reachable(p, mob, range) {
   return (
     living(mob) &&
+    (!mob.hidden || p.gm) &&
     !mob.returning &&
     distance(p, mob) <= range &&
     Math.abs(p.y - mob.y) <= range &&
