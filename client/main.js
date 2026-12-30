@@ -1,11 +1,12 @@
 import { quickMount } from '../shared/mounts.js'
-import { sound } from './sound.js'
+import { sound, alienPresence } from './sound.js'
 import { victory } from './rewards.js'
 import expeditions from '../config/expeditions.json' with { type: 'json' }
 import * as T from 'three'
 import { cutting } from './cutting.js'
 import { journal } from './book.js'
 import { unlocked } from '../shared/rules.js'
+import { mark } from './cartography.js'
 import { buildWorld } from './world.js'
 import { createHero } from './creation.js'
 import { sky } from './sky.js'
@@ -483,18 +484,28 @@ function receive(msg) {
       hour = msg.hour
       players = msg.players
       total = msg.total
+      const previousWorld = me()?.world
       const wasInDungeon = me()?.dungeon
       const wasGm = me()?.gm
       const hadCape = me()?.gmCape
       entities.state(msg)
       const p = me()
       if (!p) return
+      if (previousWorld && previousWorld !== p.world) {
+        target = null
+        controls.history.length = 0
+        cutter.clear()
+        entities.clearEffects()
+        mark(null)
+        app.open('')
+        previousMap = -Infinity
+      }
       if (p.dungeon && !wasInDungeon) {
         controls.az = controls.yaw = Math.atan2(raid.x - p.x, raid.z - p.z)
         controls.pitch = 0.27
       }
       controls.acknowledge(p.seq)
-      sound.update(p)
+      sound.update(p, dread)
       if (!playing || p.gm !== wasGm || p.gmCape !== hadCape) {
         const { kind, race, job, color, gm, gmCape } = p
         $('face').src = creator.portrait({ kind, race, job, color, gm, gmCape })
@@ -509,7 +520,7 @@ function receive(msg) {
         camera.fov = 55
         resize()
         initHUD(p, skill, app.consume, app)
-      }
+      } else if (previousWorld && previousWorld !== p.world) initHUD(p, skill, app.consume, app)
       syncGm(!!p.gm)
       if (!p.gm) $('debug').hidden = true
       if (!p.hp && dialog !== 'dead') app.open('dead')
@@ -567,7 +578,8 @@ let last = performance.now(),
   frames = 0,
   fps = 0,
   lastSample = last,
-  previousMap = 0
+  previousMap = 0,
+  dread = 0
 function frame(now) {
   if (fence) {
     if (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) {
@@ -603,7 +615,11 @@ function frame(now) {
       previousMap = now
     }
   }
-  const day = illuminate(t, hour, camera, profile)
+  const want = playing && p ? alienPresence(p, entities.all) : 0
+  const step = dt / 2.5
+  dread = playing ? dread + Math.max(-step, Math.min(step, want - dread)) : 0
+  if (playing && p) sound.update(p, dread)
+  const day = illuminate(t, hour, camera, profile, p?.world, dread)
   world.update(
     playing && p ? p.x : camera.position.x,
     playing && p ? p.z : camera.position.z,
@@ -615,6 +631,8 @@ function frame(now) {
     playing && p?.instance,
     p?.room,
     book.profile?.activities,
+    p?.world,
+    playing ? entities.all : null,
   )
   renderer.render(scene, camera)
   if (software) {

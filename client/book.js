@@ -103,6 +103,7 @@ export function journal(app, send, me, all, portrait, renderer) {
     profile,
     lots,
     level,
+    currentWorld,
     near,
     marketFilter = ''
   const action = (action, data = {}) => send({ op: 'action', action, target: merchant, ...data })
@@ -314,6 +315,8 @@ export function journal(app, send, me, all, portrait, renderer) {
     )
   }
   function questList(npc) {
+    if (me().world === 'plelan')
+      return element(content, 'p', 'Aucune quête à Plélan-le-Grand. Retrouvez votre journal sur Frostvale.')
     const view = npc ? 'active' : choose('quests', { active: 'En cours', boss: 'Boss', history: 'Terminées' })
     if (view === 'boss') return bossList()
     const relevant = quests
@@ -999,13 +1002,14 @@ export function journal(app, send, me, all, portrait, renderer) {
     }
     profile = msg.profile ?? profile
     lots = msg.lots ?? lots
-    const changed = level !== p.level
+    const changed = level !== p.level || currentWorld !== p.world
+    currentWorld = p.world
     level = p.level
     if (msg.profile || changed) {
       shortcuts.t.classList.toggle('ready', points(level, profile.learned) > 0)
       shortcuts.j.classList.toggle(
         'ready',
-        profile.quests.some((n, i) => n === quests[i].count),
+        p.world !== 'plelan' && profile.quests.some((n, i) => n === quests[i].count),
       )
     }
     if (msg.profile || msg.entities.some((e) => e.kind === 'npc')) {

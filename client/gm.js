@@ -6,6 +6,7 @@ import { icon } from './icons.js'
 import serverRules from '../config/server.json' with { type: 'json' }
 import { $ } from './hud.js'
 import { maxLevel } from '../shared/rules.js'
+import plelan from '../config/plelan.json' with { type: 'json' }
 import { places } from '../shared/world.js'
 import monsters from '../config/monsters.json' with { type: 'json' }
 import skills from '../config/skills.json' with { type: 'json' }
@@ -392,11 +393,27 @@ function worldTab(body) {
   }
 
   const travel = card(grid, 'Téléportation', 'map')
-  const destRow = element(travel, 'div', '', 'gmTools')
-  const dest = element(destRow, 'select')
-  dest.ariaLabel = 'Destination'
-  places.forEach((place, index) => dest.add(new Option(place.name, String(index))))
-  button(destRow, 'Téléporter', () => app.gmAction({ action: 'teleport', place: Number(dest.value) }))
+  const away = self.world === 'plelan'
+  const transfer = button(travel.querySelector('h3'), away ? 'Retour à Frostvale' : 'Plélan-le-Grand', () =>
+    app.gmAction({ action: 'zone', world: away ? 'frostvale' : 'plelan' }),
+  )
+  transfer.id = 'gmZone'
+  if (away) {
+    const shortcuts = element(travel, 'div', '', 'gmActions')
+    for (const place of [plelan.forges, plelan.paimpont, plelan.grotto]) {
+      const { name, x, z, approach = 0 } = place
+      const shortcut = button(shortcuts, approach ? 'La Grotte' : name, () =>
+        app.gmAction({ action: 'teleport', x, z: z + approach }),
+      )
+      shortcut.title = name
+    }
+  } else {
+    const destRow = element(travel, 'div', '', 'gmTools')
+    const dest = element(destRow, 'select')
+    dest.ariaLabel = 'Destination'
+    places.forEach((place, index) => dest.add(new Option(place.name, String(index))))
+    button(destRow, 'Téléporter', () => app.gmAction({ action: 'teleport', place: Number(dest.value) }))
+  }
   const coord = element(travel, 'form', '', 'gmTools')
   const coordinate = (label, value) =>
     field(coord, label, Number(value.toFixed(1)), {
@@ -411,13 +428,19 @@ function worldTab(body) {
     event.preventDefault()
     app.gmAction({ action: 'teleport', x: x.valueAsNumber, z: z.valueAsNumber })
   }
-  if (!self.hp) button(travel, 'Réanimer à Fort-Givre', () => app.gmAction({ action: 'revive' }))
+  if (!self.hp)
+    button(travel, away ? 'Réanimer à Plélan' : 'Réanimer à Fort-Givre', () =>
+      app.gmAction({ action: 'revive' }),
+    )
 
   const environment = card(grid, 'Environnement', 'sun')
   const spawnRow = element(environment, 'div', '', 'gmTools')
+  spawnRow.hidden = away
   const spawn = element(spawnRow, 'select')
   spawn.ariaLabel = 'Créature'
-  monsters.forEach((mob, type) => spawn.add(new Option(mob.name, String(type))))
+  monsters.forEach((mob, type) => {
+    if ((mob.world ?? 'frostvale') === 'frostvale') spawn.add(new Option(mob.name, String(type)))
+  })
   button(spawnRow, 'Faire apparaître', () => app.gmAction({ action: 'spawn', type: Number(spawn.value) }))
   const hourRow = element(environment, 'form', '', 'gmTools')
   const hour = field(hourRow, 'Heure du monde', Math.floor(app.hour), {

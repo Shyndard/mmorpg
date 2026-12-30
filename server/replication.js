@@ -12,6 +12,7 @@ export function snapshot(e, time = 0) {
     id: e.id,
     kind: e.kind,
     instance: e.instance,
+    world: e.world,
     dungeon: !!e.dungeon,
     name: e.name,
     x: round(e.x),
@@ -202,8 +203,8 @@ function updateStumps(sim) {
 
 function syncTrees(sim, observer, remove) {
   const { p, c, next, entities } = observer
-  const stumps = p.instance ? null : sim.stumps
-  if (!p.instance) {
+  const stumps = p.instance || p.world === 'plelan' ? null : sim.stumps
+  if (stumps) {
     for (const tree of sim.nearbyTrees(p)) {
       const version = tree.cutter || true
       next.set(tree.id, version)

@@ -1,5 +1,5 @@
 {
-  "speed": 7.8, "jump": 8, "gravity": 21, "swim": 4.6,
+  "maxSlope": 0.91, "speed": 7.8, "jump": 8, "gravity": 21, "swim": 4.6,
   "noclipSpeed": 28, "noclipFloor": -4, "noclipCeiling": 96,
   "spawn": {"x":0,"z":10,"yaw":3.14159265359},
   "startingHour": 10, "daySeconds": 720, "repeatQuestDelay": 86400,

@@ -5,6 +5,8 @@ import { maxLevel } from '../shared/rules.js'
 export function command(sim, c, p, text) {
   if (!c.dev) return sim.error(p, 'Commandes réservées au développement local.')
   const [cmd, ...args] = text.split(/\s+/)
+  if (p.world === 'plelan' && ['/spawn', '/teleport'].includes(cmd))
+    return sim.error(p, 'Commande indisponible sur cette carte.')
   const [a, b] = args.map(Number)
   const feedback = (text) => c.send({ op: 'chat', name: 'Frostvale', text, channel: 'Système' })
   switch (cmd) {
@@ -29,6 +31,8 @@ export function command(sim, c, p, text) {
     case '/spawn': {
       const type = a ?? 0
       if (!Number.isInteger(type) || !monsters[type]) break
+      if ((monsters[type].world ?? 'frostvale') !== (p.world ?? 'frostvale'))
+        return sim.error(p, 'Cette créature n’appartient pas à cette carte.')
       if (sim.extra >= server.maxExtraMobs)
         return sim.error(p, 'Limite de créatures supplémentaires atteinte.')
       const m = sim.spawn(type, p.x + Math.sin(p.yaw) * 2.6, p.z + Math.cos(p.yaw) * 2.6)

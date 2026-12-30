@@ -1,3 +1,4 @@
+import plelan from '../config/plelan.json' with { type: 'json' }
 import * as T from 'three'
 import { profileKey } from './graphics.js'
 
@@ -127,13 +128,14 @@ export function sky(scene, renderer) {
   scene.add(snow)
   const c = (x) => new T.Color(x)
   let last = ''
-  return (t, hour, camera, profile) => {
-    const key = profileKey(profile)
+  return (t, hour, camera, profile, world, dread = 0) => {
+    mountain.visible = world !== 'plelan'
+    const key = profileKey(profile) + (world === 'plelan' ? '/plelan' : '')
     if (key !== last) {
       renderer.shadowMap.enabled = sun.castShadow = profile.shadows
       snow.visible = profile.flakes > 0
       snowGeo.setDrawRange(0, profile.flakes)
-      fog.near = profile.far * 0.23
+      fog.near = profile.far * (world === 'plelan' ? plelan.fogStart : 0.23)
       fog.far = profile.far
       last = key
     }
@@ -161,6 +163,16 @@ export function sky(scene, renderer) {
       .copy(c(0x08122f))
       .lerp(c(0x509ee5), day)
       .lerp(c(0x746ab0), gold * 0.85)
+    if (world === 'plelan') {
+      const near = Math.max(0, Math.min(1, dread))
+      sun.intensity *= 0.7 - near * 0.66
+      fill.intensity *= 0.74 - near * 0.7
+      sun.color.lerp(c(0x4a5860), 0.38).lerp(c(0x0c1214), near * 0.72)
+      fill.color.lerp(c(0x2a363c), 0.42).lerp(c(0x080c0e), near * 0.76)
+      fog.color.copy(c(0x141c1c)).lerp(c(0x4a5854), day * 0.55).lerp(c(0x020304), near * 0.92)
+      uniforms.topColor.value.copy(c(0x070b0e)).lerp(c(0x314248), day * 0.7).lerp(c(0x010203), near * 0.94)
+      fog.near = Math.max(5, profile.far * (plelan.fogStart - near * 0.38))
+    }
     uniforms.day.value = day
     uniforms.gold.value = gold
     dome.position.copy(camera.position)

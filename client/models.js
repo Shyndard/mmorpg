@@ -21,6 +21,14 @@ const black = 0x1d1927,
   strap = 0x964934,
   red = 0xd9373d
 const mat = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.72 })
+const alienMat = new T.MeshStandardMaterial({
+  vertexColors: true,
+  side: T.DoubleSide,
+  roughness: 0.34,
+  emissive: 0xd8ffe8,
+  emissiveIntensity: 1.45,
+  fog: false,
+})
 const cache = new Map()
 const mix = (c, d, f) => new T.Color(c).lerp(new T.Color(d), f)
 const v = ([x, y, z]) => new T.Vector3(x, y, z)
@@ -1077,12 +1085,74 @@ function sentinel(root, { shape, tint }) {
     })
   }
 }
+function alien(root, { tint }) {
+  const skin = tint || 0xd5ddd0,
+    shade = mix(skin, navy, 0.42),
+    glow = 0x9dffb4
+  const base = 1.18
+  const body = part(root, 'body', 0, base, 0)
+  const head = part(body, 'head', 0, 1.08, 0.02)
+  paint(
+    body,
+    ({ loft, oval, rod }) => {
+      loft(shade, [
+        [-1.12, 0.16, 0.13],
+        [-0.42, 0.2, 0.16],
+        [0.08, 0.22, 0.17],
+        [0.52, 0.18, 0.14],
+        [0.78, 0.12, 0.1],
+      ])
+      oval(skin, 0, 0.18, 0.04, 0.2, 0.42, 0.16)
+      rod(shade, [-0.08, 0.62, -0.02], [0.08, 0.62, -0.02], 0.05, 0.04)
+    },
+    alienMat,
+  )
+  paint(
+    head,
+    ({ oval, loft, jewel }) => {
+    loft(skin, [
+      [-0.28, 0.22, 0.2],
+      [0.02, 0.34, 0.3],
+      [0.38, 0.3, 0.26],
+      [0.62, 0.16, 0.14],
+    ])
+    oval(shade, 0, 0.08, -0.12, 0.22, 0.28, 0.16)
+    for (const s of sides) {
+      oval(black, s * 0.13, 0.12, 0.24, 0.11, 0.14, 0.07)
+      jewel(glow, s * 0.13, 0.12, 0.3, 0.035, 0.045, 0.03)
+    }
+    },
+    alienMat,
+  )
+  for (const s of sides) {
+    const leg = part(body, 'leg' + s, s * 0.12, -0.08, 0)
+    paint(
+      leg,
+      ({ rod, oval }) => {
+        rod(skin, [0, 0, 0], [s * 0.02, -1.08, 0.02], 0.07, 0.05)
+        oval(shade, s * 0.02, -1.1, 0.08, 0.08, 0.05, 0.14)
+      },
+      alienMat,
+    )
+    const arm = part(body, 'arm' + s, s * 0.26, 0.58, 0.02)
+    paint(
+      arm,
+      ({ rod, oval }) => {
+        rod(skin, [0, 0, 0], [s * 0.06, -1.18, 0.08], 0.055, 0.04)
+        oval(shade, s * 0.07, -1.2, 0.12, 0.07, 0.06, 0.1)
+      },
+      alienMat,
+    )
+  }
+}
 function creature(root, type) {
   const variant = monsters[type]
   if (variant?.shape)
-    return ['oracle', 'crossbow', 'paladin'].includes(variant.shape)
-      ? sentinel(root, variant)
-      : wildBeast(root, variant)
+    return variant.shape === 'alien'
+      ? alien(root, variant)
+      : ['oracle', 'crossbow', 'paladin'].includes(variant.shape)
+        ? sentinel(root, variant)
+        : wildBeast(root, variant)
   type = variant?.model ?? type
   if (type >= 5) return aquatic(root, type)
   const marmot = type === 0,
@@ -1294,6 +1364,7 @@ export function disposeModels() {
   for (const group of cache.values()) group.traverse((node) => node.geometry?.dispose())
   cache.clear()
   mat.dispose()
+  alienMat.dispose()
 }
 function makeRod(hand) {
   const pole = part(hand, 'pole', -0.124, -0.628, 0.19)
@@ -1460,6 +1531,83 @@ function animateGmAura(aura, e, t) {
     aura.children[i].position.y = Math.sin(t * frequency + i) * bob
 }
 
+const alienPool = new T.CircleGeometry(10.4, 28).rotateX(-pi / 2)
+const alienRing = new T.RingGeometry(5.4, 7.6, 28).rotateX(-pi / 2)
+const alienRingOuter = new T.RingGeometry(8.8, 11.6, 32).rotateX(-pi / 2)
+const alienHaze = new T.CylinderGeometry(7.2, 10.2, 6.4, 18, 1, true)
+const alienMote = new T.OctahedronGeometry(0.34)
+const alienFade = 2.5
+
+function alienGlow(color, opacity) {
+  const material = new T.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+    side: T.DoubleSide,
+    fog: false,
+    forceSinglePass: true,
+  })
+  material.userData.base = opacity
+  return material
+}
+
+function makeAlienAura(group) {
+  const aura = part(group, 'alienAura')
+  aura.raycast = () => false
+  const pool = new T.Mesh(alienPool, alienGlow(0x6dffb0, 0.07))
+  const ring = new T.Mesh(alienRing, alienGlow(0xb8ffd4, 0.26))
+  const outer = new T.Mesh(alienRingOuter, alienGlow(0xc9a0ff, 0.2))
+  const haze = new T.Mesh(alienHaze, alienGlow(0x8dffc4, 0.1))
+  pool.position.y = 0.1
+  ring.position.y = 0.14
+  outer.position.y = 0.16
+  haze.position.y = 2.8
+  aura.add(pool, ring, outer, haze)
+  const motes = new T.InstancedMesh(alienMote, alienGlow(0xffffff, 0.7), 18)
+  motes.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  motes.boundingSphere = new T.Sphere(new T.Vector3(), 12)
+  for (let i = 0; i < motes.count; i++) motes.setColorAt(i, new T.Color(i % 2 ? 0xe7fff2 : 0xd7b6ff))
+  aura.add(motes)
+  aura.userData.bits = { pool, ring, outer, haze, motes }
+  aura.userData.presence = 0
+  return aura
+}
+
+const moteTransform = new T.Matrix4()
+
+export function updateAlienAura(aura, e, t, distance, dt = 0) {
+  const want =
+    e.anim !== 'dead' && e.hp !== 0 ? Math.max(0, Math.min(1, (32 - distance) / 20)) : 0
+  const step = Math.max(0, dt) / alienFade
+  const held = aura.userData.presence || 0
+  const near = held + Math.max(-step, Math.min(step, want - held))
+  aura.userData.presence = near
+  aura.visible = near > 0.02
+  if (!aura.visible) return
+  const pulse = 0.72 + 0.28 * Math.sin(t * 2.6)
+  const { pool, ring, outer, haze, motes } = aura.userData.bits
+  aura.rotation.y = t * 0.22 - aura.parent.rotation.y
+  ring.rotation.y = t * 0.55
+  outer.rotation.y = -t * 0.34
+  haze.scale.setScalar(0.94 + 0.08 * Math.sin(t * 1.7))
+  pool.scale.setScalar(0.96 + 0.05 * Math.sin(t * 1.3))
+  for (const mesh of aura.children) mesh.material.opacity = mesh.material.userData.base * near * pulse
+  for (let i = 0; i < motes.count; i++) {
+    const phase = (i * pi) / 9
+    const a = t * (0.7 + phase * 0.08) + phase
+    const orbit = 2.6 + (i % 6) * 1.45
+    moteTransform.makeRotationY(a).setPosition(
+      Math.sin(a) * orbit,
+      0.45 + (i % 4) * 0.62 + Math.sin(t * 2.1 + phase) * 0.45,
+      Math.cos(a) * orbit,
+    )
+    motes.setMatrixAt(i, moteTransform)
+  }
+  motes.instanceMatrix.needsUpdate = true
+}
+
 export function wearsGmCape(e) {
   return e?.kind === 'player' && !!e.gm && e.gmCape !== false
 }
@@ -1533,6 +1681,8 @@ export function model(e, { showAura = true } = {}) {
   })
   if (gm) {
     if (showAura) bones.gmAura = makeGmAura(group)
+  } else if (e.kind === 'mob' && monsters[e.type]?.shape === 'alien') {
+    bones.alienAura = makeAlienAura(group)
   } else if (e.kind === 'player') {
     outfit(bones, e.gear)
     if (e.gear?.head) group.userData.height = new T.Box3().setFromObject(group, true).max.y

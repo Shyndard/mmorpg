@@ -52,13 +52,16 @@ let useSkill, slotKey, consumeItem, mountButton
 export function initHUD(p, use, consume, app) {
   $('feed').replaceChildren()
   line(
-    'Bienvenue à Fort-Givre ! Contournez la fontaine puis suivez la route du nord pour trouver les marmottes.',
+    p.world === 'plelan'
+      ? 'Bienvenue à Plélan-le-Grand. Des présences hostiles rôdent dans les bois. /zone frostvale pour revenir.'
+      : 'Bienvenue à Fort-Givre ! Contournez la fontaine puis suivez la route du nord pour trouver les marmottes.',
     undefined,
     'Système',
   )
   line('V pour tourner la vue · E pour interagir · J pour les quêtes · Tab pour cibler', undefined, 'Aide')
   line('H pour les montures · R pour monter · M pour les métiers · L pour les collections', undefined, 'Aide')
-  line('P pour le JcJ · Dans le périmètre bleu, la garde poursuit les agresseurs.', undefined, 'Aide')
+  if (p.world !== 'plelan')
+    line('P pour le JcJ · Dans le périmètre bleu, la garde poursuit les agresseurs.', undefined, 'Aide')
   line(
     'G · Groupe   U · Guilde   C · Carte   K · Équipement   F · Familier   5 · Consommable',
     undefined,
@@ -252,7 +255,7 @@ export function updateHUD(p, target, profile, allies = [], app) {
     const enemy = target.kind === 'mob'
     const duel = target.kind === 'player' && p.auto === target.id
     const ally = (p.guild && p.guild === target.guild) || allies.some((a) => a.id === target.id)
-    const guarded = inTown(p.x, p.z) || inTown(target.x, target.z)
+    const guarded = p.world !== 'plelan' && (inTown(p.x, p.z) || inTown(target.x, target.z))
     const button = $('pvp')
     button.hidden = !!p.instance || target.kind !== 'player' || target === p || !target.hp || !!ally
     button.disabled = target.protected || Math.hypot(p.x - target.x, p.z - target.z) > game.targetDistance
@@ -306,13 +309,16 @@ function warnDanger(p) {
       'Cette zone a ' + gap + ' niveaux de plus que vous. C’est trop dangereux.'
 }
 export function map(p, entities, angle, hour, allies, lairs, records) {
-  $('location').textContent = p.dungeon
-    ? p.rift
-      ? 'Puits oublié · Niv. ' + p.rift.level
-      : raid.dungeon.arena + ' · Niv. ' + raid.dungeon.level
-    : p.instance
-      ? p.guild + (p.room == null ? ' · Maison' : ' · Chambre ' + (p.room + 1))
-      : zone(p.x, p.z) + ' · Niv. ' + areaLevel(p)
+  $('location').textContent =
+    p.world === 'plelan'
+      ? zone(p.x, p.z, p.world)
+      : p.dungeon
+        ? p.rift
+          ? 'Puits oublié · Niv. ' + p.rift.level
+          : raid.dungeon.arena + ' · Niv. ' + raid.dungeon.level
+        : p.instance
+          ? p.guild + (p.room == null ? ' · Maison' : ' · Chambre ' + (p.room + 1))
+          : zone(p.x, p.z) + ' · Niv. ' + areaLevel(p)
   warnDanger(p)
   $('time').textContent = [Math.floor(hour), Math.floor((hour % 1) * 60)]
     .map((n) => ('0' + n).slice(-2))
@@ -323,48 +329,50 @@ export function map(p, entities, angle, hour, allies, lairs, records) {
   ctx.translate(160, 160)
   ctx.scale(3.35, 3.35)
   ctx.translate(-p.x, -p.z)
-  terrain(ctx)
-  dot(0, 0, 6, '#ac9984')
-  dot(0, 0, 2.4, '#2b7286')
-  ctx.fillStyle = '#42768f'
-  for (let z = -38; z < 90; z++) ctx.fillRect(river(z) - 5, z, 10, 1.1)
-  ctx.beginPath()
-  ctx.ellipse(119, -31, 42, 28, 0, 0, 7)
-  ctx.fill()
-  for (const { x, z, radius } of world.ponds ?? []) {
+  terrain(ctx, p.world)
+  if (p.world !== 'plelan') {
+    dot(0, 0, 6, '#ac9984')
+    dot(0, 0, 2.4, '#2b7286')
+    ctx.fillStyle = '#42768f'
+    for (let z = -38; z < 90; z++) ctx.fillRect(river(z) - 5, z, 10, 1.1)
     ctx.beginPath()
-    ctx.arc(x, z, radius, 0, Math.PI * 2)
+    ctx.ellipse(119, -31, 42, 28, 0, 0, 7)
     ctx.fill()
-  }
-  ctx.fillStyle = '#775d43'
-  ctx.fillRect(70, -2, 12, 4)
-  trees.forEach(([x, z, r], i) => {
-    if (Math.abs(x - p.x) < 49 && Math.abs(z - p.z) < 49 && entities.get('f' + i)?.hp !== 0)
-      dot(x, z, r * 0.2, '#345e60')
-  })
-  ctx.strokeStyle = '#33639e'
-  ctx.lineWidth = 0.9
-  ctx.strokeRect(-cityRadius, -cityRadius, 2 * cityRadius, 2 * cityRadius)
-  ctx.fillStyle = '#5e4650'
-  for (const [x, z] of world.houses) ctx.fillRect(x - 4, z - 3.5, 8, 7)
-  dot(social.house.door.x, social.house.door.z, 2.4, '#352346')
-  dot(social.house.door.x, social.house.door.z, 1.8, '#feb6ed')
-  ctx.fillStyle = '#43495a'
-  ctx.fillRect(-24, -262, 48, 64)
-  ctx.fillStyle = '#84869d'
-  ctx.fillRect(-4, -258, 8, 63)
-  for (const [i, boss] of [...bosses.variants, raid].entries()) {
-    if (boss.disabled || !lairs.includes(boss === raid ? raidLairId : bossLairId(i))) continue
-    dot(boss.x, boss.z, 3.8, '#182130')
-    dot(boss.x, boss.z, 2.7, boss === raid ? '#ff785f' : '#ffce67')
-  }
-  if (lairs.includes(raidLairId + 1)) dot(raid.dungeon.door.x, raid.dungeon.door.z, 2.5, '#be7fff')
-  if (p.dungeon) {
-    ctx.fillStyle = '#19213f'
-    ctx.fillRect(p.x - 50, p.z - 50, 100, 100)
-    dot(raid.x, raid.z, raid.radius, '#567596')
-    dot(raid.x, raid.z, raid.radius - 1, '#243751')
-    dot(raid.dungeon.exit.x, raid.dungeon.exit.z, 2.2, '#58ffd6')
+    for (const { x, z, radius } of world.ponds ?? []) {
+      ctx.beginPath()
+      ctx.arc(x, z, radius, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    ctx.fillStyle = '#775d43'
+    ctx.fillRect(70, -2, 12, 4)
+    trees.forEach(([x, z, r], i) => {
+      if (Math.abs(x - p.x) < 49 && Math.abs(z - p.z) < 49 && entities.get('f' + i)?.hp !== 0)
+        dot(x, z, r * 0.2, '#345e60')
+    })
+    ctx.strokeStyle = '#33639e'
+    ctx.lineWidth = 0.9
+    ctx.strokeRect(-cityRadius, -cityRadius, 2 * cityRadius, 2 * cityRadius)
+    ctx.fillStyle = '#5e4650'
+    for (const [x, z] of world.houses) ctx.fillRect(x - 4, z - 3.5, 8, 7)
+    dot(social.house.door.x, social.house.door.z, 2.4, '#352346')
+    dot(social.house.door.x, social.house.door.z, 1.8, '#feb6ed')
+    ctx.fillStyle = '#43495a'
+    ctx.fillRect(-24, -262, 48, 64)
+    ctx.fillStyle = '#84869d'
+    ctx.fillRect(-4, -258, 8, 63)
+    for (const [i, boss] of [...bosses.variants, raid].entries()) {
+      if (boss.disabled || !lairs.includes(boss === raid ? raidLairId : bossLairId(i))) continue
+      dot(boss.x, boss.z, 3.8, '#182130')
+      dot(boss.x, boss.z, 2.7, boss === raid ? '#ff785f' : '#ffce67')
+    }
+    if (lairs.includes(raidLairId + 1)) dot(raid.dungeon.door.x, raid.dungeon.door.z, 2.5, '#be7fff')
+    if (p.dungeon) {
+      ctx.fillStyle = '#19213f'
+      ctx.fillRect(p.x - 50, p.z - 50, 100, 100)
+      dot(raid.x, raid.z, raid.radius, '#567596')
+      dot(raid.x, raid.z, raid.radius - 1, '#243751')
+      dot(raid.dungeon.exit.x, raid.dungeon.exit.z, 2.2, '#58ffd6')
+    }
   }
   for (const e of entities.values())
     if (e !== p && e.hp && Math.abs(p.x - e.x) < 48 && Math.abs(p.z - e.z) < 48) {
@@ -501,7 +509,10 @@ export function menu(mode, app) {
   if (mode === 'dead') {
     add('h2', 'Vous êtes tombé')
     add('p', 'Votre niveau et votre expérience sont conservés.')
-    button('Revenir à Fort-Givre', app.revive).className = 'primary'
+    button(
+      app.self.world === 'plelan' ? 'Revenir au centre de Plélan' : 'Revenir à Fort-Givre',
+      app.revive,
+    ).className = 'primary'
   } else if (mode === 'lost') {
     add('h2', 'Connexion perdue')
     add('p', 'La session multijoueur est terminée.')

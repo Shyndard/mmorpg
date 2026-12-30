@@ -114,6 +114,7 @@ function invitation(sim, p, kind) {
   if (
     invite.expires <= sim.time ||
     sender?.[kind]?.id !== invite.team ||
+    sender.world !== p.world ||
     !manager(sender[kind], seat(kind, sender))
   ) {
     delete p.invites[kind]
@@ -189,7 +190,7 @@ export function socialAction(sim, p, { kind, action, target, name, index }) {
     )
   }
   if (action === 'invite') {
-    if (!other || other === p) return error('Aventurier indisponible.')
+    if (!other || other === p || other.world !== p.world) return error('Aventurier indisponible.')
     if (full(team) || other[kind]) return error('Invitation impossible.')
     if (invitation(sim, other, kind)) return error('Une invitation est déjà en attente.')
     other.invites[kind] = { from: p.id, team: team.id, expires: sim.time + rules.inviteSeconds }
@@ -222,7 +223,7 @@ export function socialAction(sim, p, { kind, action, target, name, index }) {
     else if (action === 'demote') team.officers.delete(mate)
     return
   }
-  if (!other || other === p) return error('Aventurier indisponible.')
+  if (!other || other === p || other.world !== p.world) return error('Aventurier indisponible.')
   if (other[kind] !== team || team.leader !== p.id) return error('Action réservée au chef.')
   if (action === 'kick') {
     leave(sim, other, kind)
@@ -253,11 +254,18 @@ export function teamChat(sim, p, kind, text) {
 
 // Public presence is shared. Invitations, house contents and vitals stay per recipient.
 export function updateDirectory(sim) {
-  const previous = sim.directory
+  sim.directories ??= new Map()
+  for (const world of ['frostvale', 'plelan']) updateWorldDirectory(sim, world)
+}
+
+function updateWorldDirectory(sim, world) {
+  const previous = sim.directories.get(world)
   const entries = new Map()
   const upsert = [],
     remove = []
-  for (const { id, name, job, level, party, guild } of sim.players.values()) {
+  for (const hero of sim.players.values()) {
+    if (hero.world !== world) continue
+    const { id, name, job, level, party, guild } = hero
     let row = previous?.entries.get(id)
     if (
       !row ||
@@ -274,7 +282,7 @@ export function updateDirectory(sim) {
   }
   if (previous) for (const id of previous.entries.keys()) if (!entries.has(id)) remove.push(id)
   if (!previous || upsert.length || remove.length)
-    sim.directory = { entries, players: [...entries.values()], delta: { upsert, remove } }
+    sim.directories.set(world, { world, entries, players: [...entries.values()], delta: { upsert, remove } })
 }
 
 export function socialState(sim, p, c, changes) {
@@ -287,20 +295,22 @@ export function socialState(sim, p, c, changes) {
       info[kind] = {
         name: team.name,
         leader: kind === 'guild' ? liveGuildId(sim, team.leader) : team.leader,
-        members: Array.from(team.members, (id) => {
-          if (kind !== 'guild') return { id, role: role(team, id) }
-          const live = onlineMember(sim, id)
-          const saved = team.names.get(id) || {}
-          return {
-            id: live?.id || id,
-            key: id,
-            name: live?.name || saved.name || id,
-            role: role(team, id),
-            job: live?.job ?? saved.job ?? 0,
-            level: live?.level ?? saved.level ?? 1,
-            online: !!live,
-          }
-        }),
+        members: Array.from(team.members)
+          .filter((id) => kind === 'guild' || sim.players.get(id)?.world === p.world)
+          .map((id) => {
+            if (kind !== 'guild') return { id, role: role(team, id) }
+            const live = onlineMember(sim, id)
+            const saved = team.names.get(id) || {}
+            return {
+              id: live?.id || id,
+              key: id,
+              name: live?.name || saved.name || id,
+              role: role(team, id),
+              job: live?.job ?? saved.job ?? 0,
+              level: live?.level ?? saved.level ?? 1,
+              online: !!live,
+            }
+          }),
         renown: team.renown,
         counts: team.counts?.slice(),
         gold: team.gold,
@@ -308,21 +318,22 @@ export function socialState(sim, p, c, changes) {
       }
   }
   const version = JSON.stringify(info)
-  if (!c.compact || !c.directory) {
-    if (c.social !== version || c.directory !== sim.directory)
-      changes.social = { ...info, players: sim.directory.players }
+  const directory = sim.directories.get(p.world)
+  if (!c.compact || c.directory?.world !== p.world) {
+    if (c.social !== version || c.directory !== directory)
+      changes.social = { ...info, players: directory.players }
   } else {
     if (c.social !== version) changes.social = info
-    if (c.directory !== sim.directory) changes.roster = sim.directory.delta
+    if (c.directory !== directory) changes.roster = directory.delta
   }
-  c.directory = sim.directory
+  c.directory = directory
   c.social = version
   if (!p.party && !c.allies) return
   const allies = []
   for (const id of p.party?.members || []) {
     if (id === p.id) continue
     const a = sim.players.get(id)
-    if (!a || (a.hidden && !p.gm)) continue
+    if (!a || a.world !== p.world || (a.hidden && !p.gm)) continue
     allies.push({
       id,
       name: a.name,

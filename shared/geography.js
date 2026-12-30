@@ -12,11 +12,15 @@ export const lairPoints = [...bosses.variants]
 lairPoints.splice(raidLairId, 0, raid, raid.dungeon.door)
 export const { wells } = expeditions
 export const nearWell = (p) =>
-  p.instance ? -1 : wells.findIndex((w) => Math.hypot(w.x - p.x, w.z - p.z) < expeditions.reach)
+  p.world === 'plelan' || p.instance
+    ? -1
+    : wells.findIndex((w) => Math.hypot(w.x - p.x, w.z - p.z) < expeditions.reach)
 export const landmarks = world.places.filter((p) => p.kind && !['castle', 'city'].includes(p.kind))
 export const capitalDistance = (x, z) => Math.max(Math.abs(x - capital.x), Math.abs(z - capital.z))
 export const nearRelay = (p) =>
-  p.instance ? -1 : relays.findIndex((r) => Math.hypot(p.x - r.x, p.z - r.z) < world.relayRange)
+  p.world === 'plelan' || p.instance
+    ? -1
+    : relays.findIndex((r) => Math.hypot(p.x - r.x, p.z - r.z) < world.relayRange)
 
 // Shared polygon edges are sampled in a canonical direction. The same vertices
 // drive the atlas, danger checks and terrain, even along a winding frontier.

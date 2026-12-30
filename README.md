@@ -167,7 +167,7 @@ Chaque héros reçoit son or et son expérience à la dernière étape. Vous pou
 
 **R** ou un clic sur le fer à cheval invoque votre favorite ou vous fait descendre. Sans favorite, vous appelez la monture disponible la plus rapide. Sans monture, vous ouvrez le journal. Pour changer de monture ponctuellement, double-cliquez sur son nom ou choisissez **Invoquer**. Le serveur mémorise la favorite de chaque héros. La nage, une récolte, le combat et les intérieurs vous font descendre. Attendez la fin du combat pour remonter.
 
-**Son.** Le jeu lance la musique après interaction avec le navigateur. Les grottes et les puits ont leur propre ambiance. Réglez séparément la musique et les effets dans **Échap → Son**. Le navigateur mémorise les niveaux sonores.
+**Son.** Le jeu lance la musique après interaction avec le navigateur. Les grottes, les puits et Plélan-le-Grand ont leur propre ambiance. Réglez séparément la musique et les effets dans **Échap → Son**. Le navigateur mémorise les niveaux sonores.
 
 **Exploration.** Guettez les puits temporaires près des chemins. Ils donnent accès à des combats en instance à durée limitée, en solo ou en groupe, et ne figurent pas sur la carte. Retrouvez les variantes chromatiques vaincues dans **L → Tableau de chasse**.
 
@@ -318,6 +318,22 @@ Le journal, les boutiques, les ateliers, la carte et les menus système utilisen
 **Poulpovort** est le profil le plus léger. Il réduit la résolution 3D à 50 % sur chaque axe, limite la vue à 80 m et simplifie la végétation. Il coupe les flocons, les ombres dynamiques et les lumières ponctuelles. Pour désactiver aussi l’anticrénelage dès la création du contexte WebGL, ouvrez [Poulpovort](http://localhost:3000/?quality=poulpovort) avant de rejoindre la partie.
 
 Le jeu se joue sur ordinateur, au clavier et à la souris. Dans l’eau, le héros nage. Dans un bâtiment, le toit et les murs du côté de la caméra se masquent, comme dans une maison de guilde. Les monstres et habitants trop éloignés ne sont pas affichés.
+
+## Plélan-le-Grand · carte réservée aux MJ
+
+Démarrez le jeu avec `npm run dev` et connectez un héros dont le compte IAM possède le droit `game-master`. Le changement de carte fonctionne aussi en production, indépendamment de `FROSTVALE_DEV`.
+
+- Depuis l’extérieur, saisissez `/zone plelan` dans le chat pour arriver au centre de Plélan-le-Grand. Seuls votre héros et son familier invoqué voyagent.
+- Utilisez `/zone frostvale` pour retrouver votre position de départ. Si elle est inaccessible, vous arrivez au point de départ de Fort-Givre.
+- Dans **F4 → Monde → Téléportation**, cliquez directement sur **Plélan-le-Grand** ou **Retour à Frostvale** à droite du titre. Sur Plélan, les coordonnées X et Z permettent d’explorer le relief.
+
+Sortez d’abord de la maison de guilde ou du donjon. Le trajet interrompt les actions et le vol. La carte et la position sont sauvegardées avec le héros. Si le droit MJ est retiré, la prochaine connexion ramène le héros sur Frostvale.
+
+Sur Plélan, ouvrez **F4 → Monde → Téléportation → Forges de Paimpont** pour rejoindre la route sur la rive sud de l’étang (X = −2 138,3 m, Z = 5,2 m). L’atlas indique les Forges et l’étang dès la vue d’ensemble. Le bâti reprend les emprises actuelles. Les installations industrielles historiques ne sont pas reconstituées en détail.
+
+Dans ce même menu, **Paimpont** vous dépose sur l’esplanade près de l’abbaye et **La Grotte** devant le sanctuaire Notre-Dame au nord de l’étang. Le sentier reste accessible à pied. La grotte est un décor extérieur fermé par une grille.
+
+La carte de Plélan mesure 6 720 × 5 056 m à échelle réelle. L’origine reste au 12 rue des 3 Moutons. Les coordonnées vont de −5 760 à 960 m en X et de −4 096 à 960 m en Z. L’emprise comprend le bourg de Paimpont, son étang et les bois entre le bourg et Plélan. Elle ne couvre pas toute la commune forestière. La mini-carte et **C** montrent le relief IGN, avec le nord en haut. Les routes, chemins, champs, bois, haies, fossés, cours d’eau, lacs, zones humides, limites communales, parkings et bâtiments suivent les données géographiques locales. Les bordures de parcelles, d’îlots agricoles, les accotements et les bandes enherbées sont visibles sur le terrain. Le relief est ombré selon la pente. L’atlas indique l’altitude du sol sous le héros. Le terrain varie de 70,00 à 232,15 m, sans exagération verticale. Les bâtiments reprennent les hauteurs, les niveaux et les cotes de toiture disponibles. Les chaussées, les accotements, les haies, les façades claires et les toits d’ardoise s’inspirent du paysage réel, sans image satellite ni photographie de rue. L’éclairage et le brouillard restent plus sombres que sur Frostvale, et une musique originale accompagne la carte. Quatorze extraterrestres hostiles de niveau 5 rôdent dans les bois. Ils poursuivent, attaquent, donnent de l’expérience et un éclat d’obsidienne, puis réapparaissent sur place. Ils sont longs à battre. En s’approchant, la scène s’assombrit fortement, une aura étrange apparaît dans la zone, l’extraterrestre brille et la musique devient plus angoissante, avec un ostinato et un pouls plus marqués. Ce passage, comme le retour au calme, se fait progressivement en deux à trois secondes. Une soucoupe traverse le ciel d’une clairière à l’autre, surtout dans le tiers central de la carte, et ne s’éloigne vers les bords que de temps en temps. Elle s’arrête quelques secondes avec un grand faisceau de lumière, puis repart. Elle accélère et peut sauter une clairière pour rester loin des joueurs. Zoomez sur l’atlas pour lire les noms des rues, des lieux-dits, de l’Étang du Perray et des équipements. Les façades et les toits sont stylisés. Les bâtiments sont fermés et bloquent la marche. La végétation et les eaux restent décoratives. Il n’y a ni PNJ, ni quêtes, ni récoltes. Le cycle jour/nuit et le chat global restent communs.
 
 ## Outils de développement
 

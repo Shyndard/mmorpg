@@ -211,7 +211,7 @@ test('AI stays outside obstacles over 90 seconds', () => {
   for (let i = 0; i < 90 * server.tickRate; i++) {
     sim.tick()
     for (const m of sim.mobs.values())
-      assert(!blocked(m.x, m.z, 0.36, false, m.aquatic), m.name + ' ' + m.x + ' ' + m.z)
+      assert(!blocked(m.x, m.z, 0.36, false, m.aquatic, m.world), m.name + ' ' + m.x + ' ' + m.z)
   }
 })
 

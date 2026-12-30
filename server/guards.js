@@ -119,7 +119,14 @@ export function stepGuards(sim) {
     if (mob.intruder) threats.push(mob)
   }
   for (const p of sim.players.values())
-    if (living(p) && !p.god && !p.hidden && p.wantedUntil > sim.time && inTown(p.x, p.z, rules.pursuitMargin))
+    if (
+      p.world !== 'plelan' &&
+      living(p) &&
+      !p.god &&
+      !p.hidden &&
+      p.wantedUntil > sim.time &&
+      inTown(p.x, p.z, rules.pursuitMargin)
+    )
       threats.push(p)
 
   // Dispatch the nearest available sentry to each threat. Other gates stay staffed.

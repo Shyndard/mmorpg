@@ -53,6 +53,7 @@ test('Each named place and grove has reachable props and a completable activity 
           !mob.boss &&
           !mob.mega &&
           !mob.instance &&
+          (mob.world ?? 'frostvale') === (p.world ?? 'frostvale') &&
           Math.hypot(mob.x - a.center.x, mob.z - a.center.z) < rules.huntRadius,
       )
       assert.ok(nearby.length >= rules.kills)

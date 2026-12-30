@@ -37,6 +37,7 @@ export function spawnPet(sim, p) {
   const pet = {
     id: 'f' + p.id,
     kind: 'pet',
+    world: p.world,
     instance: p.instance,
     owner: p.id,
     type: p.profile.familiar,
@@ -81,7 +82,16 @@ export function refreshPet(sim, p) {
 export function movePetToInstance(sim, p) {
   const pet = sim.pets.get(p.pet)
   if (!pet) return
-  Object.assign(pet, { instance: p.instance, x: p.x, z: p.z, y: p.y, task: null, trail: [], swing: 0 })
+  Object.assign(pet, {
+    world: p.world,
+    instance: p.instance,
+    x: p.x,
+    z: p.z,
+    y: p.y,
+    task: null,
+    trail: [],
+    swing: 0,
+  })
   act(pet, living(pet) ? 'idle' : 'dead', 0)
 }
 
@@ -139,7 +149,7 @@ export function stepPet(sim, pet) {
   // Keep the owner's route around corners when a direct shortcut is blocked.
   const trail = (pet.trail ??= [])
   if (!trail.length || distance(owner, trail.at(-1)) > 0.55) {
-    trail.push({ x: owner.x, z: owner.z })
+    trail.push({ world: owner.world, x: owner.x, z: owner.z })
     if (trail.length > 128) trail.shift()
   }
   if (living(owner) && tasks.guard && learned.includes(4) && owner.recovery && owner.hp < owner.maxHp) {
@@ -150,7 +160,9 @@ export function stepPet(sim, pet) {
       }
   }
   const task = (pet.task =
-    living(owner) && gap <= familiars.leash ? workTarget(sim, pet, owner, tasks, learned) : null)
+    owner.world !== 'plelan' && living(owner) && gap <= familiars.leash
+      ? workTarget(sim, pet, owner, tasks, learned)
+      : null)
   if (task) {
     const target = task.attack ? sim.mobs.get(task.id) : sim.nodes.get(task.id)
     face(pet, target)
@@ -201,10 +213,11 @@ export function stepPet(sim, pet) {
     return
   }
   const dest = {
+    world: owner.world,
     x: owner.x - Math.sin(owner.yaw) * familiars.follow,
     z: owner.z - Math.cos(owner.yaw) * familiars.follow,
   }
-  if (!solid(dest.x, dest.z) && clearLine(pet, dest, 0, 0.36)) {
+  if (!solid(dest.x, dest.z, 0.36, owner.world) && clearLine(pet, dest, 0, 0.36)) {
     trail.length = 0
     return walk(pet, dest, speed, 0.24)
   }
@@ -224,7 +237,7 @@ function walk(pet, dest, speed, stop) {
     const turn = pet.yaw + (pet.stuck < 1.5 ? 1 : -1) * 1.45
     move(pet, Math.sin(turn) * step, Math.cos(turn) * step)
   } else pet.stuck = 0
-  pet.y = height(pet.x, pet.z)
+  pet.y = height(pet.x, pet.z, pet.world)
   if (!pet.action || pet.anim !== 'attack') act(pet, 'run', 0)
 }
 

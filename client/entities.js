@@ -4,7 +4,7 @@ import { updateShoal } from './world/fishing.js'
 import * as T from 'three'
 import { resource, markBoss, updateResource, harvestHit } from './world/resources.js'
 import economy from '../config/economy.json' with { type: 'json' }
-import { model, animate, wearsGmCape } from './models.js'
+import { model, animate, wearsGmCape, updateAlienAura } from './models.js'
 import { $, toast } from './hud.js'
 import skills from '../config/skills.json' with { type: 'json' }
 import { cameraBlocked, height, houseAt } from '../shared/world.js'
@@ -82,6 +82,11 @@ export function roster(scene, camera, controls, replaceFir) {
     const e = all.get(id)
     if (e) {
       if (e.fir !== undefined) replaceFir(e.fir, false)
+      const aura = e.obj.userData.rig?.bones.alienAura
+      if (aura) {
+        aura.userData.bits.motes.dispose()
+        for (const mesh of aura.children) mesh.material.dispose()
+      }
       scene.remove(e.obj, e.shade)
       e.label.remove()
       all.delete(id)
@@ -101,6 +106,7 @@ export function roster(scene, camera, controls, replaceFir) {
           e.label.firstChild.nodeValue = resourceLabel(data)
         const previousType = e.type
         const previousLook = e.kind === 'player' ? appearance(e) : ''
+        if (e.world !== data.world) e.obj.position.set(data.x, data.y, data.z)
         Object.assign(e, data)
         if (e.kind === 'player') {
           e.label.firstChild.nodeValue = caption(e, party)
@@ -176,7 +182,14 @@ export function roster(scene, camera, controls, replaceFir) {
   }
   function update(p, target, t, dt, ping) {
     controls.predict(p, dt, ping)
-    const show = controls.update(p.obj.position, dt, p.obj.userData.height, p.dungeon, p.mount != null)
+    const show = controls.update(
+      p.obj.position,
+      dt,
+      p.obj.userData.height,
+      p.dungeon,
+      p.mount != null,
+      p.world,
+    )
     for (const e of all.values()) {
       const obj = e.obj,
         loc = obj.position,
@@ -193,7 +206,7 @@ export function roster(scene, camera, controls, replaceFir) {
       }
       e.shade.visible = obj.visible
       if (obj.visible) {
-        e.shade.position.set(loc.x, height(loc.x, loc.z) + 0.053, loc.z)
+        e.shade.position.set(loc.x, height(loc.x, loc.z, e.world) + 0.053, loc.z)
         if (e.kind === 'player') {
           const swimming = e.swim && e.hp && loc.y < 0.24
           e.shade.material = swimming ? wake : dark
@@ -209,6 +222,7 @@ export function roster(scene, camera, controls, replaceFir) {
           if (economy.fields[e.item]?.trade === 'fish') updateShoal(e, all, t, dt)
           else updateResource(e, dt, camera.position, controls.focus)
         } else if (e.kind !== 'station') animate(obj, e, t, dt)
+        if (obj.userData.rig?.bones.alienAura) updateAlienAura(obj.userData.rig.bones.alienAura, e, t, d, dt)
         if (e.kind === 'player') ridingPose(obj, e, t)
         if (e.boss) {
           obj.userData.wave.visible = !!e.wave
@@ -261,7 +275,7 @@ export function roster(scene, camera, controls, replaceFir) {
       let covered = false
       for (let j = e.kind === 'node' ? 0.65 : 0.45; j < len; j += 0.42) {
         tmp.copy(anchor).addScaledVector(view, j / len)
-        if (cameraBlocked(tmp.x, tmp.y, tmp.z, houseAt(p.x, p.z))) {
+        if (cameraBlocked(tmp.x, tmp.y, tmp.z, houseAt(p.x, p.z), p.world)) {
           covered = true
           break
         }
@@ -276,7 +290,7 @@ export function roster(scene, camera, controls, replaceFir) {
     select.visible = !!target
     if (target) {
       select.position.copy(target.obj.position)
-      select.position.y = height(target.x, target.z) + 0.062
+      select.position.y = height(target.x, target.z, p.world) + 0.062
       select.material.color.set(target.kind === 'mob' || p.auto === target.id ? 0xff673a : 0x52eeec)
       select.scale.setScalar(0.81 + 0.035 * Math.sin(t * 5))
     }
@@ -405,10 +419,13 @@ export function roster(scene, camera, controls, replaceFir) {
     setParty(ids) {
       party = new Set(ids)
     },
-    clear() {
-      all.forEach((e) => remove(e.id))
+    clearEffects() {
       for (const fx of effects) fx(10)
       effects.clear()
+    },
+    clear() {
+      all.forEach((e) => remove(e.id))
+      this.clearEffects()
       select.visible = false
     },
   }

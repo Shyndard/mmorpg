@@ -7,12 +7,14 @@ import skills from '../config/skills.json' with { type: 'json' }
 import monsters from '../config/monsters.json' with { type: 'json' }
 import spawns from '../config/spawns.json' with { type: 'json' }
 import experience from '../config/experience.json' with { type: 'json' }
-import { height, blocked } from '../shared/world.js'
+import { sameWorld, height, blocked } from '../shared/world.js'
 import { gearBonus } from '../shared/equipment.js'
 export { game, server, classes, races, skills, monsters, spawns, experience }
 export const dt = 1 / server.tickRate
 export const distance = (a, b) =>
-  (a.instance || b.instance) && a.instance !== b.instance ? Infinity : Math.hypot(a.x - b.x, a.z - b.z)
+  !sameWorld(a, b) || ((a.instance || b.instance) && a.instance !== b.instance)
+    ? Infinity
+    : Math.hypot(a.x - b.x, a.z - b.z)
 export const face = (a, b) => {
   a.yaw = Math.atan2(b.x - a.x, b.z - a.z)
 }
@@ -21,13 +23,14 @@ export function travelDelay(p, time) {
 }
 export const living = (e) => e && e.hp > 0
 export { clearLine } from '../shared/world.js'
-export function place(x, z, aquatic = false) {
+export function place(x, z, aquatic = false, world) {
   for (let ring = 0; ring <= 18; ring++) {
     for (let i = 0; i <= ring * 6; i++) {
       const t = (i * 2 * Math.PI) / (ring * 6 + 1)
       const px = x + Math.sin(t) * ring,
         pz = z + Math.cos(t) * ring
-      if (!blocked(px, pz, 0.36, false, aquatic)) return { x: px, y: height(px, pz), z: pz }
+      if (!blocked(px, pz, 0.36, false, aquatic, world))
+        return { x: px, y: height(px, pz, world), z: pz }
     }
   }
   return null
@@ -65,8 +68,9 @@ export function act(e, anim, duration, skill = -1) {
   e.skill = skill
 }
 export function resetPlayer(p) {
-  Object.assign(p, game.spawn, {
-    y: height(game.spawn.x, game.spawn.z),
+  const spawn = p.world === 'plelan' ? { x: 0, z: 0, yaw: game.spawn.yaw } : game.spawn
+  Object.assign(p, spawn, {
+    y: height(spawn.x, spawn.z, p.world),
     instance: null,
     dungeon: false,
     mount: null,
