@@ -1,3 +1,5 @@
+import { plelanTerrain } from './world/plelan.js'
+import { createSaucer } from './world/saucer.js'
 import { buildActivities } from './world/activities.js'
 import { provinces } from './world/provinces.js'
 import { arena } from './world/arena.js'
@@ -21,7 +23,16 @@ function softSpot() {
   map.needsUpdate = true
   return map
 }
-export function buildWorld(scene) {
+export function buildWorld(root) {
+  const scene = new T.Group(),
+    landscape = new T.Group()
+  root.add(scene, landscape)
+  landscape.visible = false
+  const updatePlelan = plelanTerrain(
+    landscape,
+    new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }),
+  )
+  const saucer = createSaucer(landscape)
   const spot = softSpot()
   const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
   const lit = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })
@@ -138,7 +149,14 @@ export function buildWorld(scene) {
     chunks: 0,
     replaceFir: ctx.replaceFir,
     houses: ctx.houses,
-    update(x, z, t, dt, daylight, profile, camera, instance, room, records) {
+    update(x, z, t, dt, daylight, profile, camera, instance, room, records, world, watch) {
+      scene.visible = world !== 'plelan'
+      landscape.visible = !scene.visible
+      if (landscape.visible) {
+        this.chunks = updatePlelan(x, z, profile.far, t)
+        saucer.update(dt, t, watch)
+        return
+      }
       const dist = Math.hypot(x, z),
         { far, lights: lightCount } = profile,
         underground = typeof instance === 'string' && instance.startsWith('abyss/'),

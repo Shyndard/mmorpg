@@ -29,7 +29,9 @@ import auth from '../config/auth.json' with { type: 'json' }
 import raid from '../config/raid.json' with { type: 'json' }
 import { onlineMember, writeGuilds } from './guilds.js'
 import { dropMember } from './social.js'
-import { refreshPet } from './familiars.js'
+import { returnPoint } from './save.js'
+import { endCut } from './woodcutting.js'
+import { refreshPet, movePetToInstance } from './familiars.js'
 import { exitHouse } from './housing.js'
 import { landNoclip } from './actors.js'
 import menu from '../config/gm-menu.json' with { type: 'json' }
@@ -56,19 +58,21 @@ export function displayName(p) {
   return p.gm ? '✦ ' + p.name : p.name
 }
 
-function destination(x, z) {
+function destination(x, z, world) {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return null
-  if (Math.max(Math.abs(x), Math.abs(z)) >= limit || blocked(x, z, 0.36, true)) return openGround(x, z, true)
+  if (world === 'plelan') return blocked(x, z, 0.36, true, false, world) ? null : { x, z }
+  if (Math.max(Math.abs(x), Math.abs(z)) > limit) return null
+  if (blocked(x, z, 0.36, true)) return openGround(x, z, true)
   return { x, z }
 }
 
 function place(p, x, z) {
-  const dest = destination(x, z)
+  const dest = destination(x, z, p.world)
   if (!dest) return false
   Object.assign(p, {
     x: dest.x,
     z: dest.z,
-    y: height(dest.x, dest.z),
+    y: height(dest.x, dest.z, p.world),
     vy: 0,
     charge: null,
     input: null,
@@ -265,7 +269,7 @@ function homeOk(team, home) {
 function heroPlace(hero) {
   if (hero.dungeon) return raid.dungeon.arena
   if (hero.instance) return Number.isInteger(hero.room) ? 'Chambre de guilde' : 'Maison de guilde'
-  return zone(hero.x, hero.z)
+  return zone(hero.x, hero.z, hero.world)
 }
 
 function playerSheet(hero, time) {
@@ -395,13 +399,14 @@ const sorts = {
   guilds: ['name', 'online', 'members', 'renown'],
 }
 
-function directory(sim, { view, query, filter, sort, page }) {
+function directory(sim, world, { view, query, filter, sort, page }) {
   const players = view === 'players'
   const words = searchKey(query).split(/\s+/).filter(Boolean)
   const rows = []
   for (const entry of (players ? sim.players : sim.guilds).values()) {
     let row
     if (players) {
+      if (entry.world !== world) continue
       const wanted = entry.wantedUntil > sim.time
       if (filter === 'dead' && entry.hp) continue
       if (filter === 'wanted' && !wanted) continue
@@ -514,10 +519,10 @@ function publish(sim, p) {
   else if (view === 'powers') Object.assign(response, powerState(p))
   else if (view === 'security') Object.assign(response, sim.moderation.view(client, client.gmView))
   else if (view === 'stats') Object.assign(response, serverStats(sim))
-  else if (id === undefined) Object.assign(response, directory(sim, client.gmView))
+  else if (id === undefined) Object.assign(response, directory(sim, p.world, client.gmView))
   else if (view === 'players') {
     const hero = findPlayer(sim, id)
-    response.detail = hero ? playerSheet(hero, sim.time) : null
+    response.detail = hero && hero.world === p.world ? playerSheet(hero, sim.time) : null
   } else {
     const team = findGuild(sim, id)
     response.detail = team ? guildSheet(sim, team) : null
@@ -604,7 +609,7 @@ function editPlayer(sim, p, msg) {
   if (msg.x !== undefined || msg.z !== undefined) {
     if (!Number.isFinite(msg.x) || !Number.isFinite(msg.z)) return sim.error(p, 'Position invalide.')
     if (other.instance) return sim.error(p, 'Ce joueur est dans une maison privée.')
-    if (!destination(msg.x, msg.z)) return sim.error(p, 'Position inaccessible.')
+    if (!destination(msg.x, msg.z, other.world)) return sim.error(p, 'Position inaccessible.')
     patch.x = msg.x
     patch.z = msg.z
   }
@@ -734,7 +739,7 @@ function editPlayer(sim, p, msg) {
       other.auto = other.charge = other.input = null
       other.cast = 0
       other.vy = 0
-      other.y = height(other.x, other.z)
+      other.y = height(other.x, other.z, other.world)
     } else if (other.anim === 'dead') act(other, 'idle', 0)
   } else other.hp = Math.min(other.maxHp, other.hp)
   if (patch.resource !== undefined) other.resource = Math.min(other.maxResource, patch.resource)
@@ -747,14 +752,52 @@ function editPlayer(sim, p, msg) {
   publish(sim, p)
 }
 
+function changeWorld(sim, p, { world, target }) {
+  if (target !== undefined || !['frostvale', 'plelan'].includes(world))
+    return sim.error(p, 'Utilisez /zone plelan ou /zone frostvale pour votre héros.')
+  if (p.instance) return sim.error(p, 'Sortez de la maison de guilde ou du donjon avant de changer de carte.')
+  if (!living(p)) return sim.error(p, 'Relevez-vous avant de changer de carte.')
+  if (world === p.world) return sim.error(p, 'Vous êtes déjà sur cette carte.')
+  const away = world === 'plelan'
+  const point = away ? { x: 0, z: 0 } : (returnPoint(p.returnPoint) ?? game.spawn)
+  endCut(sim, p)
+  dropMobFocus(sim, p)
+  if (p.pet) dropMobFocus(sim, { id: p.pet })
+  for (const other of sim.players.values()) {
+    if (other.auto === p.id) other.auto = null
+    if (other.charge?.id === p.id) other.charge = null
+    if (other.castTarget === p.id) other.cast = 0
+  }
+  Object.assign(p, {
+    world,
+    returnPoint: away ? { x: p.x, z: p.z } : null,
+    noclip: false,
+    castTarget: null,
+    swing: 0,
+    gathering: 0,
+    sprint: 0,
+    swim: false,
+  })
+  place(p, point.x, point.z)
+  act(p, 'idle', 0)
+  movePetToInstance(sim, p)
+  notify(sim, p, away ? 'Arrivée à Plélan-le-Grand.' : 'Retour à Frostvale.', 'Maître du jeu')
+}
+
 export function gmAction(sim, p, msg) {
   if (!p.gm) return sim.error(p, 'Action réservée au maître du jeu.')
   const action = msg.action
+  if (action === 'zone') return changeWorld(sim, p, msg)
+  const target = findPlayer(sim, msg.target)
+  if (target && target.world !== p.world) return sim.error(p, 'Ce joueur se trouve sur une autre carte.')
+  if (p.world === 'plelan' && (action === 'spawn' || (action === 'teleport' && msg.place !== undefined)))
+    return sim.error(p, 'Action indisponible sur cette carte.')
   if (action === 'inspect') return inspect(sim, p, msg)
   if (action === 'moderate') {
     const done = sim.moderation.decide(sim, p, msg, (other) => {
       if (!outdoor(sim, p)) return false
-      if (other.instance || !place(p, other.x, other.z)) return sim.error(p, 'Position inaccessible.')
+      if (other.world !== p.world || other.instance || !place(p, other.x, other.z))
+        return sim.error(p, 'Position inaccessible.')
       p.hidden = true
       dropMobFocus(sim, p)
       notify(sim, p, 'Observation invisible activée. Désactivez-la dans Pouvoirs.', 'Maître du jeu')
@@ -947,7 +990,12 @@ export function gmAction(sim, p, msg) {
     if (!outdoor(sim, p)) return
     if (p.hp) return sim.error(p, 'Vous êtes déjà debout.')
     resetPlayer(p)
-    notify(sim, p, 'Vous revenez à Fort-Givre.', 'Maître du jeu')
+    notify(
+      sim,
+      p,
+      p.world === 'plelan' ? 'Vous revenez au centre de Plélan-le-Grand.' : 'Vous revenez à Fort-Givre.',
+      'Maître du jeu',
+    )
     return
   }
   if (action === 'heal') {
@@ -965,6 +1013,8 @@ export function gmAction(sim, p, msg) {
     if (!outdoor(sim, p)) return
     const type = Number(msg.type)
     if (!Number.isInteger(type) || !monsters[type]) return sim.error(p, 'Créature inconnue.')
+    if ((monsters[type].world ?? 'frostvale') !== (p.world ?? 'frostvale'))
+      return sim.error(p, 'Cette créature n’appartient pas à cette carte.')
     if (sim.extra >= server.maxExtraMobs) return sim.error(p, 'Limite de créatures supplémentaires atteinte.')
     const mob = sim.spawn(type, p.x + Math.sin(p.yaw) * 2.6, p.z + Math.cos(p.yaw) * 2.6)
     if (!mob) return sim.error(p, 'Impossible de faire apparaître cette créature ici.')

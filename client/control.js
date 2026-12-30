@@ -1,5 +1,5 @@
 import { Vector3, MathUtils } from 'three'
-import { cameraBlocked, move, height, houseAt, swimming } from '../shared/world.js'
+import { cameraBlocked, flightHeight, move, height, houseAt, swimming } from '../shared/world.js'
 import raid from '../config/raid.json' with { type: 'json' }
 import server from '../config/server.json' with { type: 'json' }
 import game from '../config/game.json' with { type: 'json' }
@@ -214,7 +214,7 @@ export class Controls {
   }
   // Replay a bounded set of unacknowledged directions from the authoritative position.
   predict(e, dt, ping) {
-    const pos = { x: e.x, z: e.z, kind: 'player', dungeon: e.dungeon, noclip: !!e.noclip },
+    const pos = { x: e.x, z: e.z, kind: 'player', world: e.world, dungeon: e.dungeon, noclip: !!e.noclip },
       input = this.input()
     const lead = Math.min(0.135, ping / 2000 + 0.032)
     if (e.hp > 0) {
@@ -234,14 +234,14 @@ export class Controls {
       for (const cmd of this.history) y += ((cmd.rise ? 1 : 0) - (cmd.sink ? 1 : 0)) * fly
       const part = Math.min(fly, (e.speed * (performance.now() - this.lastPacket)) / 1000)
       y += ((input.rise ? 1 : 0) - (input.sink ? 1 : 0)) * part
-      y = Math.max(game.noclipFloor, Math.min(game.noclipCeiling, y))
+      y = flightHeight(pos.x, pos.z, e.world, y)
       p.y = delta > 4 ? y : damp(p.y, y, 32, dt)
       return
     }
-    const h = swimming(p.x, p.z) ? 0.12 : height(p.x, p.z)
+    const h = swimming(p.x, p.z, e.world) ? 0.12 : height(p.x, p.z, e.world)
     p.y = Math.max(h, delta > 4 ? e.y : damp(p.y, e.y + e.vy * lead, 32, dt))
   }
-  update(p, dt, height, dungeon = false, mounted = false) {
+  update(p, dt, height, dungeon = false, mounted = false, world) {
     const { camera, focus } = this
     this.holdView = Math.max(0, this.holdView - dt)
     const weight = (this.viewWeight = damp(this.viewWeight, this.cutView || this.holdView ? 1 : 0, 10, dt))
@@ -266,7 +266,10 @@ export class Controls {
     )
     let distance = zoom
     const inCaveMouth =
-      Math.abs(p.x - raid.dungeon.door.x) < 2 && p.z < raid.dungeon.landing.z && p.z > raid.dungeon.door.z - 2
+      world !== 'plelan' &&
+      Math.abs(p.x - raid.dungeon.door.x) < 2 &&
+      p.z < raid.dungeon.landing.z &&
+      p.z > raid.dungeon.door.z - 2
     for (let d = 0.2; d < zoom; d += 0.14) {
       const x = focus.x + d * back.x,
         z = focus.z + d * back.z,
@@ -276,7 +279,7 @@ export class Controls {
         (inCaveMouth &&
           Math.abs(z - (raid.dungeon.door.z + 2.6)) < 1 &&
           (Math.abs(x - raid.dungeon.door.x) > 1.1 || y > 4)) ||
-        cameraBlocked(x, y, z, houseAt(p.x, p.z))
+        cameraBlocked(x, y, z, houseAt(p.x, p.z), world)
       ) {
         distance = Math.max(0.24, d - 0.17)
         break
@@ -285,7 +288,8 @@ export class Controls {
     this.arm = Math.min(distance, damp(this.arm, distance, 10, dt))
     camera.position.copy(focus).addScaledVector(back, this.arm)
     // Reserve room above a giant's head and keep the controlled hero in frame.
-    const lift = clamp((raid.radius + 3 - Math.hypot(p.x - raid.x, p.z - raid.z)) / 5, 0, 1)
+    const lift =
+      world === 'plelan' ? 0 : clamp((raid.radius + 3 - Math.hypot(p.x - raid.x, p.z - raid.z)) / 5, 0, 1)
     camera.lookAt(focus.x, focus.y + lift * Math.min(1.35, this.arm * 0.2) * Math.cos(pitch), focus.z)
     camera.updateMatrixWorld()
     return this.arm > 2.45

@@ -35,6 +35,7 @@ import { nearRelay, relays, lairPoints } from '../shared/geography.js'
 import { places } from '../shared/world.js'
 import { notify, progress } from './progression.js'
 import { population } from './population.js'
+import { landscape } from '../shared/landscape.js'
 import { player, creature, stepPlayer, stepMob, landNoclip } from './actors.js'
 import { createGuards, stepGuards } from './guards.js'
 import defense from '../config/defense.json' with { type: 'json' }
@@ -81,7 +82,7 @@ function placeArrival(p, players) {
     if (!inTown(x, z) || blocked(x, z)) continue
     let occupied = false
     for (const other of players.values())
-      if (!other.instance && (other.x - x) ** 2 + (other.z - z) ** 2 < 1) {
+      if (other.world === p.world && !other.instance && (other.x - x) ** 2 + (other.z - z) ** 2 < 1) {
         occupied = true
         break
       }
@@ -113,7 +114,7 @@ function input(p, msg, time) {
   if (msg.jump === true && !p.noclip) p.jump = true
 }
 
-// One instance per world. The transport provides the send callback and the
+// One simulation for both maps. The transport provides the send callback and the
 // trusted authorization flag. Commands never accept positions or health as input.
 export class Simulation {
   constructor({
@@ -201,6 +202,8 @@ export class Simulation {
       })
     }
     for (const [type, x, z] of population) this.spawn(type, x, z)
+    const alien = monsters.findIndex((spec) => spec.world === 'plelan')
+    if (alien >= 0) for (const visitor of landscape.visitors ?? []) this.spawn(alien, visitor.x, visitor.z)
     const mega = this.spawn(4, raid.x, raid.z)
     if (mega) awaken(mega)
     bosses.variants.forEach(({ x, z, species, name, disabled }, index) => {
@@ -372,12 +375,12 @@ export class Simulation {
     if (c.bindSafety && !c.bindSafety(heroKey(hero.name)))
       return this.error(c, 'Patientez avant de vous reconnecter.')
     const p = player(c.id, hero)
+    p.gm = isGmEntitlements(c.entitlements)
     if (saved) applySave(p, { ...saved, name: hero.name })
     p.account = c.account
     p.listings = new Map()
     if (p.account) this.accounts.set(p.account.toLowerCase(), p)
     p.saveKey = heroKey(p.name)
-    p.gm = isGmEntitlements(c.entitlements)
     p.gmCape = p.gm && saved?.gmCape !== false
     if (!saved) {
       this.store?.reserve(c.account, p.name)
@@ -427,6 +430,10 @@ export class Simulation {
       }
       c.lastTransaction = msg.tx
     }
+    if (msg.op === 'chat' && typeof msg.text === 'string' && /^\/zone(?:\s|$)/i.test(msg.text.trim())) {
+      const [, world, ...rest] = msg.text.trim().toLowerCase().split(/\s+/)
+      msg = { op: 'gm', action: 'zone', world: rest.length ? null : world }
+    }
     if (
       (p.cast || p.charge) &&
       (msg.op === 'house' || (msg.op === 'action' && blockedDuringCast.has(msg.action)))
@@ -436,6 +443,8 @@ export class Simulation {
       return this.error(p, 'Sortez de la maison pour faire cela.')
     if (p.cut && ['house', 'auto', 'action', 'skill', 'respawn', 'social'].includes(msg.op))
       return this.error(p, 'Terminez la récolte ou annulez avec Échap.')
+    if (p.world === 'plelan' && ['dungeon', 'house'].includes(msg.op))
+      return this.error(p, 'Aucune entrée sur cette carte.')
     switch (msg.op) {
       case 'favoriteMount':
         return favoriteMount(this, p, msg.index)
@@ -517,6 +526,7 @@ export class Simulation {
     maintainDungeons(this)
     for (const p of this.players.values()) {
       stepPlayer(this, p)
+      if (p.world === 'plelan') continue
       if (living(p) && !p.instance && !p.noclip) {
         for (const [i, lair] of lairPoints.entries()) {
           if (lair.disabled) continue

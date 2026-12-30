@@ -23,9 +23,11 @@ let ctx,
   current,
   desired,
   previous,
-  foot = 0
+  foot = 0,
+  dread = 0
 const buffers = new Map(),
-  cooldown = new Map()
+  cooldown = new Map(),
+  beds = new Map()
 function track(name) {
   if (current?.name === name) return
   if (current) {
@@ -45,6 +47,46 @@ function track(name) {
   gain.gain.setTargetAtTime(0.8, ctx.currentTime, 0.38)
   source.start()
   current = { source, gain, name }
+}
+function bed(name) {
+  if (!ctx || !buffers.has(name)) return null
+  let currentBed = beds.get(name)
+  if (currentBed) return currentBed
+  const source = ctx.createBufferSource(),
+    gain = ctx.createGain()
+  source.buffer = buffers.get(name)
+  source.loop = true
+  source.connect(gain).connect(music)
+  gain.gain.value = 0
+  source.start()
+  currentBed = { source, gain, name }
+  beds.set(name, currentBed)
+  return currentBed
+}
+function hushBeds() {
+  if (!beds.size) return
+  if (ctx)
+    for (const item of beds.values()) {
+      item.gain.gain.cancelScheduledValues(ctx.currentTime)
+      item.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.28)
+      item.source.stop(ctx.currentTime + 1.4)
+    }
+  beds.clear()
+}
+function mixPlelan(near) {
+  if (!ctx) return
+  track(null)
+  const level = Math.max(0, Math.min(1, near))
+  for (const [name, gain] of [
+    ['plelan', 0.8 * (1 - level)],
+    ['alien', 0.8 * level],
+  ]) {
+    const item = bed(name)
+    if (item && item.target !== gain) {
+      item.target = gain
+      item.gain.gain.setTargetAtTime(gain, ctx.currentTime, 0.08)
+    }
+  }
 }
 function play(name, volume = 1, pitch = 1) {
   if (!ctx || ctx.state !== 'running' || !levels.effects || volume <= 0) return
@@ -70,14 +112,15 @@ function unlock() {
     effects.connect(ctx.destination)
     music.gain.value = levels.music / 100
     effects.gain.value = levels.effects / 100
-    for (const file of ['valley.mp3', 'depths.mp3', 'foley.wav', 'magic.wav']) {
+    for (const file of ['valley.mp3', 'depths.mp3', 'plelan.mp3', 'alien.mp3', 'foley.wav', 'magic.wav']) {
       const key = file.split('.')[0]
       fetch('/assets/audio/' + file)
         .then((r) => r.arrayBuffer())
         .then((raw) => ctx.decodeAudioData(raw))
         .then((buffer) => {
           buffers.set(key, buffer)
-          if (desired === key) track(key)
+          if (desired === 'plelan' || desired === 'alien') mixPlelan(dread)
+          else if (desired === key) track(key)
         })
         .catch(() => console.warn('Son indisponible', file))
     }
@@ -105,11 +148,20 @@ export const sound = {
   stop() {
     desired = null
     previous = null
+    dread = 0
+    hushBeds()
     track(null)
   },
-  update(p) {
-    desired = p.dungeon ? 'depths' : 'valley'
-    track(desired)
+  update(p, near = 0) {
+    dread = Math.max(0, Math.min(1, near))
+    if (p.world === 'plelan') {
+      desired = 'plelan'
+      mixPlelan(dread)
+    } else {
+      hushBeds()
+      desired = p.dungeon ? 'depths' : 'valley'
+      track(desired)
+    }
     if (previous && p.instance !== previous.instance) play(p.dungeon ? 'portal' : 'wood')
     if (p.swim && !previous?.swim) play('water')
     if (p.mount != null && ['run', 'walk', 'strafe'].includes(p.anim) && performance.now() > foot) {
@@ -118,7 +170,18 @@ export const sound = {
     }
     previous = { instance: p.instance, swim: p.swim }
   },
-  event(msg, p, entities) {
+}
+export function alienPresence(p, entities) {
+  if (!p || p.world !== 'plelan' || !entities) return 0
+  let nearest = Infinity
+  for (const entity of entities.values()) {
+    if (entity.kind !== 'mob' || !(entity.hp > 0)) continue
+    nearest = Math.min(nearest, Math.hypot(entity.x - p.x, entity.z - p.z))
+  }
+  if (!Number.isFinite(nearest)) return 0
+  return Math.max(0, Math.min(1, (32 - nearest) / 20))
+}
+sound.event = (msg, p, entities) => {
     if (!p || msg.op === 'state') return
     const actor = entities.get(msg.id ?? msg.from ?? msg.target)
     const v = actor ? Math.max(0, 1 - Math.hypot(actor.x - p.x, actor.z - p.z) / 36) ** 2 : 1
@@ -142,5 +205,4 @@ export const sound = {
     else if (msg.op === 'woodHit' || msg.op === 'cropHit') play('wood', v, msg.perfect ? 1.15 : 1)
     else if (msg.op === 'fishHit') play('water', v)
     else if (msg.op === 'victory' || (msg.op === 'level' && msg.id === p.id)) play('blessing', 1, 0.84)
-  },
 }

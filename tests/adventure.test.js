@@ -2112,7 +2112,7 @@ test('All outer bands supply recipes and every class can forge both legendary br
   for (const [tier, zone] of zones.entries()) {
     if (zone.level < 6) continue
     const spawns = [...sim.mobs.values()].filter(
-      (m) => m.tier === tier && monsters[m.type].level === zone.level,
+      (m) => m.world !== 'plelan' && m.tier === tier && monsters[m.type].level === zone.level,
     )
     assert(spawns.length > 0, zone.name)
     for (const m of spawns) {
@@ -2250,7 +2250,7 @@ test('Swimming forbids casting and interrupts a shore cast even before the next 
 
 test('Every outdoor zone contains both its species across the map, with no ordinary land spawns in the arena', () => {
   const sim = new Simulation()
-  const wild = [...sim.mobs.values()].filter((m) => !m.mega && !m.boss && !m.aquatic)
+  const wild = [...sim.mobs.values()].filter((m) => !m.mega && !m.boss && !m.aquatic && m.world !== 'plelan')
   assert(wild.length > 500)
   for (const [i, z] of zones.entries()) {
     const local = wild.filter((m) => m.tier === i)
@@ -2737,21 +2737,26 @@ test('Every cooked food restores health or energy', () => {
   }
 })
 
-test('Every monster type and mini-boss grants its loot to the attacker', () => {
+test('Every monster type and mini-boss grants its loot to the attacker', async () => {
   const sim = new Simulation()
   sim.mobs.clear()
   const user = join(sim)
   setLevel(user.p, maxLevel)
+  const { landscape } = await import('../shared/landscape.js')
   for (let type = 0; type < monsters.length; type++) {
     const aquatic = !!monsters[type].aquatic
-    const mob = sim.spawn(type, aquatic ? 80 : 0, aquatic ? 8 : 42)
+    const world = monsters[type].world ?? 'frostvale'
+    user.p.world = world
+    const spot = world === 'plelan' ? landscape.visitors[0] : { x: aquatic ? 80 : 0, z: aquatic ? 8 : 42 }
+    const mob = sim.spawn(type, spot.x, spot.z)
     assert(mob, monsters[type].name)
-    user.move({ x: mob.x, z: mob.z + 1.2 })
+    Object.assign(user.p, { x: mob.x, z: mob.z + 1.2, y: height(mob.x, mob.z + 1.2, world) })
     const before = user.profile.bag[monsters[type].loot] || 0
     hit(sim, user.p, mob, 100000)
     assert.equal(mob.hp, 0)
     assert(user.profile.bag[monsters[type].loot] > before, monsters[type].name)
   }
+  user.p.world = 'frostvale'
   for (let type = 0; type < bosses.variants.length; type++) {
     const before = user.profile.bag.crown || 0
     slay(sim, user, type, true)

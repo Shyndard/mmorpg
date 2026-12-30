@@ -21,8 +21,8 @@ export function ridingAllowed(p, time) {
     !p.sprint &&
     !p.recovery &&
     p.wantedUntil <= time &&
-    houseAt(p.x, p.z) < 0 &&
-    !swimming(p.x, p.z)
+    (p.world === 'plelan' || houseAt(p.x, p.z) < 0) &&
+    !swimming(p.x, p.z, p.world)
   )
 }
 

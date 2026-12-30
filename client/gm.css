@@ -253,6 +253,17 @@
   margin-bottom: 0;
   gap: 0.65em;
 }
+#gm #gmZone {
+  margin: -0.32em 0 -0.32em auto;
+  padding: 0.3em 0.8em;
+  font-size: 0.94em;
+  color: #a7ffff;
+  border-color: #4595a5;
+  background: #103747;
+}
+#gm #gmZone:hover {
+  background: #1a5364;
+}
 #gm .gmWorld .gmTools + .gmTools {
   margin-top: 0.62em;
 }

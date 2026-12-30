@@ -37,7 +37,8 @@ export function huntingJournal(parent, profile) {
   const board = element(parent, 'div', '', 'huntBoard')
   for (const m of pool.sort((a, b) => a.level - b.level)) {
     const record = profile.hunt[m.i]
-    const region = zones.find((z) => z.fauna.includes(m.i))?.name || 'Lac'
+    const region =
+      m.world === 'plelan' ? 'Plélan-le-Grand' : zones.find((z) => z.fauna.includes(m.i))?.name || 'Lac'
     const card = itemRow(
       board,
       m.loot,

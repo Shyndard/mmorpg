@@ -20,7 +20,7 @@ export function availableSteps(activity, state) {
 }
 
 export function localActivity(p, records) {
-  if (p.instance) return
+  if (p.world === 'plelan' || p.instance) return
   let nearest,
     best = rules.radius
   for (const activity of activities) {

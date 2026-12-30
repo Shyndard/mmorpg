@@ -1,0 +1,71 @@
+{
+  "name": "Plélan-le-Grand",
+  "east": 319207.85,
+  "north": 6778447.05,
+  "altitude": 134.85,
+  "step": 4,
+  "size": 1920,
+  "westExtension": 4800,
+  "northExtension": 3136,
+  "extensions": [
+    { "id": "ridge", "left": -1024, "right": 5632, "top": -8192, "bottom": -4096 },
+    { "id": "lake", "left": 2048, "right": 8192, "top": -12288, "bottom": -8192 }
+  ],
+  "tremelin": { "name": "Lac de Trémelin", "x": 6575.6, "z": -11250.9, "radius": 1200 },
+  "wolf": { "name": "Chambre au Loup", "x": 4610.9, "z": -10623.3, "radius": 540 },
+  "forges": { "name": "Forges de Paimpont", "x": -2138.3, "z": 5.2 },
+  "paimpont": { "name": "Paimpont", "x": -4633, "z": -2972.8, "radius": 870 },
+  "grotto": {
+    "name": "Grotte Notre-Dame de Paimpont",
+    "x": -5052.5,
+    "z": -3434.6,
+    "approach": 10,
+    "radius": 55,
+    "trail": [[-4995.6,-3416.5],[-5007.2,-3411.6],[-5027,-3418.7],[-5036.4,-3428.1],[-5039.4,-3438.1],[-5041.4,-3447.6],[-5034,-3461.6],[-5022.6,-3468.6],[-5012.5,-3472.4],[-5008.7,-3473.7]]
+  },
+  "clearings": [[-256.8, 931.8], [-276.9, 813.2], [-845.7, 938.9], [16.1, 930.7], [-907.4, 834], [-604.3, 424.1], [97.4, 779.9], [-644.1, 633.3], [-108.5, 374.1], [-482.2, 66.3], [-216.4, -11.2], [-870.5, 250.1], [-563.5, 239.7], [-5.4, 112.2]],
+  "low": "#5a6c48",
+  "fogStart": 0.46,
+  "cropSpacing": 1.8,
+  "widths": {
+    "path": 1.4,
+    "track": 2.8,
+    "gravel": 3.5,
+    "road": 5,
+    "highway": 8
+  },
+  "defaultHeight": 4,
+  "storeyHeight": 2.8,
+  "sector": 64,
+  "sectorBudgetMs": 4,
+  "chartTileLimit": 100,
+  "chartPixelsPerMeter": 3,
+  "saucer": {
+    "keepOut": 82,
+    "warn": 98,
+    "clearance": 114,
+    "cruise": 36,
+    "fleeSpeed": 118,
+    "hoverTime": 5.2,
+    "altitude": 58,
+    "acceleration": 72,
+    "escapeAcceleration": 240,
+    "outerEvery": 4
+  },
+  "treeSpacing": 5.8,
+  "hedgeSpacing": 1.9,
+  "textureSize": 512,
+  "crops": {
+    "PPH": "#5c8048",
+    "PTR": "#678a50",
+    "MIS": "#8a8a3c",
+    "MLG": "#8a8a4c",
+    "BTH": "#c4a45a",
+    "CZH": "#c4b056",
+    "BTA": "#6a8044",
+    "ORH": "#b08948",
+    "TTH": "#b09a62",
+    "JAC": "#8a8450",
+    "SNE": "#9a8a58"
+  }
+}

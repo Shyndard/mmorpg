@@ -8,7 +8,7 @@ import { items } from '../shared/items.js'
 import { Controls } from '../client/control.js'
 import { nearestMob } from '../client/targeting.js'
 import { updateShoal } from '../client/world/fishing.js'
-import { model, animate } from '../client/models.js'
+import { model, animate, updateAlienAura } from '../client/models.js'
 import { mounts } from '../shared/mounts.js'
 import { mountModel, ridingPose } from '../client/riding.js'
 import cutting from '../config/woodcutting.json' with { type: 'json' }
@@ -18,6 +18,8 @@ import { structures } from '../shared/geography.js'
 import { Batch } from '../client/world/geometry.js'
 import { castlePiece } from '../client/world/provinces.js'
 import { buildWorld } from '../client/world.js'
+import { createSaucer, keepOut } from '../client/world/saucer.js'
+import { landscape } from '../shared/landscape.js'
 import { clampProfile, presets } from '../client/graphics.js'
 
 test('City and castle merlons stay within the footprint of each wall', () => {
@@ -433,4 +435,113 @@ test('Mount rigs switch independently and animate dragon wings without affecting
   }
   ridingPose(hero, player, 3)
   assert.equal(hero.userData.rig.steed, null)
+})
+
+test('An alien clearing gains a strange aura as the hero approaches', () => {
+  const type = monsters.findIndex((spec) => spec.shape === 'alien')
+  const alien = model({ kind: 'mob', type, hp: 10 })
+  const aura = alien.userData.rig.bones.alienAura
+  assert.ok(aura)
+  assert.equal(model({ kind: 'mob', type: 0 }).userData.rig.bones.alienAura, undefined)
+  updateAlienAura(aura, { anim: 'idle', hp: 10 }, 1, 40, 2.5)
+  assert.equal(aura.visible, false)
+  updateAlienAura(aura, { anim: 'idle', hp: 10 }, 1.4, 12, 0.4)
+  assert.ok(aura.userData.presence > 0.1 && aura.userData.presence < 0.3)
+  updateAlienAura(aura, { anim: 'idle', hp: 10 }, 1.8, 12, 2.5)
+  assert.equal(aura.visible, true)
+  assert.equal(aura.userData.presence, 1)
+  const ring = aura.userData.bits.ring
+  const opacity = ring.material.opacity
+  const turn = ring.rotation.y
+  updateAlienAura(aura, { anim: 'idle', hp: 10 }, 2.1, 12, 0.2)
+  assert.ok(ring.material.opacity > 0.1)
+  assert.notEqual(ring.rotation.y, turn)
+  assert.ok(opacity > 0)
+  updateAlienAura(aura, { anim: 'idle', hp: 10 }, 2.3, 40, 0.4)
+  assert.ok(aura.userData.presence > 0.7 && aura.userData.presence < 1)
+  updateAlienAura(aura, { anim: 'dead', hp: 0 }, 2.4, 8, 2.5)
+  assert.equal(aura.visible, false)
+})
+
+test('The Plélan saucer hovers over alien clearings and flees nearby players', () => {
+  const scene = new Scene()
+  const saucer = createSaucer(scene)
+  const visitors = landscape.visitors
+  let hovered = false
+  for (let i = 0; i < 2400 && !hovered; i++) {
+    saucer.update(0.05, i * 0.05, [])
+    hovered = saucer.hovering
+  }
+  assert.equal(hovered, true)
+  assert.equal(saucer.beam.visible, true)
+  const visited = new Set()
+  for (let i = 0; i < 3600; i++) {
+    saucer.update(0.05, i * 0.05, [])
+    if (!saucer.hovering) continue
+    const stop = visitors.find((visitor) => Math.hypot(visitor.x - saucer.x, visitor.z - saucer.z) < 8)
+    if (stop) visited.add(stop)
+  }
+  assert.ok(visited.size >= 2)
+
+  const center = new Scene()
+  const local = createSaucer(center)
+  let inside = 0,
+    outsideHover = false
+  const limit = 1920 / 6
+  for (let i = 0; i < 12000; i++) {
+    local.update(0.05, i * 0.05, [])
+    if (Math.max(Math.abs(local.x), Math.abs(local.z)) <= limit) inside++
+    if (local.hovering && Math.max(Math.abs(local.x), Math.abs(local.z)) > limit) outsideHover = true
+  }
+  assert.ok(inside / 12000 > 0.62)
+  assert.equal(outsideHover, true)
+  local.dispose()
+
+  const occupied =
+    visitors.find((visitor) => Math.hypot(visitor.x - saucer.x, visitor.z - saucer.z) > keepOut + 20) ?? visitors[0]
+  const guard = { kind: 'player', world: 'plelan', x: occupied.x, z: occupied.z }
+  let skipped = true
+  for (let i = 0; i < 4800; i++) {
+    saucer.update(0.05, i * 0.05, [guard])
+    assert.ok(Math.hypot(saucer.x - guard.x, saucer.z - guard.z) >= keepOut - 0.01)
+    if (saucer.hovering && Math.hypot(saucer.x - occupied.x, saucer.z - occupied.z) < 8) skipped = false
+  }
+  assert.equal(skipped, true)
+
+  const cruise = saucer.speed
+  const hunter = { kind: 'player', world: 'plelan', x: saucer.x + 24, z: saucer.z }
+  const before = Math.hypot(saucer.x - hunter.x, saucer.z - hunter.z)
+  saucer.update(0.2, 12, [hunter])
+  assert.equal(saucer.fleeing, true)
+  assert.ok(saucer.speed > cruise)
+  assert.ok(Math.hypot(saucer.x - hunter.x, saucer.z - hunter.z) > before)
+  saucer.dispose()
+})
+
+test('Saucer brakes at clearings and escapes a teleport without jumping a frame', async () => {
+  const { default: map } = await import('../config/plelan.json', { with: { type: 'json' } })
+  const { cruise, fleeSpeed, clearance } = map.saucer
+  for (const rate of [30, 60, 120]) {
+    const craft = createSaucer(new Scene())
+    const dt = 1 / rate
+    let time = 0, arrivals = 0
+    function step(players, limit) {
+      const { x, z, hovering } = craft
+      time += dt
+      craft.update(dt, time, players)
+      assert.ok(Math.hypot(x - craft.x, z - craft.z) <= limit * dt + 1e-8)
+      if (!hovering && craft.hovering) arrivals++
+    }
+    while (time < 100) step([], cruise)
+    assert.ok(arrivals >= 6)
+    while (!craft.hovering && time < 130) step([], cruise)
+    assert.ok(craft.hovering)
+    const hunter = { kind: 'player', world: 'plelan', x: craft.x + 1, z: craft.z }
+    step([hunter], fleeSpeed)
+    assert.ok(craft.fleeing && !craft.beam.visible)
+    for (let i = 0; i < rate * 2; i++) step([hunter], fleeSpeed)
+    assert.ok(!craft.fleeing)
+    assert.ok(Math.hypot(hunter.x - craft.x, hunter.z - craft.z) >= clearance)
+    craft.dispose()
+  }
 })

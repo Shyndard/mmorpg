@@ -1,3 +1,8 @@
+import { buildingCollision } from './landscape.js'
+import { insideMap, bandAt } from './plelan-bounds.js'
+import { elevation } from './plelan.js'
+import plelan from '../config/plelan.json' with { type: 'json' }
+
 import activityRules from '../config/activities.json' with { type: 'json' }
 import expeditions from '../config/expeditions.json' with { type: 'json' }
 import social from '../config/social.json' with { type: 'json' }
@@ -9,6 +14,8 @@ import economy from '../config/economy.json' with { type: 'json' }
 import game from '../config/game.json' with { type: 'json' }
 import props from '../config/props.json' with { type: 'json' }
 import { terrainOffset } from './terrain.js'
+export const sameWorld = (a, b) => (a.world ?? 'frostvale') === (b.world ?? 'frostvale')
+
 export const sites = Object.entries(economy.fields).flatMap(([item, field]) =>
   field.sites.map(([x, z]) => ({ item, x, z, name: field.name, tree: field.trade === 'lumber' })),
 )
@@ -28,7 +35,12 @@ function smooth(t) {
   return t * t * (3 - 2 * t)
 }
 const arenaDistance = (x, z) => Math.hypot(x - raid.x, z - raid.z) - raid.radius
-export function zone(x, z) {
+export function zone(x, z, world) {
+  if (world === 'plelan') {
+    for (const place of [plelan.grotto, plelan.paimpont, plelan.tremelin, plelan.wolf])
+      if (Math.hypot(x - place.x, z - place.z) < place.radius) return place.name
+    return plelan.name
+  }
   if (arenaDistance(x, z) <= 0) return raid.arena
   if (abs(x) < 38 && z < -191 && z > -272) return places[4].name
   if (capitalDistance(x, z) < capital.radius)
@@ -45,7 +57,7 @@ export function zone(x, z) {
 }
 export function areaLevel(p) {
   if (p.dungeon) return p.rift?.level ?? raid.dungeon.level
-  if (p.instance) return 1
+  if (p.instance || p.world === 'plelan') return 1
   if (arenaDistance(p.x, p.z) <= 0) return raid.level
   return zones[dangerTier(p.x, p.z)].level
 }
@@ -87,7 +99,8 @@ function groundHeight(x, z) {
   }
   return topography(x, z)
 }
-export function height(x, z) {
+export function height(x, z, world) {
+  if (world === 'plelan') return elevation(x, z)
   // A full terrain grid cell beyond the arena keeps interpolated triangles level.
   // Both encounters share the same coordinates and the grotto has a floor at y = 0.
   let margin = arenaDistance(x, z)
@@ -102,7 +115,8 @@ export function height(x, z) {
 export function river(z) {
   return 76 + sin(z * 0.05) * smooth((z - 8) / 28) * 10
 }
-export function water(x, z) {
+export function water(x, z, world) {
+  if (world === 'plelan') return false
   return (
     (z > -38 && z < 90 && abs(x - river(z)) < 5 * clamp((90 - z) / 14)) ||
     ((x - 119) / 42) ** 2 + ((z + 31) / 28) ** 2 < 1 ||
@@ -112,8 +126,8 @@ export function water(x, z) {
 export function onBridge(x, z) {
   return x > 69 && x < 83 && abs(z) < 2.2
 }
-export function swimming(x, z) {
-  return water(x, z) && !onBridge(x, z)
+export function swimming(x, z, world) {
+  return water(x, z, world) && !onBridge(x, z)
 }
 export function inTown(x, z, margin = 0) {
   return Math.max(abs(x), abs(z)) < cityRadius + margin || capitalDistance(x, z) < capital.radius + margin
@@ -214,17 +228,19 @@ function hits(x, z, r, y) {
   }
   return false
 }
-export function solid(x, z, r = 0.36) {
+export function solid(x, z, r = 0.36, world) {
+  if (world === 'plelan') return !insideMap(x, z, r) || buildingCollision(x, z, r)
   return abs(x) > limit - r || abs(z) > limit - r || hits(x, z, r, height(x, z) + 0.45)
 }
-export function blocked(x, z, r = 0.36, swim = false, aquatic = false) {
-  if (solid(x, z, r)) return true
-  if (aquatic) return !swimming(x, z)
-  if (!swim && swimming(x, z)) return true
+export function blocked(x, z, r = 0.36, swim = false, aquatic = false, world) {
+  if (solid(x, z, r, world)) return true
+  if (aquatic) return !swimming(x, z, world)
+  if (!swim && swimming(x, z, world)) return true
   return false
 }
-export function cameraBlocked(x, y, z, ignoreHouse = -1) {
-  if (height(x, z) > y - 0.16) return true
+export function cameraBlocked(x, y, z, ignoreHouse = -1, world) {
+  if (height(x, z, world) > y - 0.16) return true
+  if (world === 'plelan') return buildingCollision(x, z, 0.2, y)
   const near = cells.get(key(x, z))
   if (!near) return false
   for (const a of near) {
@@ -236,6 +252,10 @@ export function cameraBlocked(x, y, z, ignoreHouse = -1) {
   }
   return false
 }
+export function flightHeight(x, z, world, y) {
+  const ground = world === 'plelan' ? elevation(x, z) : 0
+  return Math.max(ground + game.noclipFloor, Math.min(game.noclipCeiling + Math.max(0, ground), y))
+}
 export function move(e, dx, dz) {
   if (e.noclip) {
     if (e.dungeon) {
@@ -244,6 +264,15 @@ export function move(e, dx, dz) {
       const scale = Math.min(1, (raid.radius - 1) / Math.max(0.01, Math.hypot(x, z)))
       e.x = raid.x + x * scale
       e.z = raid.z + z * scale
+      return
+    }
+    if (e.world === 'plelan') {
+      const current = bandAt(e.x, e.z)
+      if (!current) return
+      const x = e.x + dx, z = e.z + dz
+      e.x = insideMap(x, e.z, 0.36) ? x : Math.max(current.left + 0.36, Math.min(current.right - 0.36, x))
+      if (insideMap(e.x, z, 0.36)) e.z = z
+      else e.z = Math.max(current.top + 0.36, Math.min(current.bottom - 0.36, z))
       return
     }
     const edge = limit - 0.36
@@ -265,13 +294,17 @@ export function move(e, dx, dz) {
   const swim = e.kind === 'player' || e.kind === 'pet'
   const aquatic = !!e.aquatic
   for (let i = 0; i < n; i++) {
-    const y = height(e.x, e.z)
-    if (dx && !blocked(e.x + dx, e.z, 0.36, swim, aquatic) && height(e.x + dx, e.z) - y <= abs(dx) * 0.91)
+    const y = height(e.x, e.z, e.world)
+    if (
+      dx &&
+      !blocked(e.x + dx, e.z, 0.36, swim, aquatic, e.world) &&
+      height(e.x + dx, e.z, e.world) - y <= abs(dx) * game.maxSlope
+    )
       e.x += dx
     if (
       dz &&
-      !blocked(e.x, e.z + dz, 0.36, swim, aquatic) &&
-      height(e.x, e.z + dz) - height(e.x, e.z) <= abs(dz) * 0.91
+      !blocked(e.x, e.z + dz, 0.36, swim, aquatic, e.world) &&
+      height(e.x, e.z + dz, e.world) - height(e.x, e.z, e.world) <= abs(dz) * game.maxSlope
     )
       e.z += dz
   }
@@ -326,6 +359,7 @@ obstacle(3.21, -227, 1.1, 1.74, 2)
 for (const s of [-1, 1]) obstacle(119 + s * 9.5, -61, 6.5, 5.25, 15)
 obstacle(119, -63, 3, 2.6, 15)
 export function atDungeonDoor(p) {
+  if (p.world === 'plelan') return false
   const point = p.dungeon ? raid.dungeon.exit : raid.dungeon.door
   return (
     (!p.instance || p.dungeon) &&
@@ -451,12 +485,13 @@ if (Array.isArray(props.ancients)) {
       }
   }
 export function clearLine(a, b, endMargin = 0, radius = 0.12) {
+  if (!sameWorld(a, b)) return false
   const length = Math.hypot(a.x - b.x, a.z - b.z)
   const steps = Math.ceil(length / 0.42)
   for (let i = 1; i < steps; i++) {
     const f = i / steps
     if (length * (1 - f) <= endMargin) break
-    if (solid(a.x + (b.x - a.x) * f, a.z + (b.z - a.z) * f, radius)) return false
+    if (solid(a.x + (b.x - a.x) * f, a.z + (b.z - a.z) * f, radius, a.world)) return false
   }
   return true
 }
@@ -467,7 +502,8 @@ export function atGuildDoor(p) {
 }
 
 export function canInteract(p, e) {
-  if (p.instance || (economy.fields[e.item]?.trade === 'fish' && swimming(p.x, p.z))) return false
+  if (!sameWorld(p, e) || p.instance || (economy.fields[e.item]?.trade === 'fish' && swimming(p.x, p.z)))
+    return false
   if (e.kind === 'station')
     return Math.hypot(p.x - e.x, p.y - e.y, p.z - e.z) <= economy.stationRange && clearLine(p, e, 1.38)
   const range =

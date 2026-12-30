@@ -13,7 +13,7 @@ import { items } from '../shared/items.js'
 import { canWear, emptyGear } from '../shared/equipment.js'
 import monsters from '../config/monsters.json' with { type: 'json' }
 import { relays, lairPoints } from '../shared/geography.js'
-import { activities, blocked, height, limit } from '../shared/world.js'
+import { activities, blocked, height } from '../shared/world.js'
 import { mounts } from '../shared/mounts.js'
 import { canLearn, maxLevel } from '../shared/rules.js'
 import { server, classes, races, experience, applyStats, setLevel, resetPlayer } from './data.js'
@@ -364,7 +364,16 @@ export function nameTaken(dir, name, account = null) {
   return false
 }
 
+export function returnPoint(point) {
+  if (!Number.isFinite(point?.x) || !Number.isFinite(point?.z) || blocked(point.x, point.z, 0.36, true))
+    return null
+  return { x: point.x, z: point.z }
+}
+
 export function applySave(p, data) {
+  const away = data.world === 'plelan'
+  p.world = away && p.gm ? 'plelan' : 'frostvale'
+  p.returnPoint = away && p.gm ? returnPoint(data.returnPoint) : null
   p.name = data.name
   p.race = data.race
   p.job = data.job
@@ -381,16 +390,20 @@ export function applySave(p, data) {
   }
   p.hp = Math.min(p.maxHp, Math.max(1, data.hp))
   p.resource = Math.min(p.maxResource, Math.max(0, Number.isFinite(data.resource) ? data.resource : 0))
-  const point = data.insideHouse ? social.house.door : { x: data.x, z: data.z }
+  const point =
+    away && !p.gm
+      ? (returnPoint(data.returnPoint) ?? {})
+      : data.insideHouse
+        ? social.house.door
+        : { x: data.x, z: data.z }
   if (
     Number.isFinite(point.x) &&
     Number.isFinite(point.z) &&
-    Math.max(Math.abs(point.x), Math.abs(point.z)) < limit &&
-    !blocked(point.x, point.z, 0.36, true)
+    !blocked(point.x, point.z, 0.36, true, false, p.world)
   ) {
     p.x = point.x
     p.z = point.z
-    p.y = height(point.x, point.z)
+    p.y = height(point.x, point.z, p.world)
     if (Number.isFinite(data.yaw)) p.yaw = data.yaw % (2 * Math.PI)
   } else resetPlayer(p)
 }
@@ -410,6 +423,8 @@ export function snapshot(p) {
     x: p.dungeon ? (p.rift?.exit ?? raid.dungeon.landing).x : p.x,
     z: p.dungeon ? (p.rift?.exit ?? raid.dungeon.landing).z : p.z,
     yaw: p.yaw,
+    world: p.world,
+    returnPoint: p.returnPoint ?? null,
     insideHouse: !!p.instance && !p.dungeon,
     profile: structuredClone(p.profile),
     restrictions: p.restrictions,

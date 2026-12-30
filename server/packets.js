@@ -3,6 +3,7 @@ import { server, races, classes } from './data.js'
 import { items, economy } from '../shared/items.js'
 import { equipment } from '../shared/equipment.js'
 import { professions } from '../shared/professions.js'
+import { west, topEdge as north, east } from '../shared/plelan-bounds.js'
 import { limit } from '../shared/world.js'
 import { maxLevel } from '../shared/rules.js'
 import fishing from '../config/fishing.json' with { type: 'json' }
@@ -40,7 +41,8 @@ const fields =
 const dict = (model, test) => fields(Object.fromEntries(Object.keys(model).map((k) => [k, test])))
 const bag = dict(items, int(9999)),
   gold = int(1e9),
-  coord = number(limit)
+  outdoorZ = (v) => Number.isFinite(v) && v >= north && v <= limit,
+  outdoorX = (v) => Number.isFinite(v) && v >= west && v <= east
 const room = fields({ owner: target, chest: bool, bag })
 const house = fields({ rooms: list(room), stash: bag, stashes: index })
 const records = dict(fishing.species, fields({ count: serial, best: serial, trophies: serial }))
@@ -54,8 +56,8 @@ const edit = {
   job: int(classes.length - 1),
   race: int(races.length - 1),
   color,
-  x: coord,
-  z: coord,
+  x: outdoorX,
+  z: outdoorZ,
   learned: list(index),
   trades: dict(professions.trades, gold),
   skills: dict(professions.nodes, list(index)),
@@ -205,11 +207,12 @@ register(
 register('gm', 'guildLeader guildOfficer guildKick', 'gm', { id: serial, target }, ['id', 'target'])
 register('gm', 'guildDissolve', 'gm', { id: serial }, ['id'])
 register('gm', 'healAll levelAll', 'mass')
+register('gm', 'zone', 'gm', { world: key }, ['world'])
 register('gm', 'morph', 'gm', { cape: bool }, ['cape'])
 register('gm', 'time', 'gm', { hour: number(24) }, ['hour'])
 register('gm', 'message', 'gm', { text, target }, ['text', 'target'])
 register('gm', 'announce', 'gm', { text }, ['text'])
-register('gm', 'teleport', 'gm', { place: index, x: coord, z: coord })
+register('gm', 'teleport', 'gm', { place: index, x: outdoorX, z: outdoorZ })
 register('gm', 'spawn', 'gm', { type: index }, ['type'])
 register('gm', 'god banish', 'gm', { target })
 register('gm', 'kick heal bring goto', 'gm', { target }, ['target'])

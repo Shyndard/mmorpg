@@ -22,6 +22,7 @@ export function enemy(sim, p, id, pvp) {
   if (
     !living(other) ||
     other === p ||
+    other.world !== p.world ||
     (other.hidden && !p.gm) ||
     other.instance ||
     other.god ||
@@ -66,6 +67,7 @@ function reward(sim, mob) {
 }
 
 export function hit(sim, source, target, base, skill = -1, lethal = false) {
+  if (target && distance(source, target) === Infinity) return
   if (source.instance || target?.instance) {
     if (!source.dungeon || source.instance !== target?.instance) return
   }
@@ -83,7 +85,7 @@ export function hit(sim, source, target, base, skill = -1, lethal = false) {
     target.lastOpponent = source.id
     source.protectedUntil = 0
     source.recovery = game.recoveryDelay
-    if (inTown(source.x, source.z) || inTown(target.x, target.z)) {
+    if (source.world !== 'plelan' && (inTown(source.x, source.z) || inTown(target.x, target.z))) {
       if (source.wantedUntil <= sim.time)
         sim.clients
           .get(source.id)
@@ -174,7 +176,7 @@ export function hit(sim, source, target, base, skill = -1, lethal = false) {
       target.auto = target.charge = target.input = null
       target.cast = 0
       target.vy = 0
-      target.y = height(target.x, target.z)
+      target.y = height(target.x, target.z, target.world)
     } else if (target.kind === 'pet') {
       target.dead = true
       const owner = sim.players.get(target.owner)

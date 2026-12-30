@@ -6,7 +6,7 @@ import zones from '../config/zones.json' with { type: 'json' }
 import { dangerTier } from '../shared/rules.js'
 import bosses from '../config/bosses.json' with { type: 'json' }
 import { newProfile } from './progression.js'
-import { blocked, height, limit, move, swimming } from '../shared/world.js'
+import { blocked, height, flightHeight, move, swimming } from '../shared/world.js'
 import {
   server,
   classes,
@@ -29,6 +29,7 @@ export function player(id, { name, race, job, color }) {
   const p = {
     id,
     kind: 'player',
+    world: 'frostvale',
     name,
     race,
     job,
@@ -47,19 +48,24 @@ export function player(id, { name, race, job, color }) {
 }
 
 export function creature(id, type, x, z, boss = false) {
-  const aquatic = !!monsters[type].aquatic
-  const origin = place(x, z, aquatic)
+  const spec = monsters[type]
+  const world = spec.world ?? 'frostvale'
+  const aquatic = !!spec.aquatic
+  const origin = place(x, z, aquatic, world)
   if (!origin) return null
-  const tier = dangerTier(origin.x, origin.z)
-  const zone = zones[tier]
-  const level = Math.max(monsters[type].level, zone.level)
-  const hp = Math.round(monsters[type].hp * zone.hp * game.mobHealth * (boss ? bosses.hpMultiplier : 1))
-  const damage = monsters[type].damage * zone.damage
-  const name = boss ? (bosses.variants[type]?.name ?? monsters[type].name) : monsters[type].name
+  origin.world = world
+  const outdoor = world !== 'plelan'
+  const tier = outdoor ? dangerTier(origin.x, origin.z) : 0
+  const zone = outdoor ? zones[tier] : { level: spec.level, hp: 1, damage: 1 }
+  const level = Math.max(spec.level, zone.level)
+  const hp = Math.round(spec.hp * zone.hp * game.mobHealth * (boss ? bosses.hpMultiplier : 1))
+  const damage = spec.damage * zone.damage
+  const name = boss ? (bosses.variants[type]?.name ?? spec.name) : spec.name
   return {
     ...origin,
     id,
     type,
+    world,
     name,
     level,
     tier,
@@ -100,16 +106,15 @@ export function landNoclip(p) {
   if (
     !Number.isFinite(p.x) ||
     !Number.isFinite(p.z) ||
-    Math.max(Math.abs(p.x), Math.abs(p.z)) >= limit ||
-    blocked(p.x, p.z, 0.36, true)
+    blocked(p.x, p.z, 0.36, true, false, p.world)
   ) {
-    const dest = place(p.x, p.z, true)
+    const dest = p.world === 'plelan' ? { x: 0, z: 0 } : place(p.x, p.z, true)
     if (dest) {
       p.x = dest.x
       p.z = dest.z
     } else resetPlayer(p)
   }
-  p.y = swimming(p.x, p.z) ? 0.12 : height(p.x, p.z)
+  p.y = swimming(p.x, p.z, p.world) ? 0.12 : height(p.x, p.z, p.world)
 }
 
 export function stepPlayer(sim, p) {
@@ -120,7 +125,7 @@ export function stepPlayer(sim, p) {
   for (let i = 0; i < p.cd.length; i++) p.cd[i] = Math.max(0, p.cd[i] - dt)
   if (!p.gm) clearGmPowers(p)
   else if (p.gmCd) for (const key of Object.keys(p.gmCd)) p.gmCd[key] = Math.max(0, p.gmCd[key] - dt)
-  p.swim = swimming(p.x, p.z)
+  p.swim = swimming(p.x, p.z, p.world)
   p.slowTime = Math.max(0, p.slowTime - dt)
   if (p.mount != null && (!ridingAllowed(p, sim.time) || !hasMount(p, p.profile, p.mount))) dismount(p)
   if (p.noclip && !p.gm) landNoclip(p)
@@ -143,8 +148,9 @@ export function stepPlayer(sim, p) {
       if (moving) move(p, input.x * p.speed * dt, input.z * p.speed * dt)
       const climb = (input.rise ? 1 : 0) - (input.sink ? 1 : 0)
       p.vy = climb * p.speed
-      p.y = Math.max(game.noclipFloor, Math.min(game.noclipCeiling, p.y + p.vy * dt))
-      if (p.y === game.noclipFloor || p.y === game.noclipCeiling) p.vy = 0
+      const next = p.y + p.vy * dt
+      p.y = flightHeight(p.x, p.z, p.world, next)
+      if (p.y !== next) p.vy = 0
     } else p.vy = 0
     combatTick(sim, p)
     if (!p.action && !p.cast) {
@@ -166,7 +172,7 @@ export function stepPlayer(sim, p) {
   if (p.input && sim.time - p.input.time > server.inputTimeout) p.input = null
   const input = p.input
   const moving = input && (input.x || input.z)
-  const ground = height(p.x, p.z)
+  const ground = height(p.x, p.z, p.world)
   if (p.jump && input && !(p.jumpAt > sim.time) && !p.swim && p.vy === 0 && p.y <= ground + 0.01) {
     p.vy = game.jump
     p.jumpAt = sim.time + limits.jumpSeconds
@@ -178,13 +184,13 @@ export function stepPlayer(sim, p) {
     if (!p.cut && !p.cast && !p.action && (!p.gathering || moving)) p.yaw = input.yaw
     if (moving) move(p, input.x * p.speed * dt, input.z * p.speed * dt)
   }
-  p.swim = swimming(p.x, p.z)
+  p.swim = swimming(p.x, p.z, p.world)
   if (p.mount != null && !ridingAllowed(p, sim.time)) dismount(p)
   if (p.swim) {
     p.vy = 0
     p.y = 0.12
   }
-  const floor = p.swim ? 0.12 : height(p.x, p.z)
+  const floor = p.swim ? 0.12 : height(p.x, p.z, p.world)
   if (!p.vy && p.y <= ground + 0.01 && ground - floor < 0.6) p.y = floor
   p.vy -= dt * (p.swim ? game.gravity * 0.28 : game.gravity)
   p.y += dt * p.vy
@@ -229,7 +235,7 @@ function walk(m, dest, speed, anim) {
     }
     m.stuck += dt
   } else m.stuck = 0
-  m.y = height(m.x, m.z)
+  m.y = height(m.x, m.z, m.world)
   if (!m.action) m.anim = anim
 }
 
@@ -271,7 +277,7 @@ export function stepMob(sim, m, nearby) {
   }
   if (m.summon) {
     // Reacquire within this room without resetting health at the outdoor leash.
-    if (!living(target) || target.instance !== m.instance) {
+    if (!living(target) || distance(m, target) === Infinity) {
       target = sim.players.get(sim.mobs.get(m.summon)?.aggro)
       m.aggro = target?.id
     }
@@ -364,7 +370,7 @@ export function stepMob(sim, m, nearby) {
       // Goblins strafe briefly after a strike.
       const speed = stats.speed * slow * dt
       move(m, Math.cos(m.yaw) * speed, -Math.sin(m.yaw) * speed)
-      m.y = height(m.x, m.z)
+      m.y = height(m.x, m.z, m.world)
       m.dodge -= dt
       if (!m.action) m.anim = 'strafe'
     } else if (d > stats.range || !clearLine(m, target)) {
@@ -398,7 +404,7 @@ export function stepMob(sim, m, nearby) {
     m.stuck = 0
     const t = Math.random() * 2 * Math.PI,
       r = Math.random() * stats.wander
-    m.goal = { x: m.origin.x + Math.sin(t) * r, z: m.origin.z + Math.cos(t) * r }
+    m.goal = { world: m.world, x: m.origin.x + Math.sin(t) * r, z: m.origin.z + Math.cos(t) * r }
   }
   if (m.goal && m.stuck < 0.5 && distance(m, m.goal) > 0.1) walk(m, m.goal, game.wanderSpeed, 'walk')
 }

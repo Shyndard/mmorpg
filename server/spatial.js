@@ -1,5 +1,7 @@
 import { server } from './data.js'
 
+const scope = (point) =>
+  point.instance == null ? (point.world ?? 'frostvale') : (point.world ?? 'frostvale') + '/' + point.instance
 const empty = Object.freeze([])
 
 // Index the coverage of observers, so each monster or visible object needs
@@ -13,7 +15,7 @@ export class SpatialIndex {
   }
 
   add(point, radius, value = point) {
-    const instance = point.instance ?? null
+    const instance = scope(point)
     let rows = this.instances.get(instance)
     if (!rows) this.instances.set(instance, (rows = new Map()))
     const left = Math.floor((point.x - radius) / this.size)
@@ -33,7 +35,7 @@ export class SpatialIndex {
   at(point) {
     return (
       this.instances
-        .get(point.instance ?? null)
+        .get(scope(point))
         ?.get(Math.floor(point.z / this.size))
         ?.get(Math.floor(point.x / this.size)) ?? empty
     )
