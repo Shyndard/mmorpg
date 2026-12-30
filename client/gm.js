@@ -407,6 +407,9 @@ function worldTab(body) {
       )
       shortcut.title = name
     }
+    const lakes = element(travel, 'div', '', 'gmActions')
+    for (const { name, x, z } of [plelan.tremelin, plelan.wolf])
+      button(lakes, name, () => app.gmAction({ action: 'teleport', x, z }))
   } else {
     const destRow = element(travel, 'div', '', 'gmTools')
     const dest = element(destRow, 'select')

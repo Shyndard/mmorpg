@@ -1,4 +1,4 @@
-import { west, width, north, depth } from '../shared/plelan-bounds.js'
+import { west, width, topEdge as north, east, insideMap, bands } from '../shared/plelan-bounds.js'
 import { elevation } from '../shared/plelan.js'
 import plelan from '../config/plelan.json' with { type: 'json' }
 import { landscape } from '../shared/landscape.js'
@@ -22,10 +22,11 @@ const hall = npcs[Number(social.hall.slice(1))]
 export function atlas(parent, me, party, all, target, discovered, knownLairs, records, travel) {
   const away = me().world === 'plelan'
   if (away) target = null
+  const right = away ? east : limit
   const left = away ? west : -limit
   const top = away ? north : -limit
   const extent = away ? width : 2 * limit
-  const overview = { x: (left + limit) / 2, z: (top + limit) / 2 }
+  const overview = { x: (left + right) / 2, z: (top + limit) / 2 }
   const layout = element(parent, 'div', '', 'atlas')
   const canvas = element(layout, 'canvas')
   canvas.ariaLabel = 'Carte du monde · Faites glisser pour explorer et utilisez la molette pour zoomer.'
@@ -37,7 +38,7 @@ export function atlas(parent, me, party, all, target, discovered, knownLairs, re
       : target || (me().dungeon ? { x: me().x, z: me().z } : overview),
     span = atRelay ? limit * 2 : target ? 60 : me().dungeon ? 126 : extent,
     drag
-  const clamp = (value, min = -limit) => Math.max(min, Math.min(limit, value))
+  const clamp = (value, min, max = limit) => Math.max(min, Math.min(max, value))
   function focus(point, range) {
     center = { x: point.x, z: point.z }
     span = range
@@ -196,7 +197,7 @@ export function atlas(parent, me, party, all, target, discovered, knownLairs, re
     const ratio = span / Math.min(canvas.clientWidth, canvas.clientHeight)
     focus(
       {
-        x: clamp(drag.origin.x - (e.clientX - drag.x) * ratio, left),
+        x: clamp(drag.origin.x - (e.clientX - drag.x) * ratio, left, right),
         z: clamp(drag.origin.z - (e.clientY - drag.y) * ratio, top),
       },
       span,
@@ -208,7 +209,7 @@ export function atlas(parent, me, party, all, target, discovered, knownLairs, re
     const ratio = span / Math.min(canvas.clientWidth, canvas.clientHeight)
     const x = center.x + (e.clientX - box.left - box.width / 2) * ratio
     const z = center.z + (e.clientY - box.top - box.height / 2) * ratio
-    if (x < left || x > limit || z < top || z > limit) return
+    if (away ? !insideMap(x, z) : Math.max(Math.abs(x), Math.abs(z)) > limit) return
     const d = (p) => Math.hypot(x - p.x, z - p.z) / ratio
     const closest = away
       ? null
@@ -286,7 +287,9 @@ export function atlas(parent, me, party, all, target, discovered, knownLairs, re
     ctx.fillRect(0, 0, w, h)
     ctx.save()
     ctx.beginPath()
-    ctx.rect(X(left), Z(top), extent * scale, (away ? depth : 2 * limit) * scale)
+    if (away) {
+      for (const b of bands) ctx.rect(X(b.left), Z(b.top), (b.right - b.left) * scale, (b.bottom - b.top) * scale)
+    } else ctx.rect(X(left), Z(top), extent * scale, extent * scale)
     ctx.clip()
     function dot(x, z, r, color) {
       ctx.beginPath()
@@ -310,12 +313,12 @@ export function atlas(parent, me, party, all, target, discovered, knownLairs, re
     terrain(ctx, p.world)
     ctx.restore()
     if (away) {
-      for (const site of [plelan.grotto, plelan.paimpont]) {
+      for (const site of [plelan.grotto, plelan.paimpont, plelan.tremelin, plelan.wolf]) {
         const { x, z } = site
-        if (span < 450 && site === plelan.paimpont) continue
+        if (span < 450 && site !== plelan.grotto) continue
         dot(x, z, 3, '#ffe3a2')
         const label = site === plelan.grotto ? 'La Grotte' : site.name
-        const shift = site === plelan.grotto ? -10 : 18
+        const shift = site === plelan.grotto || site === plelan.tremelin ? -10 : 18
         text(label, x, z + shift / scale, '#ffe3a2', 12)
       }
     }

@@ -1,4 +1,4 @@
-import { west, edge, north } from '../../shared/plelan-bounds.js'
+import { west, edge, east, topEdge as north, bandAt } from '../../shared/plelan-bounds.js'
 import * as T from 'three'
 import { Batch, tint } from './geometry.js'
 import { height, random } from '../../shared/world.js'
@@ -231,14 +231,15 @@ export function plelanTerrain(group, material) {
   const pending = []
   return (x, z, far) => {
     const start = (v, min) => Math.max(min, Math.floor((v - far) / sector) * sector)
-    const end = (v) => Math.min(edge, Math.ceil((v + far) / sector) * sector)
-    const key = [start(x, west), start(z, north), end(x), end(z)].join(',')
+    const end = (v, max) => Math.min(max, Math.ceil((v + far) / sector) * sector)
+    const key = [start(x, west), start(z, north), end(x, east), end(z, edge)].join(',')
     if (last !== key) {
       last = key
       pending.length = 0
       const active = new Set()
-      for (let u = start(x, west); u < end(x); u += sector)
-        for (let v = start(z, north); v < end(z); v += sector) {
+      for (let u = start(x, west); u < end(x, east); u += sector)
+        for (let v = start(z, north); v < end(z, edge); v += sector) {
+          if (!bandAt(u + sector / 2, v + sector / 2)) continue
           const id = u * size + v
           active.add(id)
           if (!cache.has(id)) {

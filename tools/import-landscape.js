@@ -1,4 +1,4 @@
-import { edge, west, north, insideMap } from '../shared/plelan-bounds.js'
+import { bands, edge, east, west, topEdge as north, insideMap } from '../shared/plelan-bounds.js'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import map from '../config/plelan.json' with { type: 'json' }
@@ -57,9 +57,6 @@ const files = {
 }
 const dir = process.argv[2]
 const data = {}
-const bounds = [map.east + west, map.north - edge, map.east + edge, map.north - north]
-  .map((v) => v.toFixed(2))
-  .join(',')
 const round = (v) => Math.round(v * 10) / 10
 function convert(line) {
   return line
@@ -112,7 +109,7 @@ function clipRing(ring) {
   const lerp = (a, b, t) => [round(a[0] + (b[0] - a[0]) * t), round(a[1] + (b[1] - a[1]) * t)]
   let pts = ring
   pts = clip(pts, (p) => p[0] >= west, (a, b) => lerp(a, b, (west - a[0]) / (b[0] - a[0] || 1e-9)))
-  pts = clip(pts, (p) => p[0] <= edge, (a, b) => lerp(a, b, (edge - a[0]) / (b[0] - a[0] || 1e-9)))
+  pts = clip(pts, (p) => p[0] <= east, (a, b) => lerp(a, b, (east - a[0]) / (b[0] - a[0] || 1e-9)))
   pts = clip(pts, (p) => p[1] >= north, (a, b) => lerp(a, b, (north - a[1]) / (b[1] - a[1] || 1e-9)))
   pts = clip(pts, (p) => p[1] <= edge, (a, b) => lerp(a, b, (edge - a[1]) / (b[1] - a[1] || 1e-9)))
   return pts.filter(([x, z], i, a) => !i || x !== a[i - 1][0] || z !== a[i - 1][1])
@@ -129,7 +126,7 @@ function clipLine(line) {
       dz = z1 - z0
     for (const [p, q] of [
       [-dx, x0 - west],
-      [dx, edge - x0],
+      [dx, east - x0],
       [-dz, z0 - north],
       [dz, edge - z0],
     ]) {
@@ -319,46 +316,49 @@ function fileOf(key) {
 function load(key) {
   const source = layers[key]
   const file = fileOf(key)
-  if (!dir) {
-    const type = source.includes(':') ? source : 'BDTOPO_V3:' + source
-    const url = 'https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=' +
-      type + '&SRSNAME=EPSG:2154&BBOX=' + bounds + ',EPSG:2154&COUNT=5000'
-    console.log(`curl -fsSL '${url}&OUTPUTFORMAT=application/json' -o ${file}`)
-    if (key === 'parcels') console.log(`curl -fsSL '${url}&STARTINDEX=5000&OUTPUTFORMAT=application/json' -o ple-parcelle-5000.json`)
-    return
+  const type = source.includes(':') ? source : 'BDTOPO_V3:' + source
+  const features = new Map()
+  for (const { id, left, right, top, bottom } of bands) {
+    const bounds = [map.east + left, map.north - bottom, map.east + right, map.north - top]
+      .map((v) => v.toFixed(2)).join(',')
+    if (!dir) {
+      const url = 'https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=' +
+        type + '&SRSNAME=EPSG:2154&BBOX=' + bounds + ',EPSG:2154&COUNT=5000'
+      console.log(`curl -fsSL '${url}&OUTPUTFORMAT=application/json' -o ${id}/${file}`)
+      if (key === 'parcels' && id === 'base')
+        console.log(`curl -fsSL '${url}&STARTINDEX=5000&OUTPUTFORMAT=application/json' -o base/ple-parcelle-5000.json`)
+      continue
+    }
+    const input = JSON.parse(readFileSync(join(dir, id, file)))
+    if (key === 'parcels' && input.totalFeatures > input.features.length) {
+      const next = JSON.parse(readFileSync(join(dir, id, 'ple-parcelle-5000.json')))
+      input.features.push(...next.features)
+    }
+    if (Number(input.totalFeatures) !== input.features.length ||
+        new Set(input.features.map((f) => f.id)).size !== input.features.length)
+      throw Error('Incomplete or duplicate layer ' + id + '/' + file)
+    for (const f of input.features) features.set(f.id, f)
   }
-  const input = JSON.parse(readFileSync(join(dir, file)))
-  if (key === 'parcels' && input.totalFeatures > input.features.length) {
-    const next = JSON.parse(readFileSync(join(dir, 'ple-parcelle-5000.json')))
-    input.features.push(...next.features)
-    if (new Set(input.features.map((f) => f.id)).size !== input.features.length) throw Error('Repeated parcel')
-  }
-  if (!input.features.length || Number(input.totalFeatures) !== input.features.length)
-    throw Error('Incomplete layer ' + file)
-  return input.features
+  return [...features.values()]
 }
+
 function loadOsm() {
-  if (!dir) {
-    const south = 47.981,
-      west = -2.193,
-      north = 48.036,
-      east = -2.09
-    console.log(
-      "curl -G -fsSL --max-time 90 'https://overpass-api.de/api/interpreter' --data-urlencode 'data=[out:json][timeout:60];(way[\"natural\"=\"water\"](" +
-        [south, west, north, east].join(',') +
-        ');way["waterway"](' +
-        [south, west, north, east].join(',') +
-        ');way["natural"="tree_row"](' +
-        [south, west, north, east].join(',') +
-        ');way["barrier"="hedge"](' +
-        [south, west, north, east].join(',') +
-        '););out geom;\' -o ple-osm.json',
-    )
-    return
+  const elements = new Map()
+  for (const [file, box] of [
+    ['base/ple-osm.json', '47.981,-2.193,48.036,-2.09'],
+    ['water-osm.json', '48.028,-2.13,48.114,-2.004'],
+  ]) {
+    if (!dir) {
+      const types = ['natural"="water', 'waterway', 'natural"="tree_row', 'barrier"="hedge']
+      const query = types.map((type) => `way["${type}"](${box});`).join('')
+      console.log(`curl -G -fsSL 'https://overpass-api.de/api/interpreter' --data-urlencode 'data=[out:json][timeout:60];(${query});out geom;' -o ${file}`)
+      continue
+    }
+    const input = JSON.parse(readFileSync(join(dir, file)))
+    if (!input.elements?.length || input.remark) throw Error('Incomplete Overpass response')
+    for (const element of input.elements) elements.set(element.id, element)
   }
-  const input = JSON.parse(readFileSync(join(dir, 'ple-osm.json')))
-  if (!input.elements?.length || input.remark) throw Error('Incomplete Overpass response')
-  return input.elements
+  return [...elements.values()]
 }
 function l93(lon, lat) {
   const a = 6378137,
@@ -501,7 +501,7 @@ if (dir) {
   data.wetlands = []
   for (const { geometry: g } of raw.wetlands)
     for (const rings of clippedPolygons(g)) data.wetlands.push({ rings })
-  const onRim = ([x, z]) => Math.min(Math.abs(x - west), Math.abs(x - edge)) < 0.25 || Math.min(Math.abs(z - north), Math.abs(z - edge)) < 0.25
+  const onRim = ([x, z]) => Math.min(Math.abs(x - west), Math.abs(x - east)) < 0.25 || Math.min(Math.abs(z - north), Math.abs(z - edge)) < 0.25
   data.borders = []
   for (const { properties: p, geometry: g } of raw.communes) {
     for (const rings of clippedPolygons(g)) {
@@ -596,7 +596,7 @@ if (dir) {
   for (const element of osm) {
     const tags = element.tags ?? {}
     const geom = (element.geometry ?? []).map((p) => l93(p.lon, p.lat))
-    if (geom.length < 2) continue
+    if (geom.length < 2 || !convert(geom).some(([x,z]) => insideMap(x,z))) continue
     if (tags.natural === 'water' || tags.water) {
       const ring = clipRing(convert(geom[0][0] === geom.at(-1)[0] && geom[0][1] === geom.at(-1)[1] ? geom.slice(0, -1) : geom))
       if (ring.length < 3) continue

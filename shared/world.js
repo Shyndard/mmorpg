@@ -1,5 +1,5 @@
 import { buildingCollision } from './landscape.js'
-import { insideMap, west, north, edge as plelanEdge } from './plelan-bounds.js'
+import { insideMap, bandAt } from './plelan-bounds.js'
 import { elevation } from './plelan.js'
 import plelan from '../config/plelan.json' with { type: 'json' }
 
@@ -37,7 +37,7 @@ function smooth(t) {
 const arenaDistance = (x, z) => Math.hypot(x - raid.x, z - raid.z) - raid.radius
 export function zone(x, z, world) {
   if (world === 'plelan') {
-    for (const place of [plelan.grotto, plelan.paimpont])
+    for (const place of [plelan.grotto, plelan.paimpont, plelan.tremelin, plelan.wolf])
       if (Math.hypot(x - place.x, z - place.z) < place.radius) return place.name
     return plelan.name
   }
@@ -266,9 +266,18 @@ export function move(e, dx, dz) {
       e.z = raid.z + z * scale
       return
     }
-    const edge = (e.world === 'plelan' ? plelanEdge : limit) - 0.36
-    e.x = Math.max(e.world === 'plelan' ? west + 0.36 : -edge, Math.min(edge, e.x + dx))
-    e.z = Math.max(e.world === 'plelan' ? north + 0.36 : -edge, Math.min(edge, e.z + dz))
+    if (e.world === 'plelan') {
+      const current = bandAt(e.x, e.z)
+      if (!current) return
+      const x = e.x + dx, z = e.z + dz
+      e.x = insideMap(x, e.z, 0.36) ? x : Math.max(current.left + 0.36, Math.min(current.right - 0.36, x))
+      if (insideMap(e.x, z, 0.36)) e.z = z
+      else e.z = Math.max(current.top + 0.36, Math.min(current.bottom - 0.36, z))
+      return
+    }
+    const edge = limit - 0.36
+    e.x = Math.max(-edge, Math.min(edge, e.x + dx))
+    e.z = Math.max(-edge, Math.min(edge, e.z + dz))
     return
   }
   if (e.dungeon) {

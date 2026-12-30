@@ -7,6 +7,12 @@
   "size": 1920,
   "westExtension": 4800,
   "northExtension": 3136,
+  "extensions": [
+    { "id": "ridge", "left": -1024, "right": 5632, "top": -8192, "bottom": -4096 },
+    { "id": "lake", "left": 2048, "right": 8192, "top": -12288, "bottom": -8192 }
+  ],
+  "tremelin": { "name": "Lac de Trémelin", "x": 6575.6, "z": -11250.9, "radius": 1200 },
+  "wolf": { "name": "Chambre au Loup", "x": 4610.9, "z": -10623.3, "radius": 540 },
   "forges": { "name": "Forges de Paimpont", "x": -2138.3, "z": 5.2 },
   "paimpont": { "name": "Paimpont", "x": -4633, "z": -2972.8, "radius": 870 },
   "grotto": {

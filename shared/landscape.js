@@ -1,4 +1,4 @@
-import { edge, west, north } from './plelan-bounds.js'
+import { edge, east, west, topEdge as north, bandAt } from './plelan-bounds.js'
 import data from '../config/plelan-landscape.json' with { type: 'json' }
 import map from '../config/plelan.json' with { type: 'json' }
 import { elevation } from './plelan.js'
@@ -47,7 +47,7 @@ for (const [key, items] of Object.entries(data)) {
       top = Math.min(...zs),
       bottom = Math.max(...zs)
     item.id = id
-    item.x = Math.max(west, Math.min(edge - 0.01, (left + right) / 2))
+    item.x = Math.max(west, Math.min(east - 0.01, (left + right) / 2))
     item.z = Math.max(north, Math.min(edge - 0.01, (top + bottom) / 2))
     if (key === 'buildings') {
       const heights = points.map(([x, z]) => elevation(x, z))
@@ -58,8 +58,9 @@ for (const [key, items] of Object.entries(data)) {
     }
     const pad = (item.width ?? 0) / 2 + 4
     const start = (v, min) => Math.max(min, Math.floor((v - pad) / sector) * sector)
-    for (let x = start(left, west); x <= right + pad && x < edge; x += sector)
+    for (let x = start(left, west); x <= right + pad && x < east; x += sector)
       for (let z = start(top, north); z <= bottom + pad && z < edge; z += sector) {
+        if (!bandAt(x + sector / 2, z + sector / 2)) continue
         const index = cellKey(x, z)
         if (!cells.has(index)) cells.set(index, structuredClone(empty))
         cells.get(index)[key].push(item)
